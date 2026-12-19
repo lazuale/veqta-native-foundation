@@ -50,8 +50,20 @@ async function main() {
       for (const [name,url] of [["works","/works/?scope=all"],["documents","/documents/"],["card",`/works/${seed.work}/`],
             ["picker",`/works/${seed.work}/attach/basis/existing/`],["control","/control/"],["new-work","/works/new/"],["new-document","/documents/new/"],["document-card",`/documents/${seed.latest}/`]]) {
         await go(url);
-        assert.ok(await page.locator(".sidebar").isVisible(), name);
+        assert.ok(await page.locator(".app-navbar").isVisible(), name);
         assert.ok(await page.locator("#main").isVisible(), name);
+        assert.equal(await page.locator(".app-navbar").count(), 1);
+        const chrome = await page.evaluate(() => {
+          const nav = document.querySelector(".app-navbar").getBoundingClientRect();
+          const main = document.querySelector("#main").getBoundingClientRect();
+          return {navBottom: nav.bottom, mainTop: main.top, mainWidth: main.width};
+        });
+        assert.ok(chrome.mainTop >= chrome.navBottom - 1 && chrome.mainWidth >= width * .85, `${name} ${width}: ${JSON.stringify(chrome)}`);
+        if (name === "card") {
+          assert.ok(await page.getByRole("heading", {name: "Ожидаемые ответы"}).isVisible());
+          assert.ok(await page.getByRole("heading", {name: "Хронология"}).isVisible());
+          assert.ok(await page.getByRole("link", {name: "Записать действие"}).isVisible());
+        }
         const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
         await page.screenshot({path:path.join(evidence, `${name}-${width}.png`)});
@@ -59,17 +71,40 @@ async function main() {
       console.log(`PASS 8 screens at ${width}×${height}`);
     }
 
+    // Native Django querystring links / HTMX fragment; scope and applied search survive a view round-trip.
+    await go("/works/?scope=mine&status=open&q=Путевые");
+    const allLink = page.getByRole("navigation", {name:"Область работ"}).getByRole("link", {name:"Все", exact:true});
+    const scopeResponse = page.waitForResponse(r => r.url().includes("scope=all") && r.request().headers()["hx-request"] === "true");
+    await allLink.click();
+    assert.equal((await scopeResponse).status(), 200);
+    await page.waitForFunction(() => new URL(location.href).searchParams.get("scope")==="all");
+    assert.equal(new URL(page.url()).searchParams.get("q"), "Путевые");
+    assert.equal(await page.locator(".app-navbar").count(), 1);
+    await page.getByRole("navigation",{name:"Быстрые фильтры"}).getByRole("link",{name:"Ожидают ответ",exact:true}).click();
+    await page.waitForFunction(() => new URL(location.href).searchParams.get("focus")==="waiting");
+    assert.equal(new URL(page.url()).searchParams.get("scope"),"all");
+    assert.equal(new URL(page.url()).searchParams.get("q"),"Путевые");
+    const iconResponse = await page.request.get(root+"/static/activity/vendor/lucide/0.456.0/icons.svg");
+    assert.equal(iconResponse.status(),200);
+    assert.match(await iconResponse.text(), /id="clipboard-list"/);
+    await go(`/works/${seed.work}/`);
+    await page.locator("summary[aria-label='Дополнительные действия']").click();
+    assert.ok(await page.getByRole("link",{name:"Изменить сведения"}).isVisible());
+    await page.locator("summary[aria-label='Дополнительные действия']").click();
+    assert.equal(await page.getByRole("link",{name:"Изменить сведения"}).isVisible(),false);
+    console.log("PASS one-click scope and focus, URL preservation, local Lucide sprite and native context menu");
+
     await go("/documents/");
     const firstPageName = await page.locator("#document-results tbody tr").first().textContent();
     const nextResponse = page.waitForResponse(r => r.url().includes("/documents/?page=2") && r.request().headers()["hx-request"] === "true");
     await page.getByRole("link",{name:"Далее →"}).click();
     assert.equal((await nextResponse).status(),200);
     await page.waitForFunction(first => document.querySelector("#document-results tbody tr").textContent !== first, firstPageName);
-    assert.equal(await page.locator(".sidebar").count(),1);
+    assert.equal(await page.locator(".app-navbar").count(),1);
     assert.match(page.url(), /page=2/);
     await page.goBack();
     await page.waitForFunction(first => document.querySelector("#document-results tbody tr")?.textContent === first, firstPageName);
-    assert.equal(await page.locator(".sidebar").count(),1);
+    assert.equal(await page.locator(".app-navbar").count(),1);
     console.log("PASS HTMX pagination and browser back");
 
     await go("/documents/");
@@ -78,7 +113,7 @@ async function main() {
     await page.getByRole("button", {name:"Найти"}).click();
     assert.equal((await fragmentResponse).status(),200);
     await page.waitForFunction(() => document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody").textContent.includes("CI-000"));
-    assert.equal(await page.locator(".sidebar").count(),1);
+    assert.equal(await page.locator(".app-navbar").count(),1);
     console.log("PASS native HTMX registry filtering");
 
     const picker = `/works/${seed.work}/attach/basis/existing/`;
@@ -124,6 +159,12 @@ async function main() {
     await nativePage.locator("#id_q").fill("CI-000");
     await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("button",{name:"Найти"}).click()]);
     assert.ok(await nativePage.locator("#document-results tbody").getByText("Служебная записка № CI-000",{exact:true}).isVisible());
+    await nativePage.goto(root + "/works/?scope=mine&status=open&q=Путевые");
+    await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("navigation",{name:"Область работ"}).getByRole("link",{name:"Все",exact:true}).click()]);
+    assert.equal(new URL(nativePage.url()).searchParams.get("scope"),"all");
+    assert.equal(new URL(nativePage.url()).searchParams.get("q"),"Путевые");
+    await nativePage.locator(".account-menu summary").click();
+    assert.ok(await nativePage.getByRole("button",{name:"Выйти"}).isVisible());
     await nativePage.close();
     console.log("PASS native GET fallback without JavaScript");
     assert.deepEqual(failures, []);

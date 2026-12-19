@@ -1,8 +1,9 @@
 {% extends "activity/base.html" %}
 {% block title %}Вход — VEQTA{% endblock %}
 {% block content %}
-<div class="login-card bg-white border rounded-3 p-4">
-  <h1 class="page-title mb-4">Вход в VEQTA</h1>
+<div class="login-card card p-4">
+  <div class="mb-3 d-flex align-items-center gap-2"><span class="brand-mark" aria-hidden="true">V</span><span class="fw-semibold">VEQTA</span></div>
+  <h1 class="page-title mb-4">Вход</h1>
   <form method="post">{% csrf_token %}
     {% include "activity/fields.html" %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}

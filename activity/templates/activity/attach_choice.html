@@ -1,7 +1,12 @@
 {% extends "activity/base.html" %}
-{% block content %}<a href="{% url 'activity:work_detail' work.pk %}?return={{ back|urlencode }}">← К работе</a>
-<h1 class="h4 mt-3">Добавить {% if purpose == 'basis' %}основание{% else %}материал{% endif %}</h1>
-<p>{{ work.display_name }}</p>
-<a class="btn btn-primary" href="{% url 'activity:attachment_create' work.pk purpose %}?return={{ back|urlencode }}">Из архива</a>
-{% if perms.activity.add_document %}<a class="btn btn-outline-primary" href="{% url 'activity:attachment_upload' work.pk purpose %}?return={{ back|urlencode }}">Новый файл</a>{% endif %}
+{% block content %}
+<div class="form-page">
+  <a class="btn btn-link btn-sm ps-0 mb-2" href="{% url 'activity:work_detail' work.pk %}?return={{ back|urlencode }}">{% include "activity/icon.html" with name="arrow-left" only %} К работе</a>
+  <h1 class="page-title mb-2">Добавить {% if purpose == 'basis' %}основание{% else %}материал{% endif %}</h1>
+  <p class="text-body-secondary mb-3">{{ work.display_name }}</p>
+  <div class="card p-4 d-flex flex-row flex-wrap gap-2">
+    <a class="btn btn-primary" href="{% url 'activity:attachment_create' work.pk purpose %}?return={{ back|urlencode }}">{% include "activity/icon.html" with name="files" only %} Из архива</a>
+    {% if perms.activity.add_document %}<a class="btn btn-outline-secondary" href="{% url 'activity:attachment_upload' work.pk purpose %}?return={{ back|urlencode }}">{% include "activity/icon.html" with name="plus" only %} Новый файл</a>{% endif %}
+  </div>
+</div>
 {% endblock %}

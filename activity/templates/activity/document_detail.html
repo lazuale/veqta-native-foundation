@@ -1,29 +1,53 @@
 {% extends "activity/base.html" %}
 {% block title %}{{ document.display_name }} — VEQTA{% endblock %}
 {% block content %}
-<a class="small" href="{{ back }}">← К документам</a>
-<h1 class="page-title mt-2">{{ document.display_name }}</h1>
-<div class="d-flex flex-wrap gap-2 mb-3"><a class="btn btn-primary btn-sm" href="{% url 'activity:document_download' document.pk %}">Скачать оригинал</a>
-{% if can_correct %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_edit' document.pk %}?return={{ back|urlencode }}">Исправить реквизиты</a>{% endif %}
-{% if perms.activity.add_document %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_revision' document.pk %}?return={{ back|urlencode }}">Новая редакция</a>{% endif %}</div>
-<section class="bg-white border rounded-3 p-3 mb-3 text-break">
-<div class="row g-3 detail-summary">
-  <div class="col-6"><div class="small text-body-secondary">Исходное имя</div>{{ document.original_name }}</div>
-  <div class="col-6"><div class="small text-body-secondary">Размер</div>{{ document.size_bytes|filesizeformat }}</div>
-  <div class="col-6"><div class="small text-body-secondary">Зарегистрировал</div>{{ document.registrar.get_full_name|default:document.registrar.username }} · {{ document.registered_at|date:"d.m.Y H:i" }}</div>
-  <div class="col-6"><div class="small text-body-secondary">Направление</div>{{ document.direction.name }}</div>
-  <div class="col-6"><div class="small text-body-secondary">Организации</div>{% for x in document.organizations.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
-  <div class="col-6"><div class="small text-body-secondary">Участки</div>{% for x in document.sites.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
-</div>
-{% if document.context_note %}<p class="mt-3 mb-0">{{ document.context_note|linebreaksbr }}</p>{% endif %}
-</section>
-{% if document.supersedes %}<p>Предыдущая редакция: <a href="{% url 'activity:document_detail' document.supersedes.pk %}">{{ document.supersedes.display_name }}</a></p>{% endif %}
-{% for revision in revisions %}<p>Новая редакция: <a href="{% url 'activity:document_detail' revision.pk %}">{{ revision.display_name }}</a></p>{% endfor %}
-{% if perms.activity.view_work or perms.activity.change_work %}
-<section class="bg-white border rounded-3 p-3 mb-3"><h2 class="section-title">Связанные работы</h2>
-{% for work in works %}<div><a href="{% url 'activity:work_detail' work.pk %}">{{ work.display_name }}</a></div>{% empty %}<p class="text-body-secondary mb-0">Связанных работ нет.</p>{% endfor %}</section>
-{% endif %}
-<section class="bg-white border rounded-3 p-3"><h2 class="section-title">История документа</h2>
-{% for entry in page %}<article class="border-top py-2"><div class="small"><strong>{{ entry.get_kind_display }}</strong> · {{ entry.actor.get_full_name|default:entry.actor.username }} · {{ entry.recorded_at|date:"d.m.Y H:i" }}</div>{{ entry.text|linebreaksbr }}{% for line in entry.change_lines %}<div class="small">{{ line }}</div>{% endfor %}</article>{% endfor %}
-{% include "activity/pagination.html" %}</section>
+<article class="card detail-sheet">
+  <div class="card-body">
+    <a class="btn btn-link btn-sm ps-0 mb-2" href="{{ back }}">{% include "activity/icon.html" with name="arrow-left" only %} Документы</a>
+    <h1 class="page-title mb-3">{{ document.display_name }}</h1>
+    <div class="detail-summary row g-3 mb-3">
+      <div class="col-6"><div class="small">Зарегистрировал</div>{{ document.registrar.get_full_name|default:document.registrar.username }} · {{ document.registered_at|date:"d.m.Y H:i" }}</div>
+      <div class="col-6"><div class="small">Направление</div>{{ document.direction.name }}</div>
+      <div class="col-6"><div class="small">Организации</div>{% for x in document.organizations.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+      <div class="col-6"><div class="small">Участки</div>{% for x in document.sites.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+    </div>
+    {% if document.context_note %}<p class="text-body-secondary text-break mb-3">{{ document.context_note|linebreaksbr }}</p>{% endif %}
+    <section class="border-top pt-3">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="text-body-secondary">{% include "activity/icon.html" with name="file-text" only %}</span>
+        <div class="flex-grow-1 text-break"><div class="fw-medium">{{ document.original_name }}</div><div class="text-body-secondary small">{{ document.size_bytes|filesizeformat }}</div></div>
+        <a class="btn btn-primary flex-shrink-0" href="{% url 'activity:document_download' document.pk %}">{% include "activity/icon.html" with name="download" only %} Скачать оригинал</a>
+        {% if can_correct or perms.activity.add_document %}
+        <details class="dropdown">
+          <summary class="btn btn-link" aria-label="Дополнительные действия">{% include "activity/icon.html" with name="ellipsis" only %}</summary>
+          <div class="dropdown-menu dropdown-menu-end show shadow-sm">
+            {% if can_correct %}<a class="dropdown-item" href="{% url 'activity:document_edit' document.pk %}?return={{ back|urlencode }}">{% include "activity/icon.html" with name="pencil" only %} Исправить реквизиты</a>{% endif %}
+            {% if perms.activity.add_document %}<a class="dropdown-item" href="{% url 'activity:document_revision' document.pk %}?return={{ back|urlencode }}">{% include "activity/icon.html" with name="plus" only %} Новая редакция</a>{% endif %}
+          </div>
+        </details>
+        {% endif %}
+      </div>
+    </section>
+    {% if document.supersedes or revisions %}
+    <section class="mt-4">
+      <h2 class="section-title">Редакции</h2>
+      {% if document.supersedes %}<p class="mb-2">Предыдущая: <a class="record-link" href="{% url 'activity:document_detail' document.supersedes.pk %}">{{ document.supersedes.display_name }}</a></p>{% endif %}
+      {% for revision in revisions %}<p class="mb-2">Новая: <a class="record-link" href="{% url 'activity:document_detail' revision.pk %}">{{ revision.display_name }}</a></p>{% endfor %}
+    </section>
+    {% endif %}
+    {% if perms.activity.view_work or perms.activity.change_work %}
+    <section class="mt-4">
+      <h2 class="section-title">Связанные работы</h2>
+      {% for work in works %}<div class="py-1"><a class="record-link" href="{% url 'activity:work_detail' work.pk %}">{% include "activity/icon.html" with name="clipboard-list" only %} {{ work.display_name }}</a></div>{% empty %}<p class="text-body-secondary small mb-0">Связанных работ нет.</p>{% endfor %}
+    </section>
+    {% endif %}
+    <section class="history-panel border-top pt-4 mt-4">
+      <h2 class="section-title mb-3">История документа</h2>
+      {% for entry in page %}
+      <article class="text-break"><div class="fw-medium">{{ entry.recorded_at|date:"d.m.Y H:i" }} — {{ entry.get_kind_display }}</div><div class="text-body-secondary small mt-1">{{ entry.actor.get_full_name|default:entry.actor.username }}</div>{{ entry.text|linebreaksbr }}{% for line in entry.change_lines %}<div class="small">{{ line }}</div>{% endfor %}</article>
+      {% empty %}<p class="small text-body-secondary mb-0">Нет записей.</p>{% endfor %}
+      {% include "activity/pagination.html" %}
+    </section>
+  </div>
+</article>
 {% endblock %}

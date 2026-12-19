@@ -1,10 +1,11 @@
 <section id="document-results">
-<form method="get" action="{% url 'activity:document_list' %}" hx-get="{% url 'activity:document_list' %}" hx-target="#document-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#document-results-loading" class="filter-panel bg-white border rounded-3 p-3 mb-3">
+<div class="card">
+<form method="get" action="{% url 'activity:document_list' %}" hx-get="{% url 'activity:document_list' %}" hx-target="#document-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#document-results-loading" class="filter-panel p-3">
 <div class="row g-2 align-items-end">
-<div class="col"><label class="form-label" for="{{ form.q.id_for_label }}">Поиск</label>{{ form.q }}</div>
+<div class="col"><label class="form-label" for="{{ form.q.id_for_label }}">Поиск</label><div class="input-group"><span class="input-group-text bg-white text-body-secondary">{% include "activity/icon.html" with name="search" only %}</span>{{ form.q }}</div></div>
 <div class="col-3"><label class="form-label" for="{{ form.document_kind.id_for_label }}">Вид</label>{{ form.document_kind }}</div>
 <div class="col-2"><label class="form-label" for="{{ form.number.id_for_label }}">Номер</label>{{ form.number }}</div>
-<div class="col-auto filter-actions"><button type="submit" class="btn btn-primary">Найти</button></div>
+<div class="col-auto filter-actions"><button type="submit" class="btn btn-outline-secondary">Найти</button></div>
 </div>
 <div class="d-flex justify-content-between align-items-start gap-2">
 <details class="mt-2"{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} open{% endif %}><summary>Дополнительные фильтры</summary>
@@ -15,10 +16,11 @@
 {% if form.errors %}<div class="text-danger" role="alert">{{ form.errors }}</div>{% endif %}
 
 </form>
-<div class="registry-meta d-flex align-items-center justify-content-between mb-2"><span class="fw-semibold" role="status">Найдено: {{ page.paginator.count }}</span><span id="document-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span></div>
-<div class="table-responsive registry-table bg-white border rounded-3"><table class="table table-sm table-hover mb-0">
+<div class="registry-meta d-flex align-items-center justify-content-between border-top px-3 py-2"><span class="fw-semibold" role="status">Найдено: {{ page.paginator.count }}</span><span id="document-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span></div>
+<div class="table-responsive registry-table"><table class="table table-sm table-hover mb-0">
 <thead><tr><th scope="col" class="doc-name">Документ</th><th scope="col" class="doc-date">Дата оригинала</th><th scope="col" class="doc-registered">Регистрация</th><th scope="col" class="doc-revision">Редакция</th><th scope="col" class="doc-original">Оригинал</th></tr></thead>
-<tbody>{% for doc in page %}<tr><td><a class="record-link" href="{% url 'activity:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{{ doc.display_name }}</a></td><td>{{ doc.document_date|date:"d.m.Y"|default:"—" }}</td><td>{{ doc.registered_at|date:"d.m.Y" }}<div class="small">{{ doc.registrar.get_full_name|default:doc.registrar.username }}</div></td><td>{% if doc.supersedes_id %}Новая{% else %}—{% endif %}</td><td><a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_download' doc.pk %}">Скачать</a></td></tr>
+<tbody>{% for doc in page %}<tr><td><a class="record-link" href="{% url 'activity:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{% include "activity/icon.html" with name="file-text" only %} {{ doc.display_name }}</a></td><td>{{ doc.document_date|date:"d.m.Y"|default:"—" }}</td><td>{{ doc.registered_at|date:"d.m.Y" }}<div class="small">{{ doc.registrar.get_full_name|default:doc.registrar.username }}</div></td><td>{% if doc.supersedes_id %}Новая{% else %}—{% endif %}</td><td><a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_download' doc.pk %}">{% include "activity/icon.html" with name="download" only %} Скачать</a></td></tr>
 {% empty %}<tr><td colspan="5" class="p-3 text-body-secondary">Документы не найдены.</td></tr>{% endfor %}</tbody></table></div>
+</div>
 {% include "activity/pagination.html" with target="#document-results" %}
 </section>

@@ -4,8 +4,8 @@
 <header class="page-heading d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
   <h1 class="page-title mb-0">Работы</h1>
   {% if perms.activity.add_work %}
-  <div class="d-flex gap-2"><a class="btn btn-primary" href="{% url 'activity:work_create' %}">Новая работа</a>
-  <a class="btn btn-outline-secondary" href="{% url 'activity:work_done' %}">Уже выполнено</a></div>
+  <div class="d-flex flex-wrap gap-2"><a class="btn btn-primary" href="{% url 'activity:work_create' %}">{% include "activity/icon.html" with name="plus" only %} Новая работа</a>
+  <a class="btn btn-outline-secondary" href="{% url 'activity:work_done' %}">{% include "activity/icon.html" with name="check-check" only %} Уже выполнено</a></div>
   {% endif %}
 </header>
 {% include "activity/work_results.html" %}

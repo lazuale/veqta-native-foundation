@@ -1,14 +1,20 @@
-<div class="request-item border-top py-3 text-break">
-  <strong>{{ item.recipient }}</strong> — {{ item.subject }} <span class="badge text-secondary-emphasis bg-secondary-subtle">{{ item.get_status_display }}</span>
-  <div class="small">Срок: {{ item.due_date|date:"d.m.Y" }}{% if item.status == 'pending' and item.due_date < today %} <span class="text-danger">Просрочено</span>{% endif %}
+<div class="request-item p-3 mb-2 text-break">
+  <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+    <span class="fw-medium">{{ item.subject }}</span>
+    <span class="badge status-badge {% if item.status == 'pending' %}text-warning-emphasis bg-warning-subtle{% elif item.status == 'fulfilled' %}text-success-emphasis bg-success-subtle{% else %}text-secondary-emphasis bg-secondary-subtle{% endif %}">{{ item.get_status_display }}</span>
+  </div>
+  <div class="small text-body-secondary mt-1">{{ item.recipient }} · Срок {{ item.due_date|date:"d.m.Y" }}{% if item.status == 'pending' and item.due_date < today %} <span class="text-danger">Просрочено</span>{% endif %}
   {% if item.next_check_at %} · Контроль: {{ item.next_check_at|date:"d.m H:i" }}{% endif %}</div>
   {% if perms.activity.change_work %}
-  <div class="d-flex flex-wrap gap-2 mt-1">
-    <a href="{% url 'activity:request_answer' work.pk item.pk %}?return={{ back|urlencode }}">{% if item.status == 'pending' %}Зафиксировать ответ{% else %}Поздний ответ{% endif %}</a>
-    <a href="{% url 'activity:request_contact' work.pk item.pk %}?return={{ back|urlencode }}">Записать обращение</a>
+  <div class="d-flex flex-wrap align-items-center gap-3 mt-2 small">
+    <a class="link-secondary" href="{% url 'activity:request_answer' work.pk item.pk %}?return={{ back|urlencode }}">{% if item.status == 'pending' %}Зафиксировать ответ{% else %}Поздний ответ{% endif %}</a>
+    <a class="link-secondary" href="{% url 'activity:request_contact' work.pk item.pk %}?return={{ back|urlencode }}">Записать обращение</a>
     {% if manage and work.status == 'open' %}
-      {% if item.status == 'pending' %}<a href="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}">Срок / контроль</a><a href="{% url 'activity:request_cancel' work.pk item.pk %}?return={{ back|urlencode }}">Отменить</a>
-      {% elif item.status == 'fulfilled' %}<a href="{% url 'activity:request_correct' work.pk item.pk %}?return={{ back|urlencode }}">Исправить достаточность</a>{% endif %}
+      {% if item.status == 'pending' %}
+      <details class="dropdown"><summary class="btn btn-link btn-sm p-0" aria-label="Дополнительные действия запроса">{% include "activity/icon.html" with name="ellipsis" only %}</summary>
+        <div class="dropdown-menu show shadow-sm"><a class="dropdown-item" href="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}">Срок / контроль</a><a class="dropdown-item text-danger" href="{% url 'activity:request_cancel' work.pk item.pk %}?return={{ back|urlencode }}">Отменить запрос</a></div>
+      </details>
+      {% elif item.status == 'fulfilled' %}<a class="link-secondary" href="{% url 'activity:request_correct' work.pk item.pk %}?return={{ back|urlencode }}">Исправить достаточность</a>{% endif %}
     {% endif %}
   </div>{% endif %}
 </div>

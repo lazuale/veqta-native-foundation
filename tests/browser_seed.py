@@ -8,7 +8,7 @@ from django.contrib.auth.models import Permission
 from django.utils import timezone
 from activity.models import Direction, Document, DocumentKind, OperationKind, Organization, Request, Site, Work, WorkEntry, WorkDocument
 
-user = get_user_model().objects.create_user("nf-browser", password="NF-ci-browser-only-2026!")
+user = get_user_model().objects.create_user("nf-browser", password="NF-ci-browser-only-2026!", first_name="Иван", last_name="Орлов")
 user.user_permissions.add(*Permission.objects.filter(
     content_type__app_label="activity",
     codename__in=["view_work", "change_work", "add_work", "view_document", "add_document",
@@ -44,8 +44,8 @@ work.description = "Проверить путевые листы за отчёт
 work.due_date = today + timedelta(days=2)
 work.save(update_fields=["description", "due_date"])
 request = Request.objects.create(
-    work=work, created_by=user, recipient="Ответственный за путевые листы",
-    subject="Предоставить уточнённые сведения по путевым листам",
+    work=work, created_by=user, recipient="Бухгалтерия",
+    subject="Подтверждение исправлений в 1С",
     sent_on=today - timedelta(days=1), due_date=today,
 )
 WorkEntry.objects.create(work=work, actor=user, kind="created", text="Работа принята в обработку.")

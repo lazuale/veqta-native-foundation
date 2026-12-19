@@ -8,7 +8,7 @@
   {% if picker %}
   <div class="input-group input-group-sm mb-2">
     <input type="search" class="form-control" name="{{ field.name }}_q" maxlength="200" value="{{ picker.query }}" aria-label="Поиск: {{ field.label }}" placeholder="Номер, имя файла, организация…">
-    <button class="btn btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:1" formnovalidate>Найти</button>
+    <button class="btn btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:1" formnovalidate>{% include "activity/icon.html" with name="search" only %} Найти</button>
   </div>
   <input type="hidden" name="{{ field.name }}_page" value="{{ picker.page.number }}">
   {% endif %}
