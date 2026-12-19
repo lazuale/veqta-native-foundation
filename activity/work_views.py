@@ -12,7 +12,7 @@ from .forms import (
 )
 from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
 from .view_helpers import (
-    active, changed_values, conflict, current_values, form_page, lifecycle_anchor,
+    active, changed_values, conflict, current_values, form_page, form_submitted, lifecycle_anchor,
     link_originals, record, request_anchor, work_back, work_for_change, work_saved,
 )
 
@@ -23,7 +23,7 @@ def work_create(request, completed=False):
     require(request.user.has_perm("activity.add_work"))
     cls = CompletedWorkForm if completed else WorkForm
     form = cls(request.POST if request.method == "POST" else None, user=request.user)
-    if request.method == "POST" and form.is_valid():
+    if form_submitted(request, form):
         with transaction.atomic():
             work = form.save(commit=False)
             work.creator = request.user
@@ -110,7 +110,7 @@ def work_assign(request, pk):
 def work_note(request, pk):
     work = work_for_change(request, pk)
     form = NoteForm(request.POST if request.method == "POST" else None, user=request.user)
-    if request.method == "POST" and form.is_valid():
+    if form_submitted(request, form):
         docs = form.cleaned_data.get("documents") or ()
         link_originals(work, docs, Purpose.MATERIAL)
         record(work, request.user, WorkKind.NOTE, text=form.cleaned_data["text"], data=form.cleaned_data, documents=docs)
@@ -127,7 +127,7 @@ def work_complete(request, pk):
     if not active(work):
         return conflict(request, work)
     form = ResultForm(request.POST if request.method == "POST" else None, user=request.user, initial={"anchor": lifecycle_anchor(work)})
-    if request.method == "POST" and form.is_valid():
+    if form_submitted(request, form):
         if form.cleaned_data["anchor"] != lifecycle_anchor(work):
             return conflict(request, work)
         if work.requests.filter(status=RequestStatus.PENDING).exists():
@@ -243,7 +243,7 @@ def request_answer(request, pk, request_pk):
     work, item = get_work_request(request, pk, request_pk)
     late = item.status != RequestStatus.PENDING or not active(work)
     form = AnswerForm(request.POST if request.method == "POST" else None, user=request.user, late=late, initial={"anchor": request_anchor(item)})
-    if request.method == "POST" and form.is_valid():
+    if form_submitted(request, form):
         if form.cleaned_data["anchor"] != request_anchor(item):
             return conflict(request, work)
         docs = form.cleaned_data.get("documents") or ()
@@ -269,7 +269,7 @@ def request_answer(request, pk, request_pk):
 def request_contact(request, pk, request_pk):
     work, item = get_work_request(request, pk, request_pk)
     form = NoteForm(request.POST if request.method == "POST" else None, user=request.user)
-    if request.method == "POST" and form.is_valid():
+    if form_submitted(request, form):
         docs = form.cleaned_data.get("documents") or ()
         if item.status == RequestStatus.PENDING:
             link_originals(work, docs, Purpose.MATERIAL)

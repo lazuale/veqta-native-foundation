@@ -15,7 +15,7 @@ from django.views.decorators.vary import vary_on_headers
 from .access import can_correct_document, can_manage, can_read_document, can_read_work, require
 from .forms import ControlFilter, DocumentFilter, WorkFilter
 from .models import Document, Priority, Request, RequestStatus, Work, WorkEntry, WorkKind, WorkStatus
-from .view_helpers import change_lines, document_queryset, lifecycle_anchor, safe_list_return, work_queryset
+from .view_helpers import change_lines, document_match, document_queryset, lifecycle_anchor, safe_list_return, work_queryset
 
 
 @login_required
@@ -48,14 +48,6 @@ def work_search(qs, term, include_documents):
         qs = qs.annotate(document_match=Exists(docs))
         return qs.filter(Q(direct_match=True) | Q(history_match=True) | Q(document_match=True))
     return qs.filter(Q(direct_match=True) | Q(history_match=True))
-
-
-def document_match(term):
-    return (
-        Q(number__icontains=term) | Q(original_name__icontains=term) | Q(context_note__icontains=term)
-        | Q(direction__name__icontains=term) | Q(document_kind__name__icontains=term)
-        | Q(organizations__name__icontains=term) | Q(sites__name__icontains=term)
-    )
 
 
 def work_filters(qs, data, user, *, control=False):

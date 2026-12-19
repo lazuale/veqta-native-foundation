@@ -1,8 +1,11 @@
 """Shared ordinary view presentation and history helpers."""
 from urllib.parse import urlencode
 
+from django import forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -40,9 +43,55 @@ def active(work):
     return work.status == WorkStatus.OPEN
 
 
+def document_match(term):
+    return (
+        Q(number__icontains=term) | Q(original_name__icontains=term) | Q(context_note__icontains=term)
+        | Q(direction__name__icontains=term) | Q(document_kind__name__icontains=term)
+        | Q(organizations__name__icontains=term) | Q(sites__name__icontains=term)
+    )
+
+
+def form_submitted(request, form):
+    return request.method == "POST" and "_document_picker" not in request.POST and form.is_valid()
+
+
+def prepare_document_choices(form, data):
+    """Bound display only; Django's full authorized queryset still validates submitted IDs."""
+    target, _, requested_page = data.get("_document_picker", "").partition(":")
+    for name, field in form.fields.items():
+        if not isinstance(field, (forms.ModelChoiceField, forms.ModelMultipleChoiceField)):
+            continue
+        if field.queryset.model is not Document:
+            continue
+        query = data.get(name + "_q", "")[:200].strip()
+        page_number = requested_page if target == name else data.get(name + "_page", "1")
+        qs = field.queryset
+        matches = qs.filter(document_match(query)).distinct() if query else qs
+        page = Paginator(matches, 25).get_page(page_number)
+        selected = form[name].value()
+        if not isinstance(selected, (list, tuple)):
+            selected = [selected]
+        ids = set()
+        for value in selected:
+            value = str(value)
+            if value.isascii() and value.isdecimal() and len(value) <= 19 and 0 < int(value) <= 2**63 - 1:
+                ids.add(int(value))
+        documents = {doc.pk: doc for doc in page.object_list}
+        missing = ids - documents.keys()
+        if missing:
+            documents.update({doc.pk: doc for doc in qs.filter(pk__in=missing)})
+        choices = [(doc.pk, field.label_from_instance(doc)) for doc in documents.values()]
+        if getattr(field, "empty_label", None) is not None:
+            choices.insert(0, ("", field.empty_label))
+        field.widget.choices = choices
+        field.document_picker = {"query": query, "page": page, "selected": len(ids & documents.keys())}
+
+
 def form_page(request, title, form, *, back=None, work=None, document=None, status=200):
+    prepare_document_choices(form, request.POST if request.method == "POST" else request.GET)
     return render(request, "activity/form.html", {
         "title": title, "form": form, "back": back, "work": work, "document": document,
+        "picker_navigation": request.method == "POST" and "_document_picker" in request.POST,
     }, status=status)
 
 

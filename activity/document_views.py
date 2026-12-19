@@ -14,7 +14,7 @@ from .forms import AttachmentForm, CorrectEntryForm, DocumentForm
 from .models import Document, DocumentEntry, DocumentKindOfEntry, Purpose, Work, WorkDocument, WorkKind
 from .view_helpers import (
     active, changed_values, current_values, doc_back, doc_for_change, document_queryset,
-    document_saved, form_page, link_originals, record, safe_list_return, work_back,
+    document_saved, form_page, form_submitted, link_originals, record, safe_list_return, work_back,
     work_for_change, work_queryset, work_saved,
 )
 
@@ -146,7 +146,7 @@ def attachment_create(request, pk, purpose):
     if purpose not in {Purpose.BASIS, Purpose.MATERIAL}:
         raise Http404
     form = AttachmentForm(request.POST if request.method == "POST" else None)
-    if request.method == "POST" and form.is_valid():
+    if form_submitted(request, form):
         doc = form.cleaned_data["document"]
         if active(work):
             _, created = WorkDocument.objects.get_or_create(work=work, document=doc, purpose=purpose)

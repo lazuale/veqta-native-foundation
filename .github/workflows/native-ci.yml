@@ -1,7 +1,7 @@
 name: VEQTA Native Foundation CI
 on:
   push:
-    branches: [main]
+    branches: [main, nf-release]
   workflow_dispatch:
 
 permissions:
@@ -85,7 +85,6 @@ jobs:
         run: |
           set -o pipefail
           python manage.py check 2>&1 | tee "$EVIDENCE/check.log"
-          python manage.py makemigrations activity --noinput 2>&1 | tee "$EVIDENCE/makemigrations.log"
           python manage.py migrate --noinput 2>&1 | tee "$EVIDENCE/migrate.log"
           python manage.py makemigrations --check --dry-run 2>&1 | tee "$EVIDENCE/migration-check.log"
           mkdir -p "$EVIDENCE/activity/migrations"
@@ -94,6 +93,59 @@ jobs:
         run: |
           set -o pipefail
           python manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
+      - name: Disposable runtime identity and synthetic fixtures
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          python manage.py shell < tests/browser_seed.py
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_nf <<'SQL'
+          GRANT CONNECT ON DATABASE veqta_nf TO veqta_nf_runtime;
+          GRANT USAGE ON SCHEMA public TO veqta_nf_runtime;
+          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO veqta_nf_runtime;
+          GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO veqta_nf_runtime;
+          REVOKE ALL ON django_migrations FROM veqta_nf_runtime;
+          SQL
+      - name: Browser and isolated runtime smoke
+        env:
+          VEQTA_NF_MODE: runtime
+          DB_USER: veqta_nf_runtime
+          DB_PASSWORD: nf-ci-ephemeral-runtime
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee "$EVIDENCE/runtime-identity.txt"
+          import os
+          import psycopg
+          with psycopg.connect(host=os.environ["DB_HOST"], port=os.environ["DB_PORT"],
+                               dbname=os.environ["DB_NAME"], user=os.environ["DB_USER"],
+                               password=os.environ["DB_PASSWORD"]) as conn:
+              row = conn.execute("SELECT current_database(), current_user, rolsuper, rolcreatedb, rolcreaterole, has_schema_privilege(current_user, 'public', 'CREATE') FROM pg_roles WHERE rolname=current_user").fetchone()
+              assert row == ("veqta_nf", "veqta_nf_runtime", False, False, False, False), row
+              print(row)
+          PY
+          npm install --prefix "$RUNNER_TEMP/nf-browser" --no-audit --no-fund --save-exact playwright@1.57.0
+          export NODE_PATH="$RUNNER_TEMP/nf-browser/node_modules"
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_BIN" ]; then
+            "$RUNNER_TEMP/nf-browser/node_modules/.bin/playwright" install chromium
+            unset CHROME_BIN
+          fi
+          server=""
+          stop() { if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; server=""; fi; }
+          trap stop EXIT
+          start() {
+            python manage.py runserver 127.0.0.1:8766 --insecure --noreload >> "$EVIDENCE/browser-server.log" 2>&1 &
+            server=$!
+            for attempt in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8766/login/ >/dev/null; then return 0; fi
+              sleep 1
+            done
+            return 1
+          }
+          start
+          node tests/browser_ci.cjs | tee "$EVIDENCE/browser.log"
+          stop
+          start
+          node tests/browser_ci.cjs restart | tee -a "$EVIDENCE/browser.log"
       - name: Source identity and evidence checksums
         if: always()
         run: |

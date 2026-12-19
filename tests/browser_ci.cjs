@@ -1,0 +1,111 @@
+// Browser dependency is installed only inside the disposable CI runner.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const root = "http://127.0.0.1:8766";
+const evidence = process.env.EVIDENCE;
+const seed = JSON.parse(fs.readFileSync(path.join(evidence, "browser-fixture.json"), "utf8"));
+const original = Buffer.from("VEQTA synthetic original\n");
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true });
+  try {
+    const page = await browser.newPage({ viewport: {width: 1366, height: 768}, acceptDownloads: true });
+    page.setDefaultTimeout(15000);
+    const failures = [];
+    page.on("pageerror", error => failures.push(error.message));
+    const go = async url => {
+      const response = await page.goto(root + url);
+      assert.equal(response.status(), 200, url);
+    };
+    const submit = async locator => {
+      await Promise.all([page.waitForNavigation(), locator.click()]);
+    };
+    const login = async () => {
+      await go("/login/");
+      await page.locator("#id_username").fill("nf-browser");
+      await page.locator("#id_password").fill("NF-ci-browser-only-2026!");
+      await submit(page.getByRole("button", {name: "Войти"}));
+      assert.ok(page.url().includes("/works/"));
+    };
+
+    if (process.argv[2] === "restart") {
+      await login();
+      const fixture = JSON.parse(fs.readFileSync(path.join(evidence, "browser-original.json"), "utf8"));
+      await go(fixture.url);
+      const downloadPromise = page.waitForEvent("download");
+      await page.getByRole("link", {name: "Скачать оригинал"}).click();
+      const download = await downloadPromise;
+      assert.deepEqual(fs.readFileSync(await download.path()), original);
+      console.log("PASS fresh browser login and byte-identical download after app restart");
+      return;
+    }
+
+    await login();
+    console.log("PASS Django session login");
+    for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
+      await page.setViewportSize({width,height});
+      for (const [name,url] of [["works","/works/?scope=all"],["documents","/documents/"],["card",`/works/${seed.work}/`],
+            ["picker",`/works/${seed.work}/attach/basis/existing/`],["control","/control/"]]) {
+        await go(url);
+        assert.ok(await page.locator(".sidebar").isVisible(), name);
+        assert.ok(await page.locator("#main").isVisible(), name);
+        const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+        assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
+        if (name === "picker" || name === "works") await page.screenshot({path:path.join(evidence, `${name}-${width}.png`)});
+      }
+      console.log(`PASS 5 screens at ${width}×${height}`);
+    }
+
+    await go("/documents/");
+    await page.locator("#id_q").fill("CI-000");
+    const fragmentResponse = page.waitForResponse(r => r.url().includes("/documents/?") && r.request().headers()["hx-request"] === "true");
+    await page.getByRole("button", {name:"Найти"}).click();
+    assert.equal((await fragmentResponse).status(),200);
+    await page.waitForFunction(() => document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody").textContent.includes("CI-000"));
+    assert.equal(await page.locator(".sidebar").count(),1);
+    console.log("PASS native HTMX registry filtering");
+
+    const picker = `/works/${seed.work}/attach/basis/existing/`;
+    await go(picker);
+    assert.ok(await page.locator("#id_document option").count() <= 26);
+    await page.locator("[name=document_q]").fill("CI-000");
+    await submit(page.getByRole("button", {name:"Найти"}));
+    assert.equal(await page.locator("#id_document option").count(),2);
+    await page.locator("#id_document").selectOption(String(seed.old));
+    await submit(page.getByRole("button", {name:"Сохранить"}));
+    assert.ok(page.url().includes(`/works/${seed.work}/`));
+    assert.ok(await page.getByText("Служебная записка № CI-000",{exact:true}).first().isVisible());
+    console.log("PASS search, select and attach from archive");
+
+    await go(`/works/${seed.work}/note/`);
+    await page.locator("#id_text").fill("Browser note: preserve input");
+    await page.locator("#id_documents").selectOption(String(seed.latest));
+    await page.locator("[name=documents_q]").fill("CI-000");
+    await submit(page.getByRole("button",{name:"Найти"}));
+    assert.equal(await page.locator("#id_text").inputValue(),"Browser note: preserve input");
+    assert.deepEqual(await page.locator("#id_documents").evaluate(e=>Array.from(e.selectedOptions, o=>o.value)),[String(seed.latest)]);
+    await page.locator("#id_documents").selectOption([String(seed.latest),String(seed.old)]);
+    await submit(page.getByRole("button",{name:"Сохранить"}));
+    assert.ok(await page.getByText("Browser note: preserve input",{exact:true}).isVisible());
+    console.log("PASS multi-document selection and unsaved form data survive search");
+
+    await go("/documents/new/");
+    await page.locator("#id_direction").selectOption(String(seed.direction));
+    await page.locator("#id_document_kind").selectOption(String(seed.kind));
+    await page.locator("#id_number").fill("CI-BROWSER-ORIGINAL");
+    await page.locator("#id_file").setInputFiles({name:"ci-original.txt",mimeType:"text/plain",buffer:original});
+    await submit(page.getByRole("button",{name:"Сохранить"}));
+    assert.match(page.url(), /\/documents\/\d+\//);
+    const url = new URL(page.url()).pathname;
+    fs.writeFileSync(path.join(evidence,"browser-original.json"), JSON.stringify({url}));
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("link", {name:"Скачать оригинал"}).click();
+    const download = await downloadPromise;
+    assert.deepEqual(fs.readFileSync(await download.path()), original);
+    console.log("PASS original registration and byte-identical private download");
+    assert.deepEqual(failures, []);
+  } finally { await browser.close(); }
+}
+main().catch(error => { console.error(error); process.exitCode=1; });
