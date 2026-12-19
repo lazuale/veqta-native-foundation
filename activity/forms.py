@@ -5,8 +5,16 @@ from django.utils import timezone
 
 from .access import can_read_document, eligible_assignees
 from .models import (
-    Direction, Document, DocumentKind, OperationKind, Organization, Priority,
-    Request, Site, Work, WorkStatus,
+    Direction,
+    Document,
+    DocumentKind,
+    OperationKind,
+    Organization,
+    Priority,
+    Request,
+    Site,
+    Work,
+    WorkStatus,
 )
 
 
@@ -153,15 +161,19 @@ class NoteForm(OccurrenceForm):
             self.fields.pop("documents")
 
 
-class ResultForm(NoteForm):
-    text = forms.CharField(label="Результат", required=False, widget=forms.Textarea)
-    anchor = forms.IntegerField(widget=forms.HiddenInput)
+class DocumentOrTextForm(NoteForm):
+    text = forms.CharField(label="Содержание", required=False, widget=forms.Textarea)
 
     def clean(self):
         data = super().clean()
         if not data.get("text") and not data.get("documents"):
             raise ValidationError("Укажите содержание или выберите подтверждённые оригиналы.")
         return data
+
+
+class ResultForm(DocumentOrTextForm):
+    text = forms.CharField(label="Результат", required=False, widget=forms.Textarea)
+    anchor = forms.IntegerField(widget=forms.HiddenInput)
 
 
 class ReasonForm(StyledForm, forms.Form):

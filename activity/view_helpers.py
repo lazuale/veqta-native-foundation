@@ -1,4 +1,5 @@
 """Shared ordinary view presentation and history helpers."""
+from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 from django import forms
@@ -12,8 +13,19 @@ from django.utils import timezone
 
 from .access import can_correct_document, can_read_document, can_read_work, require
 from .models import (
-    Direction, Document, DocumentKind, OperationKind, Organization, Priority,
-    Purpose, Site, Work, WorkDocument, WorkEntry, WorkKind, WorkStatus,
+    Direction,
+    Document,
+    DocumentKind,
+    OperationKind,
+    Organization,
+    Priority,
+    Purpose,
+    Site,
+    Work,
+    WorkDocument,
+    WorkEntry,
+    WorkKind,
+    WorkStatus,
 )
 
 
@@ -163,6 +175,8 @@ def current_values(obj, names):
             values[name] = sorted(value.values_list("pk", flat=True))
         elif hasattr(value, "pk"):
             values[name] = value.pk
+        elif isinstance(value, datetime):
+            values[name] = value.astimezone(UTC).isoformat()
         elif hasattr(value, "isoformat"):
             values[name] = value.isoformat()
         else:
@@ -188,29 +202,30 @@ def change_lines(entries, *, show_docs=True):
               "period_start": "Период с", "period_end": "Период по", "number": "Номер",
               "document_date": "Дата документа", "purpose": "Назначение"}
     cache = {}
+
+    def display(field, value):
+        if value is None or value == "" or value == []:
+            return "—"
+        if field in references:
+            model, attr, _ = references[field]
+            ids = value if isinstance(value, list) else [value]
+            missing = [pk for pk in ids if (model, pk) not in cache]
+            if missing:
+                for pk, name in model.objects.filter(pk__in=missing).values_list("pk", attr):
+                    cache[model, pk] = name
+            return ", ".join(cache.get((model, pk), "Недоступное значение") for pk in ids)
+        if field == "priority":
+            return Priority(value).label
+        if field == "purpose":
+            return Purpose(value).label
+        if field == "next_check_at":
+            return timezone.localtime(datetime.fromisoformat(value)).strftime("%d.%m.%Y %H:%M")
+        return str(value)
+
     for entry in entries:
         entry.change_lines = []
         for field, pair in entry.changes.items():
             if field == "purpose" and not show_docs:
                 continue
-            def display(value):
-                if value is None or value == "" or value == []:
-                    return "—"
-                if field in references:
-                    model, attr, _ = references[field]
-                    ids = value if isinstance(value, list) else [value]
-                    missing = [pk for pk in ids if (model, pk) not in cache]
-                    if missing:
-                        for pk, name in model.objects.filter(pk__in=missing).values_list("pk", attr):
-                            cache[model, pk] = name
-                    return ", ".join(cache.get((model, pk), "Недоступное значение") for pk in ids)
-                if field == "priority":
-                    return Priority(value).label
-                if field == "purpose":
-                    return Purpose(value).label
-                if field == "next_check_at":
-                    from datetime import datetime
-                    return timezone.localtime(datetime.fromisoformat(value)).strftime("%d.%m.%Y %H:%M")
-                return str(value)
             label = references[field][2] if field in references else labels.get(field, field)
-            entry.change_lines.append(f"{label}: {display(pair['before'])} → {display(pair['after'])}")
+            entry.change_lines.append(f"{label}: {display(field, pair['before'])} → {display(field, pair['after'])}")

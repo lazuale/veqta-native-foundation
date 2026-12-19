@@ -11,11 +11,32 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from .access import can_manage, can_read_document, require
 from .forms import AttachmentForm, CorrectEntryForm, DocumentForm
-from .models import Document, DocumentEntry, DocumentKindOfEntry, Purpose, Work, WorkDocument, WorkKind
+from .models import (
+    Document,
+    DocumentEntry,
+    DocumentKindOfEntry,
+    Purpose,
+    Work,
+    WorkDocument,
+    WorkKind,
+)
 from .view_helpers import (
-    active, changed_values, current_values, doc_back, doc_for_change, document_queryset,
-    document_saved, form_page, form_submitted, link_originals, record, safe_list_return, work_back,
-    work_for_change, work_queryset, work_saved,
+    active,
+    changed_values,
+    current_values,
+    doc_back,
+    doc_for_change,
+    document_queryset,
+    document_saved,
+    form_page,
+    form_submitted,
+    link_originals,
+    record,
+    safe_list_return,
+    work_back,
+    work_for_change,
+    work_queryset,
+    work_saved,
 )
 
 

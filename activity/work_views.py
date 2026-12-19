@@ -7,13 +7,34 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .access import can_manage, require
 from .forms import (
-    AnswerForm, AssignmentForm, AttentionForm, CompletedWorkForm, CorrectEntryForm,
-    NoteForm, ReasonForm, RequestControlForm, RequestForm, ResultForm, WorkForm,
+    AnswerForm,
+    AssignmentForm,
+    AttentionForm,
+    CompletedWorkForm,
+    CorrectEntryForm,
+    DocumentOrTextForm,
+    NoteForm,
+    ReasonForm,
+    RequestControlForm,
+    RequestForm,
+    ResultForm,
+    WorkForm,
 )
 from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
 from .view_helpers import (
-    active, changed_values, conflict, current_values, form_page, form_submitted, lifecycle_anchor,
-    link_originals, record, request_anchor, work_back, work_for_change, work_saved,
+    active,
+    changed_values,
+    conflict,
+    current_values,
+    form_page,
+    form_submitted,
+    lifecycle_anchor,
+    link_originals,
+    record,
+    request_anchor,
+    work_back,
+    work_for_change,
+    work_saved,
 )
 
 
@@ -268,7 +289,7 @@ def request_answer(request, pk, request_pk):
 @transaction.atomic
 def request_contact(request, pk, request_pk):
     work, item = get_work_request(request, pk, request_pk)
-    form = NoteForm(request.POST if request.method == "POST" else None, user=request.user)
+    form = DocumentOrTextForm(request.POST if request.method == "POST" else None, user=request.user)
     if form_submitted(request, form):
         docs = form.cleaned_data.get("documents") or ()
         if item.status == RequestStatus.PENDING:

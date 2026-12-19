@@ -7,15 +7,36 @@ from django.db.models import Case, Exists, F, IntegerField, OuterRef, Q, Value, 
 from django.db.models.functions import Concat
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_headers
 
-from .access import can_correct_document, can_manage, can_read_document, can_read_work, require
+from .access import (
+    can_correct_document,
+    can_manage,
+    can_read_document,
+    can_read_work,
+    require,
+)
 from .forms import ControlFilter, DocumentFilter, WorkFilter
-from .models import Document, Priority, Request, RequestStatus, Work, WorkEntry, WorkKind, WorkStatus
-from .view_helpers import change_lines, document_match, document_queryset, lifecycle_anchor, safe_list_return, work_queryset
+from .models import (
+    Document,
+    Priority,
+    Request,
+    RequestStatus,
+    Work,
+    WorkEntry,
+    WorkKind,
+    WorkStatus,
+)
+from .view_helpers import (
+    change_lines,
+    document_match,
+    document_queryset,
+    lifecycle_anchor,
+    safe_list_return,
+    work_queryset,
+)
 
 
 @login_required
