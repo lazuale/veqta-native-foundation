@@ -1,21 +1,36 @@
-# VEQTA Native Foundation — NF-06
+# VEQTA Native Foundation
 
-SOURCE-ONLY. New project in a separate local directory, based on approved NF-01–04 and NF-05. No deployment, no admitted test environment, no product execution or generated activity migrations. Do not use this source tree as a release.
+A separate Django application based on NF-01–05, with native Django models, forms,
+permissions, administration, migrations and tests. The repository is not a
+deployment of the former VEQTA project.
 
 ## Components
 
-- Existing Accounts user model and registration policy (copied unchanged).
-- One ordinary Django activity app, eleven explicit business models.
-- Five native ModelAdmin catalogs, standard group/permission administration with restriction on group changes.
-- Django forms/templates/views, PostgreSQL ORM, locally vendored Bootstrap 5.3.9 and HTMX 4.0.2.
-- Three sections: works, documents, management control.
+- Existing Accounts user model and registration policy.
+- One activity app, eleven explicit business models.
+- Five native ModelAdmin catalogs and standard group/permission administration.
+- Django templates, PostgreSQL ORM, locally vendored Bootstrap 5.3.9 and HTMX 4.0.2.
+- Three working sections: works, documents, management control.
 
-## Future separately authorized verification
+## Verification
 
-A new disposable PostgreSQL and private storage are required. The configuration deliberately requires a separate explicit NF environment, dedicated database/identity, loopback port other than 5432/55439, and a distinct secret. This is a configuration guard only, not proof of isolation. No actual credentials are provided. The new activity initial migrations have not been generated: use native migrations only after admission and separate authorization. The unchanged Accounts migration is retained. No old activity migration history or deployment configuration is included.
+The GitHub Actions workflow starts a disposable PostgreSQL 19.0 instance and uses
+the locked Python and package versions. It applies the committed initial migrations,
+checks for migration drift, runs native Django tests, and verifies selected desktop
+workflows in a browser with a separate runtime database role and local test storage.
+See the run's evidence artifact for the actual result and measurements.
 
-Test sources are present but unexecuted. After explicit admission, use pinned dependencies and native Django checks, initial migration generation and application, Django test runner and separate browser verification. Do not connect to existing DEV/PROD/N09/pg-analytics.
+The candidate configuration deliberately requires explicit isolated NF settings,
+a separate database/identity, localhost port other than 5432/55439 and a distinct
+secret. This is a guard, not proof of isolation. CI credentials are synthetic and
+not usable for deployment. Do not connect to existing DEV/PROD/N09/pg-analytics.
 
-Private FileField storage is local-only for this candidate. Storage read-back compares the uploaded bytes before DB registration. That is not a cross-system commit/durability proof, and a failed DB registration may leave an orphan. Do not retry blindly, erase unknown files or expose public MEDIA. Real SMB/IT admission, joint backup/restore and sensitive-file procedure remain open. Inline viewing of PDF is not enabled (D08 remains open); download is via authenticated view.
+Private FileField storage is local-only. Storage read-back compares the uploaded
+bytes before DB registration; this does not prove cross-system durability, and a
+failed DB registration may leave an orphan. Do not retry blindly, erase unknown
+files or expose public MEDIA. Real SMB/IT admission, joint operational backup/restore
+and sensitive-file procedure remain open. Inline viewing of PDF (D08) remains open;
+download is via authenticated view.
 
-No historical data migration or cutover. Existing candidate and open findings remain unchanged.
+No historical data migration, deployment or cutover is authorized by this repository.
+The prior accepted candidate and open findings remain unchanged.

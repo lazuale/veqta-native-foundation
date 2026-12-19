@@ -104,6 +104,7 @@ jobs:
           GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO veqta_nf_runtime;
           GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO veqta_nf_runtime;
           REVOKE ALL ON django_migrations FROM veqta_nf_runtime;
+          GRANT SELECT ON django_migrations TO veqta_nf_runtime;
           SQL
       - name: Browser and isolated runtime smoke
         env:
@@ -146,6 +147,40 @@ jobs:
           stop
           start
           node tests/browser_ci.cjs restart | tee -a "$EVIDENCE/browser.log"
+      - name: Synthetic database and original backup restore
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          # No production data, no new product mechanism: use native pg_dump/pg_restore and tar.
+          docker exec "$PG_CONTAINER" pg_dump -U postgres -d veqta_nf -Fc > "$RUNNER_TEMP/nf-restore.dump"
+          tar -C private/originals -cf "$RUNNER_TEMP/nf-originals.tar" .
+          docker exec "$PG_CONTAINER" createdb -U postgres veqta_nf_restore
+          docker exec -i "$PG_CONTAINER" pg_restore -U postgres --exit-on-error -d veqta_nf_restore < "$RUNNER_TEMP/nf-restore.dump"
+          mkdir -p "$RUNNER_TEMP/nf-restore-originals"
+          tar -C "$RUNNER_TEMP/nf-restore-originals" -xf "$RUNNER_TEMP/nf-originals.tar"
+          python - <<'PY' | tee "$EVIDENCE/restore.log"
+          from hashlib import sha256
+          import os
+          from pathlib import Path
+          import psycopg
+          from psycopg import sql
+
+          def snapshot(db, root):
+              with psycopg.connect(host="127.0.0.1", port=os.environ["DB_PORT"], dbname=db,
+                                   user="postgres", password="nf-ci-ephemeral-admin") as conn:
+                  tables = conn.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").fetchall()
+                  counts = {t: conn.execute(sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(t))).fetchone()[0] for (t,) in tables}
+                  file, size, digest = conn.execute("SELECT file, size_bytes, sha256 FROM activity_document WHERE number='CI-BROWSER-ORIGINAL'").fetchone()
+                  content = (root / file).read_bytes()
+                  assert content == b"VEQTA synthetic original\n"
+                  assert len(content) == size and sha256(content).hexdigest() == digest
+                  return counts, size, digest
+          source = snapshot("veqta_nf", Path("private/originals"))
+          restored = snapshot("veqta_nf_restore", Path(os.environ["RUNNER_TEMP"], "nf-restore-originals"))
+          assert source == restored, (source, restored)
+          print(f"PASS: equal row counts across {len(source[0])} public tables; one actual original restored with size={source[1]} sha256={source[2]}")
+          PY
       - name: Source identity and evidence checksums
         if: always()
         run: |
