@@ -24,6 +24,7 @@ async function main() {
     };
     const login = async () => {
       await go("/login/");
+      if (process.argv[2] !== "restart") await page.screenshot({path:path.join(evidence,"login-1366.png")});
       await page.locator("#id_username").fill("nf-browser");
       await page.locator("#id_password").fill("NF-ci-browser-only-2026!");
       await submit(page.getByRole("button", {name: "Войти"}));
@@ -47,7 +48,7 @@ async function main() {
     for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       for (const [name,url] of [["works","/works/?scope=all"],["documents","/documents/"],["card",`/works/${seed.work}/`],
-            ["picker",`/works/${seed.work}/attach/basis/existing/`],["control","/control/"],["new-work","/works/new/"],["new-document","/documents/new/"]]) {
+            ["picker",`/works/${seed.work}/attach/basis/existing/`],["control","/control/"],["new-work","/works/new/"],["new-document","/documents/new/"],["document-card",`/documents/${seed.latest}/`]]) {
         await go(url);
         assert.ok(await page.locator(".sidebar").isVisible(), name);
         assert.ok(await page.locator("#main").isVisible(), name);
@@ -55,7 +56,7 @@ async function main() {
         assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
         await page.screenshot({path:path.join(evidence, `${name}-${width}.png`)});
       }
-      console.log(`PASS 7 screens at ${width}×${height}`);
+      console.log(`PASS 8 screens at ${width}×${height}`);
     }
 
     await go("/documents/");

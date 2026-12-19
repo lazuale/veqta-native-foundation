@@ -17,7 +17,7 @@
 </form>
 <div class="registry-meta d-flex align-items-center justify-content-between mb-2"><span class="fw-semibold" role="status">Найдено: {{ page.paginator.count }}</span><span id="document-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span></div>
 <div class="table-responsive registry-table bg-white border rounded-3"><table class="table table-sm table-hover mb-0">
-<thead><tr><th scope="col" style="width:48%">Документ</th><th scope="col">Дата оригинала</th><th scope="col">Регистрация</th><th scope="col">Редакция</th><th scope="col">Оригинал</th></tr></thead>
+<thead><tr><th scope="col" class="doc-name">Документ</th><th scope="col" class="doc-date">Дата оригинала</th><th scope="col" class="doc-registered">Регистрация</th><th scope="col" class="doc-revision">Редакция</th><th scope="col" class="doc-original">Оригинал</th></tr></thead>
 <tbody>{% for doc in page %}<tr><td><a class="record-link" href="{% url 'activity:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{{ doc.display_name }}</a></td><td>{{ doc.document_date|date:"d.m.Y"|default:"—" }}</td><td>{{ doc.registered_at|date:"d.m.Y" }}<div class="small">{{ doc.registrar.get_full_name|default:doc.registrar.username }}</div></td><td>{% if doc.supersedes_id %}Новая{% else %}—{% endif %}</td><td><a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_download' doc.pk %}">Скачать</a></td></tr>
 {% empty %}<tr><td colspan="5" class="p-3 text-body-secondary">Документы не найдены.</td></tr>{% endfor %}</tbody></table></div>
 {% include "activity/pagination.html" with target="#document-results" %}

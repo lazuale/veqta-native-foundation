@@ -6,7 +6,7 @@
   <form method="post">{% csrf_token %}
     {% include "activity/fields.html" %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-    <button type="submit" class="btn btn-primary w-100">Войти</button>
+    <button type="submit" class="btn btn-primary w-100 mt-4">Войти</button>
   </form>
 </div>
 {% endblock %}

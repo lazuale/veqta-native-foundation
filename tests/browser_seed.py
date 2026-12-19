@@ -6,7 +6,7 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.utils import timezone
-from activity.models import Direction, Document, DocumentKind, OperationKind, Organization, Work
+from activity.models import Direction, Document, DocumentKind, OperationKind, Organization, Request, Site, Work, WorkEntry, WorkDocument
 
 user = get_user_model().objects.create_user("nf-browser", password="NF-ci-browser-only-2026!")
 user.user_permissions.add(*Permission.objects.filter(
@@ -28,19 +28,34 @@ for i, (direction, operation, organization, priority, delta) in enumerate([
     ("Эксплуатация техники", "Проверка", "Организация Б", "high", 5),
     ("Персонал", "Подготовка сведений", "Организация В", "normal", 7),
 ]):
+    direction_obj, _ = Direction.objects.get_or_create(name=direction, defaults={"code": f"ui-dir-{i}"})
+    operation_obj, _ = OperationKind.objects.get_or_create(name=operation, defaults={"code": f"ui-op-{i}"})
     row = Work.objects.create(
-        direction=Direction.objects.create(code=f"ui-dir-{i}", name=direction) if direction != d.name else d,
-        operation_kind=OperationKind.objects.create(code=f"ui-op-{i}", name=operation) if operation not in (op.name,) and not OperationKind.objects.filter(name=operation).exists() else OperationKind.objects.get(name=operation),
+        direction=direction_obj, operation_kind=operation_obj,
         creator=user, assignee=user if i != 3 else None, priority=priority,
         due_date=today + timedelta(days=delta),
     )
     org, _ = Organization.objects.get_or_create(name=organization)
     row.organizations.add(org)
+work.organizations.add(Organization.objects.get(name="Организация А"))
+work.sites.add(Site.objects.create(name="Участок 1"))
+Site.objects.create(name="Участок 2")
+work.description = "Проверить путевые листы за отчётный период, уточнить сведения и подготовить исправления."
+work.due_date = today + timedelta(days=2)
+work.save(update_fields=["description", "due_date"])
+request = Request.objects.create(
+    work=work, created_by=user, recipient="Ответственный за путевые листы",
+    subject="Предоставить уточнённые сведения по путевым листам",
+    sent_on=today - timedelta(days=1), due_date=today,
+)
+WorkEntry.objects.create(work=work, actor=user, kind="created", text="Работа принята в обработку.")
+WorkEntry.objects.create(work=work, actor=user, kind="requested", request=request, text="Направлен запрос на уточнение сведений.")
 docs = Document.objects.bulk_create([
     Document(direction=d, document_kind=k, registrar=user, number=f"CI-{i:03}",
              original_name=f"original-{i:03}.pdf", file=f"synthetic/{i}", size_bytes=1, sha256="0"*64)
     for i in range(61)
 ])
+WorkDocument.objects.create(work=work, document=docs[1], purpose="material")
 Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(json.dumps(
     {"work": work.pk, "direction": d.pk, "kind": k.pk, "operation": op.pk, "old": docs[0].pk,
      "latest": docs[-1].pk}
