@@ -1,5 +1,5 @@
-<div class="border-top py-2 text-break">
-  <strong>{{ item.recipient }}</strong> — {{ item.subject }} <span class="small text-body-secondary">{{ item.get_status_display }}</span>
+<div class="request-item border-top py-3 text-break">
+  <strong>{{ item.recipient }}</strong> — {{ item.subject }} <span class="badge text-secondary-emphasis bg-secondary-subtle">{{ item.get_status_display }}</span>
   <div class="small">Срок: {{ item.due_date|date:"d.m.Y" }}{% if item.status == 'pending' and item.due_date < today %} <span class="text-danger">Просрочено</span>{% endif %}
   {% if item.next_check_at %} · Контроль: {{ item.next_check_at|date:"d.m H:i" }}{% endif %}</div>
   {% if perms.activity.change_work %}

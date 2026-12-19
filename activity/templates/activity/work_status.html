@@ -1,0 +1,1 @@
+<span class="badge status-badge {% if work.status == 'completed' %}text-success-emphasis bg-success-subtle{% elif work.status == 'cancelled' %}text-secondary-emphasis bg-secondary-subtle{% elif work.waiting %}text-warning-emphasis bg-warning-subtle{% else %}text-primary-emphasis bg-primary-subtle{% endif %}">{{ work.get_status_display }}</span>

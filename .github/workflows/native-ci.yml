@@ -1,7 +1,7 @@
 name: VEQTA Native Foundation CI
 on:
   push:
-    branches: [main, nf-release]
+    branches: [main, nf-release, nf-ui]
   workflow_dispatch:
 
 permissions:

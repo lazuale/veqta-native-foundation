@@ -1,11 +1,13 @@
 <section id="work-results">
-<form class="bg-white border rounded p-3 mb-3" method="get" action="{% url 'activity:work_list' %}" hx-get="{% url 'activity:work_list' %}" hx-target="#work-results" hx-swap="outerHTML" hx-push-url="true">
+<form class="filter-panel bg-white border rounded-3 p-3 mb-3" method="get" action="{% url 'activity:work_list' %}" hx-get="{% url 'activity:work_list' %}" hx-target="#work-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#work-results-loading">
   <div class="row g-2 align-items-end">
     <div class="col"><label for="{{ form.scope.id_for_label }}" class="form-label">{{ form.scope.label }}</label>{{ form.scope }}</div>
     <div class="col"><label for="{{ form.status.id_for_label }}" class="form-label">{{ form.status.label }}</label>{{ form.status }}</div>
     <div class="col"><label for="{{ form.focus.id_for_label }}" class="form-label">{{ form.focus.label }}</label>{{ form.focus }}</div>
     <div class="col-4"><label for="{{ form.q.id_for_label }}" class="form-label">Поиск</label>{{ form.q }}</div>
+    <div class="col-auto filter-actions"><button class="btn btn-primary" type="submit">Найти</button></div>
   </div>
+  <div class="d-flex justify-content-between align-items-start gap-2">
   <details class="mt-2"{% if form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %} open{% endif %}>
     <summary>Дополнительные фильтры</summary>
     <div class="row g-2 mt-1">
@@ -14,26 +16,29 @@
       {% endif %}{% endfor %}
     </div>
   </details>
+  <a class="small filter-reset" href="{% url 'activity:work_list' %}">Сбросить</a>
+  </div>
   {% if form.errors %}<div class="text-danger" role="alert">{{ form.errors }}</div>{% endif %}
-  <div class="mt-3"><button class="btn btn-primary btn-sm" type="submit">Найти</button> <a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_list' %}">Сбросить</a></div>
+
 </form>
-<div class="table-responsive bg-white border rounded">
+<div class="registry-meta d-flex align-items-center justify-content-between mb-2"><span class="fw-semibold" role="status">Найдено: {{ page.paginator.count }}</span><span id="work-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span></div>
+<div class="table-responsive registry-table bg-white border rounded-3">
 <table class="table table-sm table-hover mb-0">
 <thead><tr><th scope="col" class="work-name">Работа</th><th scope="col" class="work-assignee">Ответственный</th><th scope="col" class="work-state">Состояние</th><th scope="col" class="work-priority">Приоритет</th><th scope="col" class="work-deadlines">Срок / контроль</th></tr></thead>
 <tbody>
 {% for work in page %}
 <tr>
-  <td><a href="{% url 'activity:work_detail' work.pk %}?return={{ return_url|urlencode }}">{{ work.display_name }}</a>
+  <td><a class="record-link" href="{% url 'activity:work_detail' work.pk %}?return={{ return_url|urlencode }}">{{ work.display_name }}</a>
     {% if work.direct_match %}<div class="text-body-secondary small">В реквизитах</div>{% elif work.history_match or work.document_match %}<div class="text-body-secondary small">{% if work.history_match %}В истории{% endif %}{% if work.history_match and work.document_match %} · {% endif %}{% if work.document_match %}В документе{% endif %}</div>{% endif %}
   </td>
-  <td>{% if work.assignee %}{{ work.assignee.get_full_name|default:work.assignee.username }}{% else %}Не назначен{% endif %}</td>
-  <td>{{ work.get_status_display }}{% if work.waiting %}<div class="small">Ожидает ответ</div>{% endif %}</td>
-  <td>{{ work.get_priority_display }}</td>
+  <td>{% if work.assignee %}{{ work.assignee.get_full_name|default:work.assignee.username }}{% else %}<span class="text-body-secondary">Не назначен</span>{% endif %}</td>
+  <td>{% include "activity/work_status.html" %}{% if work.waiting %}<div class="small text-body-secondary mt-1">Ожидает ответ</div>{% endif %}</td>
+  <td>{% if work.priority == "critical" %}<span class="fw-semibold text-danger-emphasis">{{ work.get_priority_display }}</span>{% elif work.priority == "high" %}<span class="fw-semibold text-warning-emphasis">{{ work.get_priority_display }}</span>{% else %}{{ work.get_priority_display }}{% endif %}</td>
   <td>{% if work.due_date %}{{ work.due_date|date:"d.m.Y" }}{% if work.status == 'open' and work.due_date < today %}<div class="text-danger small">Просрочено</div>{% elif work.status == 'open' and work.due_date == today %}<div class="small">Сегодня</div>{% endif %}{% else %}Без срока{% endif %}
     {% if work.next_check_at %}<div class="small{% if work.next_check_at <= now %} text-danger{% endif %}">Контроль: {{ work.next_check_at|date:"d.m H:i" }}</div>{% endif %}
   </td>
 </tr>
 {% empty %}<tr><td colspan="5" class="text-body-secondary p-3">Работ не найдено.</td></tr>{% endfor %}
 </tbody></table></div>
-{% include "activity/pagination.html" %}
+{% include "activity/pagination.html" with target="#work-results" %}
 </section>

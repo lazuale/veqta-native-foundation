@@ -1,7 +1,7 @@
 {% if not picker_navigation and form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
 {% for field in form.hidden_fields %}{{ field }}{% if not picker_navigation and field.errors %}<div class="text-danger">{{ field.errors }}</div>{% endif %}{% endfor %}
 {% for field in form.visible_fields %}
-<div class="mb-3">
+<div class="form-field mb-3">
   <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
   {% with picker=field.field.document_picker %}
   {% if picker %}
@@ -12,10 +12,11 @@
   <input type="hidden" name="{{ field.name }}_page" value="{{ picker.page.number }}">
   {% endif %}
   {{ field }}
+  {% if picker and field.field.widget.allow_multiple_selected %}<div class="form-text">Для выбора нескольких документов удерживайте Ctrl или Shift.</div>{% endif %}
   {% if picker %}
   <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
     {% if picker.page.has_previous %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:{{ picker.page.previous_page_number }}" formnovalidate>←</button>{% endif %}
-    <span class="small text-secondary">Страница {{ picker.page.number }} из {{ picker.page.paginator.num_pages }} · Найдено {{ picker.page.paginator.count }} · Выбрано {{ picker.selected }}</span>
+    <span class="small text-body-secondary">Страница {{ picker.page.number }} из {{ picker.page.paginator.num_pages }} · Найдено {{ picker.page.paginator.count }} · Выбрано {{ picker.selected }}</span>
     {% if picker.page.has_next %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:{{ picker.page.next_page_number }}" formnovalidate>→</button>{% endif %}
   </div>
   {% endif %}

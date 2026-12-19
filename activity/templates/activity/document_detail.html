@@ -2,12 +2,12 @@
 {% block title %}{{ document.display_name }} — VEQTA{% endblock %}
 {% block content %}
 <a class="small" href="{{ back }}">← К документам</a>
-<h1 class="h4 mt-2">{{ document.display_name }}</h1>
+<h1 class="page-title mt-2">{{ document.display_name }}</h1>
 <div class="d-flex flex-wrap gap-2 mb-3"><a class="btn btn-primary btn-sm" href="{% url 'activity:document_download' document.pk %}">Скачать оригинал</a>
 {% if can_correct %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_edit' document.pk %}?return={{ back|urlencode }}">Исправить реквизиты</a>{% endif %}
 {% if perms.activity.add_document %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_revision' document.pk %}?return={{ back|urlencode }}">Новая редакция</a>{% endif %}</div>
-<section class="bg-white border rounded p-3 mb-3 text-break">
-<div class="row g-2">
+<section class="bg-white border rounded-3 p-3 mb-3 text-break">
+<div class="row g-3 detail-summary">
   <div class="col-6"><div class="small text-body-secondary">Исходное имя</div>{{ document.original_name }}</div>
   <div class="col-6"><div class="small text-body-secondary">Размер</div>{{ document.size_bytes|filesizeformat }}</div>
   <div class="col-6"><div class="small text-body-secondary">Зарегистрировал</div>{{ document.registrar.get_full_name|default:document.registrar.username }} · {{ document.registered_at|date:"d.m.Y H:i" }}</div>
@@ -20,10 +20,10 @@
 {% if document.supersedes %}<p>Предыдущая редакция: <a href="{% url 'activity:document_detail' document.supersedes.pk %}">{{ document.supersedes.display_name }}</a></p>{% endif %}
 {% for revision in revisions %}<p>Новая редакция: <a href="{% url 'activity:document_detail' revision.pk %}">{{ revision.display_name }}</a></p>{% endfor %}
 {% if perms.activity.view_work or perms.activity.change_work %}
-<section class="bg-white border rounded p-3 mb-3"><h2 class="h6">Связанные работы</h2>
+<section class="bg-white border rounded-3 p-3 mb-3"><h2 class="section-title">Связанные работы</h2>
 {% for work in works %}<div><a href="{% url 'activity:work_detail' work.pk %}">{{ work.display_name }}</a></div>{% empty %}<p class="text-body-secondary mb-0">Связанных работ нет.</p>{% endfor %}</section>
 {% endif %}
-<section class="bg-white border rounded p-3"><h2 class="h6">История документа</h2>
+<section class="bg-white border rounded-3 p-3"><h2 class="section-title">История документа</h2>
 {% for entry in page %}<article class="border-top py-2"><div class="small"><strong>{{ entry.get_kind_display }}</strong> · {{ entry.actor.get_full_name|default:entry.actor.username }} · {{ entry.recorded_at|date:"d.m.Y H:i" }}</div>{{ entry.text|linebreaksbr }}{% for line in entry.change_lines %}<div class="small">{{ line }}</div>{% endfor %}</article>{% endfor %}
 {% include "activity/pagination.html" %}</section>
 {% endblock %}

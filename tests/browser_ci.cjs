@@ -47,16 +47,29 @@ async function main() {
     for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       for (const [name,url] of [["works","/works/?scope=all"],["documents","/documents/"],["card",`/works/${seed.work}/`],
-            ["picker",`/works/${seed.work}/attach/basis/existing/`],["control","/control/"]]) {
+            ["picker",`/works/${seed.work}/attach/basis/existing/`],["control","/control/"],["new-work","/works/new/"],["new-document","/documents/new/"]]) {
         await go(url);
         assert.ok(await page.locator(".sidebar").isVisible(), name);
         assert.ok(await page.locator("#main").isVisible(), name);
         const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
-        if (name === "picker" || name === "works") await page.screenshot({path:path.join(evidence, `${name}-${width}.png`)});
+        await page.screenshot({path:path.join(evidence, `${name}-${width}.png`)});
       }
-      console.log(`PASS 5 screens at ${width}×${height}`);
+      console.log(`PASS 7 screens at ${width}×${height}`);
     }
+
+    await go("/documents/");
+    const firstPageName = await page.locator("#document-results tbody tr").first().textContent();
+    const nextResponse = page.waitForResponse(r => r.url().includes("/documents/?page=2") && r.request().headers()["hx-request"] === "true");
+    await page.getByRole("link",{name:"Далее →"}).click();
+    assert.equal((await nextResponse).status(),200);
+    await page.waitForFunction(first => document.querySelector("#document-results tbody tr").textContent !== first, firstPageName);
+    assert.equal(await page.locator(".sidebar").count(),1);
+    assert.match(page.url(), /page=2/);
+    await page.goBack();
+    await page.waitForFunction(first => document.querySelector("#document-results tbody tr")?.textContent === first, firstPageName);
+    assert.equal(await page.locator(".sidebar").count(),1);
+    console.log("PASS HTMX pagination and browser back");
 
     await go("/documents/");
     await page.locator("#id_q").fill("CI-000");
@@ -105,6 +118,13 @@ async function main() {
     const download = await downloadPromise;
     assert.deepEqual(fs.readFileSync(await download.path()), original);
     console.log("PASS original registration and byte-identical private download");
+    const nativePage = await browser.newPage({javaScriptEnabled:false, storageState:await page.context().storageState(), viewport:{width:1024,height:768}});
+    await nativePage.goto(root + "/documents/");
+    await nativePage.locator("#id_q").fill("CI-000");
+    await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("button",{name:"Найти"}).click()]);
+    assert.ok(await nativePage.locator("#document-results tbody").getByText("Служебная записка № CI-000",{exact:true}).isVisible());
+    await nativePage.close();
+    console.log("PASS native GET fallback without JavaScript");
     assert.deepEqual(failures, []);
   } finally { await browser.close(); }
 }
