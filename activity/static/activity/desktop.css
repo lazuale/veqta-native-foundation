@@ -1,0 +1,20 @@
+body { font-size: .9375rem; }
+.workspace { display: flex; min-height: 100vh; }
+.sidebar { position: sticky; top: 0; height: 100vh; flex: 0 0 176px; overflow-y: auto; }
+.main-area { flex: 1; min-width: 0; }
+.form-page { max-width: 880px; }
+.table { table-layout: fixed; }
+.table th, .table td { overflow-wrap: anywhere; vertical-align: middle; }
+.table a { overflow-wrap: anywhere; }
+.table-responsive { width: 100%; }
+.work-name { width: 40%; }
+.work-assignee { width: 16%; }
+.work-state { width: 14%; }
+.work-priority { width: 10%; }
+.work-deadlines { width: 20%; }
+.nav-link { color: var(--bs-body-color); }
+.nav-link:hover { background: var(--bs-tertiary-bg); }
+h1 { overflow-wrap: anywhere; }
+.form-page input, .form-page select, .form-page textarea { max-width: 100%; }
+summary { cursor: pointer; }
+@media (min-width: 1366px) { .sidebar { flex-basis: 208px; } }

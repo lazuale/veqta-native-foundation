@@ -1,0 +1,14 @@
+<div class="border-top py-2 text-break">
+  <strong>{{ item.recipient }}</strong> — {{ item.subject }} <span class="small text-body-secondary">{{ item.get_status_display }}</span>
+  <div class="small">Срок: {{ item.due_date|date:"d.m.Y" }}{% if item.status == 'pending' and item.due_date < today %} <span class="text-danger">Просрочено</span>{% endif %}
+  {% if item.next_check_at %} · Контроль: {{ item.next_check_at|date:"d.m H:i" }}{% endif %}</div>
+  {% if perms.activity.change_work %}
+  <div class="d-flex flex-wrap gap-2 mt-1">
+    <a href="{% url 'activity:request_answer' work.pk item.pk %}?return={{ back|urlencode }}">{% if item.status == 'pending' %}Зафиксировать ответ{% else %}Поздний ответ{% endif %}</a>
+    <a href="{% url 'activity:request_contact' work.pk item.pk %}?return={{ back|urlencode }}">Записать обращение</a>
+    {% if manage and work.status == 'open' %}
+      {% if item.status == 'pending' %}<a href="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}">Срок / контроль</a><a href="{% url 'activity:request_cancel' work.pk item.pk %}?return={{ back|urlencode }}">Отменить</a>
+      {% elif item.status == 'fulfilled' %}<a href="{% url 'activity:request_correct' work.pk item.pk %}?return={{ back|urlencode }}">Исправить достаточность</a>{% endif %}
+    {% endif %}
+  </div>{% endif %}
+</div>

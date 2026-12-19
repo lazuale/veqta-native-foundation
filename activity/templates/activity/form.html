@@ -1,0 +1,16 @@
+{% extends "activity/base.html" %}
+{% block title %}{{ title }} — VEQTA{% endblock %}
+{% block content %}
+<div class="form-page">
+  {% if back %}<a href="{{ back }}" class="small">← Назад</a>{% endif %}
+  <h1 class="h4 my-3">{{ title }}</h1>
+  {% if work %}<p class="text-body-secondary">{{ work.display_name }}</p>{% endif %}
+  {% if document %}<p class="text-body-secondary">{{ document.display_name }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="bg-white border rounded p-3">
+    {% csrf_token %}
+    {% include "activity/fields.html" %}
+    <button class="btn btn-primary" type="submit">Сохранить</button>
+    {% if back %}<a class="btn btn-outline-secondary" href="{{ back }}">Назад без изменения</a>{% endif %}
+  </form>
+</div>
+{% endblock %}

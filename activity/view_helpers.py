@@ -1,0 +1,167 @@
+"""Shared ordinary view presentation and history helpers."""
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+
+from .access import can_correct_document, can_read_document, can_read_work, require
+from .models import (
+    Direction, Document, DocumentKind, OperationKind, Organization, Priority,
+    Purpose, Site, Work, WorkDocument, WorkEntry, WorkKind, WorkStatus,
+)
+
+
+def work_queryset():
+    return Work.objects.select_related("assignee", "creator", "direction", "operation_kind").prefetch_related("organizations", "sites")
+
+
+def document_queryset():
+    return Document.objects.select_related("registrar", "direction", "document_kind").prefetch_related("organizations", "sites")
+
+
+def work_for_change(request, pk):
+    require(request.user.has_perm("activity.change_work"))
+    qs = Work.objects.select_for_update() if request.method == "POST" else Work.objects.all()
+    return get_object_or_404(qs, pk=pk)
+
+
+def doc_for_change(request, pk):
+    require(request.user.has_perm("activity.change_document"))
+    qs = Document.objects.select_for_update() if request.method == "POST" else Document.objects.all()
+    doc = get_object_or_404(qs, pk=pk)
+    require(can_correct_document(request.user, doc))
+    return doc
+
+
+def active(work):
+    return work.status == WorkStatus.OPEN
+
+
+def form_page(request, title, form, *, back=None, work=None, document=None, status=200):
+    return render(request, "activity/form.html", {
+        "title": title, "form": form, "back": back, "work": work, "document": document,
+    }, status=status)
+
+
+def safe_list_return(request, list_name):
+    allowed = reverse(list_name)
+    target = request.GET.get("return", "")
+    return target if target == allowed or target.startswith(allowed + "?") else allowed
+
+
+def work_back(work, request=None):
+    path = reverse("activity:work_detail", args=[work.pk])
+    return path + "?" + urlencode({"return": safe_list_return(request, "activity:work_list")}) if request is not None else path
+
+
+def doc_back(document, request=None):
+    path = reverse("activity:document_detail", args=[document.pk])
+    return path + "?" + urlencode({"return": safe_list_return(request, "activity:document_list")}) if request is not None else path
+
+
+def work_saved(request, work):
+    messages.success(request, "Сохранено.")
+    return redirect(work_back(work, request)) if can_read_work(request.user) else redirect("activity:home")
+
+
+def document_saved(request, document):
+    messages.success(request, "Документ зарегистрирован или уточнён.")
+    return redirect(doc_back(document, request)) if can_read_document(request.user) else redirect("activity:home")
+
+
+def conflict(request, work, text="Работа изменилась. Откройте актуальную карточку."):
+    return render(request, "activity/conflict.html", {"text": text, "back": work_back(work, request)}, status=409)
+
+
+def record(work, user, kind, *, text="", data=None, related_request=None, documents=(), changes=None, corrects=None):
+    data = data or {}
+    item = WorkEntry.objects.create(
+        work=work, actor=user, kind=kind, text=text, request=related_request,
+        occurred_on=data.get("occurred_on"), occurred_at=data.get("occurred_at"),
+        changes=changes or {}, corrects=corrects,
+    )
+    item.documents.set(documents)
+    return item
+
+
+def link_originals(work, documents, purpose):
+    if active(work):
+        for document in documents:
+            WorkDocument.objects.get_or_create(work=work, document=document, purpose=purpose)
+
+
+def lifecycle_anchor(work):
+    return work.entries.filter(kind__in=[
+        WorkKind.CREATED, WorkKind.COMPLETED, WorkKind.CANCELLED,
+        WorkKind.REOPENED, WorkKind.ASSIGNED,
+    ]).order_by("-pk").values_list("pk", flat=True).first() or 0
+
+
+def request_anchor(item):
+    return item.entries.filter(kind__in=[
+        WorkKind.REQUESTED, WorkKind.FULFILLED, WorkKind.REQUEST_CANCELLED, WorkKind.REQUEST_REOPENED,
+    ]).order_by("-pk").values_list("pk", flat=True).first() or 0
+
+
+def current_values(obj, names):
+    values = {}
+    for name in names:
+        value = getattr(obj, name)
+        if hasattr(value, "all"):
+            values[name] = sorted(value.values_list("pk", flat=True))
+        elif hasattr(value, "pk"):
+            values[name] = value.pk
+        elif hasattr(value, "isoformat"):
+            values[name] = value.isoformat()
+        else:
+            values[name] = value
+    return values
+
+
+def changed_values(before, after):
+    return {name: {"before": before[name], "after": value} for name, value in after.items() if before[name] != value}
+
+
+def change_lines(entries, *, show_docs=True):
+    references = {
+        "direction": (Direction, "name", "Направление"),
+        "operation_kind": (OperationKind, "name", "Вид операции"),
+        "document_kind": (DocumentKind, "name", "Вид документа"),
+        "organizations": (Organization, "name", "Организации"),
+        "sites": (Site, "name", "Участки"),
+        "assignee": (get_user_model(), "username", "Ответственный"),
+    }
+    labels = {"description": "Пояснение", "context_note": "Пояснение",
+              "priority": "Приоритет", "due_date": "Срок", "next_check_at": "Следующий контроль",
+              "period_start": "Период с", "period_end": "Период по", "number": "Номер",
+              "document_date": "Дата документа", "purpose": "Назначение"}
+    cache = {}
+    for entry in entries:
+        entry.change_lines = []
+        for field, pair in entry.changes.items():
+            if field == "purpose" and not show_docs:
+                continue
+            def display(value):
+                if value is None or value == "" or value == []:
+                    return "—"
+                if field in references:
+                    model, attr, _ = references[field]
+                    ids = value if isinstance(value, list) else [value]
+                    missing = [pk for pk in ids if (model, pk) not in cache]
+                    if missing:
+                        for pk, name in model.objects.filter(pk__in=missing).values_list("pk", attr):
+                            cache[model, pk] = name
+                    return ", ".join(cache.get((model, pk), "Недоступное значение") for pk in ids)
+                if field == "priority":
+                    return Priority(value).label
+                if field == "purpose":
+                    return Purpose(value).label
+                if field == "next_check_at":
+                    from datetime import datetime
+                    return timezone.localtime(datetime.fromisoformat(value)).strftime("%d.%m.%Y %H:%M")
+                return str(value)
+            label = references[field][2] if field in references else labels.get(field, field)
+            entry.change_lines.append(f"{label}: {display(pair['before'])} → {display(pair['after'])}")

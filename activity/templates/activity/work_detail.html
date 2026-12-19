@@ -1,0 +1,65 @@
+{% extends "activity/base.html" %}
+{% block title %}{{ work.display_name }} — VEQTA{% endblock %}
+{% block content %}
+<a href="{{ back }}" class="small">← К работам</a>
+<h1 class="h4 mt-2">{{ work.display_name }}</h1>
+<div class="text-body-secondary mb-2">{{ work.get_status_display }} · {{ work.get_priority_display }}</div>
+<div class="d-flex flex-wrap gap-2 mb-3">
+{% if perms.activity.change_work %}
+  {% if work.status == 'open' %}
+    {% if not work.assignee %}<form method="post" action="{% url 'activity:work_claim' work.pk %}?return={{ back|urlencode }}">{% csrf_token %}<input type="hidden" name="anchor" value="{{ anchor }}"><button class="btn btn-primary btn-sm" type="submit">Принять</button></form>{% endif %}
+    {% if manage %}<a class="btn btn-primary btn-sm" href="{% url 'activity:work_complete' work.pk %}?return={{ back|urlencode }}">Завершить</a><a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_assign' work.pk %}?return={{ back|urlencode }}">Передать / назначить</a><a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_cancel' work.pk %}?return={{ back|urlencode }}">Отменить</a>{% endif %}
+  {% elif manage %}<a class="btn btn-outline-primary btn-sm" href="{% url 'activity:work_reopen' work.pk %}?return={{ back|urlencode }}">Возобновить</a>{% endif %}
+  {% if manage %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}">Изменить сведения</a>{% endif %}
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}">Записать действие</a>
+{% endif %}
+</div>
+<section class="bg-white border rounded p-3 mb-3">
+  <div class="row g-2">
+    <div class="col-4"><div class="text-body-secondary small">Ответственный</div>{% if work.assignee %}{{ work.assignee.get_full_name|default:work.assignee.username }}{% else %}Не назначен{% endif %}</div>
+    <div class="col-4"><div class="text-body-secondary small">Срок</div>{{ work.due_date|date:"d.m.Y"|default:"Без срока" }}</div>
+    <div class="col-4"><div class="text-body-secondary small">Следующий контроль</div>{{ work.next_check_at|date:"d.m.Y H:i"|default:"Не задан" }} {% if manage and work.status == 'open' %}<a class="small" href="{% url 'activity:work_attention' work.pk %}?return={{ back|urlencode }}">Изменить</a>{% endif %}</div>
+    <div class="col-6"><div class="text-body-secondary small">Организации</div>{% for x in work.organizations.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+    <div class="col-6"><div class="text-body-secondary small">Участки</div>{% for x in work.sites.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+  </div>
+  {% if work.description %}<p class="mt-3 mb-0 text-break">{{ work.description|linebreaksbr }}</p>{% endif %}
+</section>
+{% if result %}
+<section class="bg-white border rounded p-3 mb-3"><h2 class="h6">Результат завершения</h2>
+  <p>{{ result.text|linebreaksbr }}</p>
+  {% if show_docs %}{% for doc in result.documents.all %}<div><a href="{% url 'activity:document_detail' doc.pk %}">{{ doc.display_name }}</a></div>{% endfor %}{% endif %}
+  {% for correction in result_corrections %}<div class="border-top mt-2 pt-2"><strong>Уточнение результата</strong> · {{ correction.actor.username }} · {{ correction.recorded_at|date:"d.m.Y H:i" }}<div>{{ correction.text|linebreaksbr }}</div></div>{% endfor %}
+</section>
+{% endif %}
+<section class="bg-white border rounded p-3 mb-3">
+  <header class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">Запросы</h2>
+  {% if perms.activity.change_work and work.status == 'open' %}<a class="btn btn-outline-primary btn-sm" href="{% url 'activity:request_create' work.pk %}?return={{ back|urlencode }}">Добавить запрос</a>{% endif %}</header>
+  {% for item in pending %}{% include "activity/request_row.html" %}{% empty %}<p class="text-body-secondary mb-1">Ожидающих запросов нет.</p>{% endfor %}
+  {% if closed_requests %}<details><summary>Закрытые запросы</summary>{% for item in closed_requests %}{% include "activity/request_row.html" %}{% endfor %}</details>{% endif %}
+</section>
+{% if show_docs %}
+<section class="bg-white border rounded p-3 mb-3">
+  <header class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><h2 class="h6 mb-0">Документы</h2>
+  {% if perms.activity.change_work %}<div><a class="btn btn-outline-primary btn-sm" href="{% url 'activity:attach_choice' work.pk 'basis' %}?return={{ back|urlencode }}">Добавить основание</a> <a class="btn btn-outline-primary btn-sm" href="{% url 'activity:attach_choice' work.pk 'material' %}?return={{ back|urlencode }}">Добавить материал</a></div>{% endif %}</header>
+  {% for row in attachments %}
+    <div class="border-top py-2 text-break"><a href="{% url 'activity:document_detail' row.document.pk %}">{% for link in row.links %}{{ link.get_purpose_display }}{% if not forloop.last %} / {% endif %}{% endfor %} — {{ row.document.display_name }}</a> · <a class="small" href="{% url 'activity:document_download' row.document.pk %}">Скачать</a>{% if manage %}<div class="small">{% for link in row.links %}<a href="{% url 'activity:attachment_correct' work.pk link.pk %}?return={{ back|urlencode }}">Исправить связь: {{ link.get_purpose_display }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}</div>
+  {% empty %}<p class="mb-0 text-body-secondary">Документы не добавлены.</p>{% endfor %}
+</section>
+{% endif %}
+<section class="bg-white border rounded p-3">
+  <h2 class="h6">История</h2>
+  {% for entry in page %}
+    <article class="border-top py-2 text-break">
+      <div class="small"><strong>{{ entry.get_kind_display }}</strong> · {{ entry.actor.get_full_name|default:entry.actor.username }} · {{ entry.recorded_at|date:"d.m.Y H:i" }}</div>
+      {% if entry.occurred_on %}<div class="small text-body-secondary">Факт: {{ entry.occurred_on|date:"d.m.Y" }}</div>{% elif entry.occurred_at %}<div class="small text-body-secondary">Факт: {{ entry.occurred_at|date:"d.m.Y H:i" }}</div>{% endif %}
+      {% if entry.request %}<div class="small">{{ entry.request.recipient }} — {{ entry.request.subject }}</div>{% endif %}
+      {% if entry.corrects %}<div class="small">Исправляет: {{ entry.corrects.get_kind_display }} от {{ entry.corrects.recorded_at|date:"d.m.Y H:i" }}</div>{% endif %}
+      {% if entry.text %}<div>{{ entry.text|linebreaksbr }}</div>{% endif %}
+      {% for line in entry.change_lines %}<div class="small">{{ line }}</div>{% endfor %}
+      {% if show_docs %}{% for doc in entry.documents.all %}<div><a href="{% url 'activity:document_detail' doc.pk %}">{{ doc.display_name }}</a></div>{% endfor %}{% endif %}
+      {% if manage %}<a class="small" href="{% url 'activity:history_correct' work.pk entry.pk %}?return={{ back|urlencode }}">Уточнить факт</a>{% endif %}
+    </article>
+  {% empty %}<p class="text-body-secondary">Нет записей.</p>{% endfor %}
+  {% include "activity/pagination.html" %}
+</section>
+{% endblock %}

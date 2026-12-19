@@ -1,0 +1,12 @@
+{% extends "activity/base.html" %}
+{% block title %}Вход — VEQTA{% endblock %}
+{% block content %}
+<div class="mx-auto bg-white border rounded p-4" style="max-width: 420px">
+  <h1 class="h4 mb-3">Вход в VEQTA</h1>
+  <form method="post">{% csrf_token %}
+    {% include "activity/fields.html" %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button type="submit" class="btn btn-primary">Войти</button>
+  </form>
+</div>
+{% endblock %}

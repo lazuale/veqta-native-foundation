@@ -1,0 +1,4 @@
+# NF-06 source-only scope
+Approved NF-01, NF-02-R2, NF-03, NF-04 and NF-05 are controlling specifications. Implementation uses native Django User/Group/Permission with 3 additional business permissions, work/requests/history, document/register/link/history, native catalog admin, Django templates and forms. No parallel old OP contracts, reminder/identifier model, universal command receipt, or deployment scripts.
+
+Planned functional verification: see NF-05. Tests in tests/test_workflows.py and tests/test_concurrency.py are unexecuted. Test identities and binary data are synthetic; no current application or archive data. Any remaining gaps, runtime errors, concurrency behavior, storage and UX must be verified on a separately admitted disposable environment. Ordinary repeated create after unknown result retains NF-03 limitation; last-write for ordinary authorized metadata form remains intentional.

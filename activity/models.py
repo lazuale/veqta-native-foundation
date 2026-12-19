@@ -1,0 +1,299 @@
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+
+
+class Direction(models.Model):
+    code = models.CharField("Код", max_length=64, unique=True)
+    name = models.CharField("Направление", max_length=255)
+    is_active = models.BooleanField("Активно", default=True)
+
+    class Meta:
+        verbose_name = "направление"
+        verbose_name_plural = "Направления"
+
+    def __str__(self):
+        return self.name
+
+
+class OperationKind(models.Model):
+    code = models.CharField("Код", max_length=64, unique=True)
+    name = models.CharField("Вид операции", max_length=255)
+    is_active = models.BooleanField("Активен", default=True)
+
+    class Meta:
+        verbose_name = "вид операции"
+        verbose_name_plural = "Виды операций"
+
+    def __str__(self):
+        return self.name
+
+
+class DocumentKind(models.Model):
+    code = models.CharField("Код", max_length=64, unique=True)
+    name = models.CharField("Вид документа", max_length=255)
+    is_active = models.BooleanField("Активен", default=True)
+
+    class Meta:
+        verbose_name = "вид документа"
+        verbose_name_plural = "Виды документов"
+
+    def __str__(self):
+        return self.name
+
+
+class Organization(models.Model):
+    name = models.CharField("Организация", max_length=255)
+    is_active = models.BooleanField("Активна", default=True)
+
+    class Meta:
+        verbose_name = "организация"
+        verbose_name_plural = "Организации"
+
+    def __str__(self):
+        return self.name
+
+
+class Site(models.Model):
+    name = models.CharField("Участок", max_length=255)
+    is_active = models.BooleanField("Активен", default=True)
+
+    class Meta:
+        verbose_name = "участок"
+        verbose_name_plural = "Участки"
+
+    def __str__(self):
+        return self.name
+
+
+class WorkStatus(models.TextChoices):
+    OPEN = "open", "Открыта"
+    COMPLETED = "completed", "Завершена"
+    CANCELLED = "cancelled", "Отменена"
+
+
+class Priority(models.TextChoices):
+    NORMAL = "normal", "Обычный"
+    HIGH = "high", "Высокий"
+    CRITICAL = "critical", "Критический"
+
+
+class RequestStatus(models.TextChoices):
+    PENDING = "pending", "Ожидает ответа"
+    FULFILLED = "fulfilled", "Ответ получен"
+    CANCELLED = "cancelled", "Отменён"
+
+
+class Purpose(models.TextChoices):
+    BASIS = "basis", "Основание"
+    MATERIAL = "material", "Материал"
+    RESULT = "result", "Результат"
+
+
+class WorkKind(models.TextChoices):
+    CREATED = "created", "Регистрация"
+    EDITED = "edited", "Изменение сведений"
+    ASSIGNED = "assigned", "Назначение"
+    NOTE = "note", "Действие"
+    COMPLETED = "completed", "Завершение"
+    CANCELLED = "cancelled", "Отмена"
+    REOPENED = "reopened", "Возобновление"
+    REQUESTED = "requested", "Запрос отправлен"
+    CONTACT = "contact", "Обращение"
+    PARTIAL = "partial", "Частичный ответ"
+    FULFILLED = "fulfilled", "Достаточный ответ"
+    LATE = "late", "Дополнение к закрытому запросу"
+    REQUEST_CANCELLED = "request_cancelled", "Запрос отменён"
+    REQUEST_REOPENED = "request_reopened", "Исправлена достаточность ответа"
+    CONTROL = "control", "Изменение контроля"
+    ATTACHED = "attached", "Документ прикреплён"
+    CORRECTION = "correction", "Исправление"
+
+
+def period_constraint(name):
+    return models.CheckConstraint(
+        name=name,
+        condition=Q(period_start__isnull=True, period_end__isnull=True)
+        | Q(period_start__isnull=False, period_end__isnull=False, period_start__lte=F("period_end")),
+    )
+
+
+def occurrence_constraint(first, second, name):
+    return models.CheckConstraint(
+        name=name, condition=Q(**{f"{first}__isnull": True}) | Q(**{f"{second}__isnull": True})
+    )
+
+
+def context_parts(obj):
+    parts = []
+    for values in (obj.organizations, obj.sites):
+        names = sorted((item.name for item in values.all()), key=str.casefold)
+        if names:
+            parts.append(names[0] + (f" +{len(names)-1}" if len(names) > 1 else ""))
+    if obj.period_start and obj.period_end:
+        start, end = obj.period_start, obj.period_end
+        from calendar import monthrange
+        if start.year == end.year and start.month == end.month and start.day == 1 and end.day == monthrange(end.year, end.month)[1]:
+            parts.append(start.strftime("%m.%Y"))
+        else:
+            parts.append(f"{start:%d.%m.%Y}–{end:%d.%m.%Y}")
+    return parts
+
+
+class Work(models.Model):
+    description = models.TextField("Пояснение", blank=True)
+    status = models.CharField("Состояние", max_length=12, choices=WorkStatus, default=WorkStatus.OPEN)
+    priority = models.CharField("Приоритет", max_length=8, choices=Priority, default=Priority.NORMAL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_works")
+    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="assigned_works", null=True, blank=True, verbose_name="Ответственный")
+    direction = models.ForeignKey(Direction, on_delete=models.PROTECT, verbose_name="Направление")
+    operation_kind = models.ForeignKey(OperationKind, on_delete=models.PROTECT, verbose_name="Вид операции")
+    due_date = models.DateField("Срок", null=True, blank=True)
+    period_start = models.DateField("Период с", null=True, blank=True)
+    period_end = models.DateField("Период по", null=True, blank=True)
+    next_check_at = models.DateTimeField("Следующий контроль", null=True, blank=True)
+    organizations = models.ManyToManyField(Organization, blank=True, verbose_name="Организации")
+    sites = models.ManyToManyField(Site, blank=True, verbose_name="Участки")
+    documents = models.ManyToManyField("Document", through="WorkDocument", related_name="works")
+
+    class Meta:
+        permissions = [
+            ("manage_work", "Управлять работами департамента"),
+            ("read_control", "Просматривать управленческий контроль"),
+        ]
+        constraints = [
+            period_constraint("work_period_pair"),
+            models.CheckConstraint(condition=Q(status__in=WorkStatus.values), name="work_status_choice"),
+            models.CheckConstraint(condition=Q(priority__in=Priority.values), name="work_priority_choice"),
+            models.CheckConstraint(condition=Q(status=WorkStatus.OPEN) | Q(next_check_at__isnull=True), name="work_closed_no_attention"),
+        ]
+
+    @property
+    def display_name(self):
+        return " — ".join([f"{self.operation_kind.name} {self.direction.name}", *context_parts(self)])
+
+    def __str__(self):
+        return self.display_name
+
+
+def original_path(instance, filename):
+    # Independent opaque locator, not derived from mutable catalog names.
+    return f"originals/{uuid4().hex}"
+
+
+class Document(models.Model):
+    context_note = models.TextField("Пояснение", blank=True)
+    number = models.CharField("Номер", max_length=255, blank=True)
+    document_date = models.DateField("Дата документа", null=True, blank=True)
+    direction = models.ForeignKey(Direction, on_delete=models.PROTECT, verbose_name="Направление")
+    document_kind = models.ForeignKey(DocumentKind, on_delete=models.PROTECT, verbose_name="Вид документа")
+    period_start = models.DateField("Период с", null=True, blank=True)
+    period_end = models.DateField("Период по", null=True, blank=True)
+    file = models.FileField("Файл", upload_to=original_path, max_length=255, unique=True)
+    original_name = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64)
+    size_bytes = models.PositiveBigIntegerField()
+    registered_at = models.DateTimeField(auto_now_add=True)
+    registrar = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    supersedes = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="revisions")
+    organizations = models.ManyToManyField(Organization, blank=True, verbose_name="Организации")
+    sites = models.ManyToManyField(Site, blank=True, verbose_name="Участки")
+
+    class Meta:
+        permissions = [("correct_archive", "Корректировать чужие архивные регистрации")]
+        constraints = [
+            period_constraint("document_period_pair"),
+            models.CheckConstraint(condition=~Q(supersedes=F("pk")), name="document_not_own_predecessor"),
+        ]
+
+    @property
+    def display_name(self):
+        label = self.document_kind.name
+        if self.number:
+            label += f" № {self.number}"
+        parts = [label]
+        if self.document_date:
+            parts.append(self.document_date.strftime("%d.%m.%Y"))
+        parts += context_parts(self)
+        if not self.number:
+            parts.append(self.original_name)
+        return " — ".join(parts)
+
+    def __str__(self):
+        return self.display_name
+
+
+class Request(models.Model):
+    work = models.ForeignKey(Work, on_delete=models.PROTECT, related_name="requests")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    recipient = models.CharField("Кому", max_length=255)
+    subject = models.TextField("Предмет")
+    sent_on = models.DateField("Дата отправки", null=True, blank=True)
+    sent_at = models.DateTimeField("Момент отправки", null=True, blank=True)
+    due_date = models.DateField("Срок ответа")
+    status = models.CharField(max_length=12, choices=RequestStatus, default=RequestStatus.PENDING)
+    next_check_at = models.DateTimeField("Следующий контроль", null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            occurrence_constraint("sent_on", "sent_at", "request_occurrence_choice"),
+            models.CheckConstraint(condition=Q(status__in=RequestStatus.values), name="request_status_choice"),
+            models.CheckConstraint(condition=Q(status=RequestStatus.PENDING) | Q(next_check_at__isnull=True), name="request_closed_no_attention"),
+        ]
+
+
+class WorkDocument(models.Model):
+    work = models.ForeignKey(Work, on_delete=models.PROTECT, related_name="attachments")
+    document = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="attachments")
+    purpose = models.CharField("Назначение", max_length=8, choices=Purpose)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["work", "document", "purpose"], name="work_document_purpose_unique"),
+            models.CheckConstraint(condition=Q(purpose__in=Purpose.values), name="work_document_purpose_choice"),
+        ]
+
+
+class WorkEntry(models.Model):
+    work = models.ForeignKey(Work, on_delete=models.PROTECT, related_name="entries")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=24, choices=WorkKind)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    occurred_on = models.DateField(null=True, blank=True)
+    occurred_at = models.DateTimeField(null=True, blank=True)
+    text = models.TextField(blank=True)
+    changes = models.JSONField(default=dict, blank=True)
+    request = models.ForeignKey(Request, null=True, blank=True, on_delete=models.PROTECT, related_name="entries")
+    corrects = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="corrections")
+    documents = models.ManyToManyField(Document, blank=True, related_name="work_entries")
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            occurrence_constraint("occurred_on", "occurred_at", "work_entry_occurrence_choice"),
+            models.CheckConstraint(condition=Q(kind__in=WorkKind.values), name="work_entry_kind_choice"),
+        ]
+
+
+class DocumentKindOfEntry(models.TextChoices):
+    REGISTERED = "registered", "Регистрация"
+    CORRECTED = "corrected", "Исправление реквизитов"
+
+
+class DocumentEntry(models.Model):
+    document = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="entries")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    kind = models.CharField(max_length=12, choices=DocumentKindOfEntry)
+    text = models.TextField(blank=True)
+    changes = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=DocumentKindOfEntry.values), name="document_entry_kind_choice"),
+        ]

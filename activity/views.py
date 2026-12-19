@@ -1,0 +1,271 @@
+"""Read views: work and document registries, cards and control."""
+from urllib.parse import urlencode
+
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Case, Exists, F, IntegerField, OuterRef, Q, Value, When
+from django.db.models.functions import Concat
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_GET
+from django.views.decorators.vary import vary_on_headers
+
+from .access import can_correct_document, can_manage, can_read_document, can_read_work, require
+from .forms import ControlFilter, DocumentFilter, WorkFilter
+from .models import Document, Priority, Request, RequestStatus, Work, WorkEntry, WorkKind, WorkStatus
+from .view_helpers import change_lines, document_queryset, lifecycle_anchor, safe_list_return, work_queryset
+
+
+@login_required
+@require_GET
+def home(request):
+    if can_read_work(request.user):
+        return redirect("activity:work_list")
+    if can_read_document(request.user):
+        return redirect("activity:document_list")
+    if request.user.has_perm("activity.add_work"):
+        return redirect("activity:work_create")
+    if request.user.has_perm("activity.add_document"):
+        return redirect("activity:document_create")
+    return render(request, "activity/home.html")
+
+
+def work_search(qs, term, include_documents):
+    direct = Work.objects.filter(pk=OuterRef("pk")).annotate(
+        heading=Concat("operation_kind__name", Value(" "), "direction__name")
+    ).filter(
+        Q(heading__icontains=term) | Q(direction__name__icontains=term) | Q(operation_kind__name__icontains=term)
+        | Q(organizations__name__icontains=term) | Q(sites__name__icontains=term)
+        | Q(description__icontains=term)
+    )
+    history = WorkEntry.objects.filter(work_id=OuterRef("pk"), text__icontains=term)
+    qs = qs.annotate(direct_match=Exists(direct), history_match=Exists(history))
+    if include_documents:
+        docs = Document.objects.filter(Q(works=OuterRef("pk")) | Q(work_entries__work_id=OuterRef("pk")))
+        docs = docs.filter(document_match(term))
+        qs = qs.annotate(document_match=Exists(docs))
+        return qs.filter(Q(direct_match=True) | Q(history_match=True) | Q(document_match=True))
+    return qs.filter(Q(direct_match=True) | Q(history_match=True))
+
+
+def document_match(term):
+    return (
+        Q(number__icontains=term) | Q(original_name__icontains=term) | Q(context_note__icontains=term)
+        | Q(direction__name__icontains=term) | Q(document_kind__name__icontains=term)
+        | Q(organizations__name__icontains=term) | Q(sites__name__icontains=term)
+    )
+
+
+def work_filters(qs, data, user, *, control=False):
+    today = timezone.localdate()
+    now = timezone.now()
+    if not control and data.get("scope") != "all":
+        qs = qs.filter(assignee=user)
+    status = data.get("status") or WorkStatus.OPEN
+    if status != "all":
+        qs = qs.filter(status=status)
+    for field in ("direction", "operation_kind", "assignee", "priority"):
+        if data.get(field):
+            qs = qs.filter(**{field: data[field]})
+    if data.get("organization"):
+        qs = qs.filter(organizations=data["organization"])
+    if data.get("site"):
+        qs = qs.filter(sites=data["site"])
+    if data.get("period_start"):
+        qs = qs.filter(period_end__gte=data["period_start"])
+    if data.get("period_end"):
+        qs = qs.filter(period_start__lte=data["period_end"])
+    pending = Request.objects.filter(work_id=OuterRef("pk"), status=RequestStatus.PENDING)
+    qs = qs.annotate(waiting=Exists(pending))
+    focus = data.get("focus")
+    if focus == "unassigned":
+        qs = qs.filter(status=WorkStatus.OPEN, assignee__isnull=True)
+    elif focus == "overdue":
+        qs = qs.filter(status=WorkStatus.OPEN, due_date__lt=today)
+    elif focus == "today":
+        qs = qs.filter(status=WorkStatus.OPEN, due_date=today)
+    elif focus == "waiting":
+        qs = qs.filter(status=WorkStatus.OPEN, waiting=True)
+    elif focus == "attention":
+        qs = qs.filter(status=WorkStatus.OPEN, next_check_at__lte=now)
+    elif focus == "no_due":
+        qs = qs.filter(status=WorkStatus.OPEN, due_date__isnull=True)
+    if data.get("q"):
+        qs = work_search(qs, data["q"], can_read_document(user))
+    return qs.distinct()
+
+
+def page_context(request, qs, size=25, param="page"):
+    page = Paginator(qs, size).get_page(request.GET.get(param))
+    query = request.GET.copy()
+    query.pop(param, None)
+    if "return" in query:
+        query.pop("return")
+    return {"page": page, "page_query": query.urlencode(), "page_param": param}
+
+
+def fragment(request):
+    return request.headers.get("HX-Request") == "true" and request.headers.get("HX-History-Restore-Request") != "true"
+
+
+@login_required
+@require_GET
+@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+def work_list(request):
+    require(can_read_work(request.user))
+    data = request.GET.copy()
+    if not data.get("scope"):
+        data["scope"] = "mine"
+    if not data.get("status"):
+        data["status"] = WorkStatus.OPEN
+    form = WorkFilter(data)
+    today = timezone.localdate()
+    now = timezone.now()
+    qs = work_queryset()
+    if form.is_valid():
+        qs = work_filters(qs, form.cleaned_data, request.user)
+        qs = qs.annotate(
+            urgent=Case(
+                When(Q(status=WorkStatus.OPEN) & (Q(due_date__lt=today) | Q(next_check_at__lte=now)), then=Value(0)),
+                default=Value(1), output_field=IntegerField(),
+            ),
+            importance=Case(When(priority=Priority.CRITICAL, then=Value(0)), When(priority=Priority.HIGH, then=Value(1)), default=Value(2), output_field=IntegerField()),
+        ).order_by("urgent", F("due_date").asc(nulls_last=True), "importance", "-pk")
+    else:
+        qs = qs.none()
+    context = {"form": form, "today": today, "now": now, "return_url": request.get_full_path(), **page_context(request, qs)}
+    return render(request, "activity/work_results.html" if fragment(request) else "activity/work_list.html", context)
+
+
+@login_required
+@require_GET
+def work_detail(request, pk):
+    require(can_read_work(request.user))
+    work = get_object_or_404(work_queryset(), pk=pk)
+    show_docs = can_read_document(request.user)
+    entries = work.entries.select_related("actor", "request", "corrects")
+    result = entries.filter(kind=WorkKind.COMPLETED).first() if work.status == WorkStatus.COMPLETED else None
+    attachments = []
+    if show_docs:
+        entries = entries.prefetch_related("documents__organizations", "documents__sites", "documents__document_kind")
+        grouped = {}
+        for link in work.attachments.select_related("document__document_kind").prefetch_related("document__organizations", "document__sites").order_by("document_id", "purpose"):
+            row = grouped.setdefault(link.document_id, {"document": link.document, "links": []})
+            row["links"].append(link)
+        attachments = list(grouped.values())
+    back = safe_list_return(request, "activity:work_list")
+    paging = page_context(request, entries, 20)
+    change_lines(paging["page"], show_docs=show_docs)
+    context = {
+        "work": work, "result": result, "show_docs": show_docs, "attachments": attachments,
+        "result_corrections": result.corrections.select_related("actor").order_by("pk") if result else (),
+        "pending": work.requests.filter(status=RequestStatus.PENDING).order_by("due_date", "pk"),
+        "closed_requests": work.requests.exclude(status=RequestStatus.PENDING).order_by("-pk"),
+        "manage": can_manage(request.user, work), "anchor": lifecycle_anchor(work),
+        "back": back, "today": timezone.localdate(), "now": timezone.now(),
+        **paging,
+    }
+    return render(request, "activity/work_detail.html", context)
+
+
+@login_required
+@require_GET
+@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+def document_list(request):
+    require(can_read_document(request.user))
+    form = DocumentFilter(request.GET)
+    qs = document_queryset().order_by("-pk")
+    if form.is_valid():
+        data = form.cleaned_data
+        for field in ("direction", "document_kind", "document_date"):
+            if data.get(field):
+                qs = qs.filter(**{field: data[field]})
+        if data.get("organization"):
+            qs = qs.filter(organizations=data["organization"])
+        if data.get("site"):
+            qs = qs.filter(sites=data["site"])
+        if data.get("number"):
+            qs = qs.filter(number__icontains=data["number"])
+        if data.get("period_start"):
+            qs = qs.filter(period_end__gte=data["period_start"])
+        if data.get("period_end"):
+            qs = qs.filter(period_start__lte=data["period_end"])
+        if data.get("q"):
+            qs = qs.filter(document_match(data["q"]))
+        qs = qs.distinct()
+    else:
+        qs = qs.none()
+    return render(request, "activity/document_results.html" if fragment(request) else "activity/document_list.html",
+                  {"form": form, "return_url": request.get_full_path(), **page_context(request, qs)})
+
+
+@login_required
+@require_GET
+def document_detail(request, pk):
+    require(can_read_document(request.user))
+    doc = get_object_or_404(document_queryset(), pk=pk)
+    works = work_queryset().filter(Q(attachments__document=doc) | Q(entries__documents=doc)).distinct().order_by("-pk") if can_read_work(request.user) else ()
+    paging = page_context(request, doc.entries.select_related("actor"), 20)
+    change_lines(paging["page"])
+    return render(request, "activity/document_detail.html", {
+        "document": doc, "can_correct": can_correct_document(request.user, doc),
+        "back": safe_list_return(request, "activity:document_list"),
+        "works": works, "revisions": document_queryset().filter(supersedes=doc),
+        **paging,
+    })
+
+
+@login_required
+@require_GET
+def control(request):
+    require(can_read_work(request.user) and request.user.has_perm("activity.read_control"))
+    today = timezone.localdate()
+    now = timezone.now()
+    form = ControlFilter(request.GET)
+    base = Work.objects.all()
+    params = {}
+    if form.is_valid():
+        for field in ("direction", "organization", "assignee"):
+            value = form.cleaned_data.get(field)
+            if value:
+                base = base.filter(**{"organizations" if field == "organization" else field: value})
+                params[field] = value.pk
+    else:
+        base = base.none()
+    base = base.distinct()
+    opened = base.filter(status=WorkStatus.OPEN)
+    pending = Request.objects.filter(status=RequestStatus.PENDING, work__in=opened)
+    def work_link(**kwargs):
+        return "?" + urlencode({"scope": "all", **params, **kwargs})
+    def request_link(scope):
+        return "?" + urlencode({**params, "requests": scope})
+    # Independent counts: never multiply a Work by its requests.
+    counts = [
+        ("Открытые", opened.count(), work_link(status="open")),
+        ("Не назначены", opened.filter(assignee__isnull=True).count(), work_link(focus="unassigned")),
+        ("Просрочены", opened.filter(due_date__lt=today).count(), work_link(focus="overdue")),
+        ("Срок сегодня", opened.filter(due_date=today).count(), work_link(focus="today")),
+        ("Требуют внимания", opened.filter(next_check_at__lte=now).count(), work_link(focus="attention")),
+        ("Без срока", opened.filter(due_date__isnull=True).count(), work_link(focus="no_due")),
+        ("Завершены", base.filter(status=WorkStatus.COMPLETED).count(), work_link(status="completed")),
+    ]
+    scopes = [
+        ("Ожидают ответа", pending.count(), request_link("pending")),
+        ("Просрочены", pending.filter(due_date__lt=today).count(), request_link("overdue")),
+        ("Срок сегодня", pending.filter(due_date=today).count(), request_link("today")),
+        ("Требуют внимания", pending.filter(next_check_at__lte=now).count(), request_link("attention")),
+    ]
+    selected = request.GET.get("requests", "pending")
+    request_qs = pending.select_related("work__direction", "work__operation_kind", "work__assignee").prefetch_related("work__organizations", "work__sites")
+    if selected == "overdue":
+        request_qs = request_qs.filter(due_date__lt=today)
+    elif selected == "today":
+        request_qs = request_qs.filter(due_date=today)
+    elif selected == "attention":
+        request_qs = request_qs.filter(next_check_at__lte=now)
+    elif selected != "pending":
+        raise Http404
+    return render(request, "activity/control.html", {"form": form, "counts": counts, "scopes": scopes, "selected": selected,
+                  **page_context(request, request_qs.order_by("due_date", "pk"))})

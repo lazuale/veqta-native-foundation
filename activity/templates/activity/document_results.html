@@ -1,0 +1,19 @@
+<section id="document-results">
+<form method="get" action="{% url 'activity:document_list' %}" hx-get="{% url 'activity:document_list' %}" hx-target="#document-results" hx-swap="outerHTML" hx-push-url="true" class="bg-white border rounded p-3 mb-3">
+<div class="row g-2">
+<div class="col-6"><label class="form-label" for="{{ form.q.id_for_label }}">Поиск</label>{{ form.q }}</div>
+<div class="col-3"><label class="form-label" for="{{ form.document_kind.id_for_label }}">Вид</label>{{ form.document_kind }}</div>
+<div class="col-3"><label class="form-label" for="{{ form.number.id_for_label }}">Номер</label>{{ form.number }}</div>
+</div>
+<details class="mt-2"{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} open{% endif %}><summary>Дополнительные фильтры</summary>
+<div class="row g-2 mt-1">{% for field in form %}{% if field.name != 'q' and field.name != 'document_kind' and field.name != 'number' %}<div class="col-4"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endif %}{% endfor %}</div>
+</details>
+{% if form.errors %}<div class="text-danger" role="alert">{{ form.errors }}</div>{% endif %}
+<div class="mt-3"><button type="submit" class="btn btn-primary btn-sm">Найти</button> <a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_list' %}">Сбросить</a></div>
+</form>
+<div class="table-responsive bg-white border rounded"><table class="table table-sm table-hover mb-0">
+<thead><tr><th scope="col" style="width:48%">Документ</th><th scope="col">Дата оригинала</th><th scope="col">Регистрация</th><th scope="col">Редакция</th><th scope="col">Оригинал</th></tr></thead>
+<tbody>{% for doc in page %}<tr><td><a href="{% url 'activity:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{{ doc.display_name }}</a></td><td>{{ doc.document_date|date:"d.m.Y"|default:"—" }}</td><td>{{ doc.registered_at|date:"d.m.Y" }}<div class="small">{{ doc.registrar.get_full_name|default:doc.registrar.username }}</div></td><td>{% if doc.supersedes_id %}Новая{% else %}—{% endif %}</td><td><a href="{% url 'activity:document_download' doc.pk %}">Скачать</a></td></tr>
+{% empty %}<tr><td colspan="5" class="p-3 text-body-secondary">Документы не найдены.</td></tr>{% endfor %}</tbody></table></div>
+{% include "activity/pagination.html" %}
+</section>

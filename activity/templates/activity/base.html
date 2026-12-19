@@ -1,0 +1,46 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}VEQTA{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'activity/vendor/bootstrap/5.3.9/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'activity/desktop.css' %}">
+  <script src="{% static 'activity/vendor/htmx/4.0.2/htmx.min.js' %}" defer></script>
+</head>
+<body class="bg-body-tertiary">
+<a class="visually-hidden-focusable" href="#main">К содержимому</a>
+<div class="workspace">
+{% if user.is_authenticated %}
+<aside class="sidebar bg-white border-end d-flex flex-column p-3">
+  <a class="text-dark fw-semibold fs-5 text-decoration-none mb-4" href="{% url 'activity:home' %}">VEQTA</a>
+  <nav aria-label="Основные разделы" class="nav flex-column gap-1">
+    {% if perms.activity.view_work or perms.activity.change_work %}
+      <a class="nav-link px-2" href="{% url 'activity:work_list' %}">Работы</a>
+    {% elif perms.activity.add_work %}
+      <a class="nav-link px-2" href="{% url 'activity:work_create' %}">Новая работа</a>
+    {% endif %}
+    {% if perms.activity.view_document or perms.activity.change_document %}
+      <a class="nav-link px-2" href="{% url 'activity:document_list' %}">Документы</a>
+    {% elif perms.activity.add_document %}
+      <a class="nav-link px-2" href="{% url 'activity:document_create' %}">Документ</a>
+    {% endif %}
+    {% if perms.activity.read_control %}{% if perms.activity.view_work or perms.activity.change_work %}
+      <a class="nav-link px-2" href="{% url 'activity:control' %}">Контроль</a>
+    {% endif %}{% endif %}
+    {% if user.is_staff %}<a class="nav-link px-2" href="{% url 'admin:index' %}">Администрирование</a>{% endif %}
+  </nav>
+  <div class="mt-auto pt-4 small text-break">
+    <div class="mb-2">{{ user.get_full_name|default:user.username }}</div>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm" type="submit">Выйти</button></form>
+  </div>
+</aside>
+{% endif %}
+<main class="main-area p-3" id="main">
+  {% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'warning' %}warning{% else %}success{% endif %}" role="status">{{ message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</div>
+</body>
+</html>

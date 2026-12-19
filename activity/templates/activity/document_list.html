@@ -1,0 +1,7 @@
+{% extends "activity/base.html" %}
+{% block title %}Документы — VEQTA{% endblock %}
+{% block content %}
+<header class="d-flex flex-wrap justify-content-between align-items-center mb-3"><h1 class="h4 mb-0">Документы</h1>
+{% if perms.activity.add_document %}<a class="btn btn-primary" href="{% url 'activity:document_create' %}">Зарегистрировать документ</a>{% endif %}</header>
+{% include "activity/document_results.html" %}
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "activity/base.html" %}
+{% block content %}<a href="{% url 'activity:work_detail' work.pk %}?return={{ back|urlencode }}">← К работе</a>
+<h1 class="h4 mt-3">Добавить {% if purpose == 'basis' %}основание{% else %}материал{% endif %}</h1>
+<p>{{ work.display_name }}</p>
+<a class="btn btn-primary" href="{% url 'activity:attachment_create' work.pk purpose %}?return={{ back|urlencode }}">Из архива</a>
+{% if perms.activity.add_document %}<a class="btn btn-outline-primary" href="{% url 'activity:attachment_upload' work.pk purpose %}?return={{ back|urlencode }}">Новый файл</a>{% endif %}
+{% endblock %}
