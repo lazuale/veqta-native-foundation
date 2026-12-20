@@ -236,6 +236,15 @@ jobs:
         run: |
           set -o pipefail
           python manage.py shell < tests/load_probe.py | tee "$EVIDENCE/load-probe.jsonl"
+      - name: Нагрузочная проба кадрового справочника и заявок СИЗ
+        if: ${{ github.ref_name == 'feature/workwear' || github.event_name == 'workflow_dispatch' }}
+        env:
+          VEQTA_NF_MODE: runtime
+          DB_USER: veqta_nf_runtime
+          DB_PASSWORD: nf-ci-ephemeral-runtime
+        run: |
+          set -o pipefail
+          python manage.py shell < tests/workwear_load_probe.py | tee "$EVIDENCE/workwear-load-probe.jsonl"
       - name: Сверка зависимостей с OSV
         continue-on-error: true
         run: |

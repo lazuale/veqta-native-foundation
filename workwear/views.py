@@ -93,7 +93,7 @@ def registry(request):
     requests = requests.annotate(
         employee_count=Count("lines__employee", distinct=True),
         line_count=Count("lines"),
-    )
+    ).order_by("-created_at", "-pk")
     page = Paginator(requests, 50).get_page(request.GET.get("page"))
     return render(
         request,

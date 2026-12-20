@@ -1,0 +1,202 @@
+"""Синтетическая нагрузка СИЗ: только отдельная runtime-БД GitHub Actions."""
+
+import json
+import os
+from statistics import median
+from time import perf_counter
+from uuid import uuid4
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.db import connection
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+
+from activity.models import Organization
+from personnel import imports
+from personnel.models import Employee
+from workwear.models import WorkwearItem, WorkwearRequest
+
+
+def measured(action):
+    queries = 0
+
+    def count_query(execute, sql, params, many, context):
+        nonlocal queries
+        queries += 1
+        return execute(sql, params, many, context)
+
+    started = perf_counter()
+    with connection.execute_wrapper(count_query):
+        result = action()
+    return result, round((perf_counter() - started) * 1000, 2), queries
+
+
+def record(scenario, size, action, validate, repetitions=1):
+    samples, queries, sizes = [], [], []
+    for _ in range(repetitions):
+        result, elapsed, count = measured(action)
+        validate(result)
+        samples.append(elapsed)
+        queries.append(count)
+        if hasattr(result, "content"):
+            sizes.append(len(result.content))
+    print(
+        json.dumps(
+            {
+                "scenario": scenario,
+                "size": size,
+                "samples_ms": samples,
+                "median_ms": median(samples),
+                "max_ms": max(samples),
+                "sql_calls": queries,
+                "response_bytes": sizes,
+            }
+        ),
+        flush=True,
+    )
+
+
+def main():
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or os.environ.get("VEQTA_NF_ENV") != "isolated"
+        or os.environ.get("DB_PORT") != "55440"
+    ):
+        raise RuntimeError("Нагрузочная проба допущена только в одноразовом CI.")
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT current_database(), current_user")
+        if cursor.fetchone() != ("veqta_nf", "veqta_nf_runtime"):
+            raise RuntimeError("Неверная БД или роль.")
+
+    today = timezone.localdate()
+    org = Organization.objects.create(
+        name="Синтетическая нагрузка СИЗ", external_id="wear-load"
+    )
+    user = get_user_model().objects.create_user("nf-wear-load")
+    user.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label__in=["workwear", "personnel"]
+        )
+    )
+    client = Client()
+    client.force_login(user)
+    items = WorkwearItem.objects.bulk_create(
+        [
+            WorkwearItem(
+                code=f"WEARLOAD{i}", name=f"СИЗ нагрузка {i}", interval_days=365
+            )
+            for i in range(12)
+        ]
+    )
+    directory = {
+        ("wear-load", f"LOAD{i:05}"): (
+            uuid4(),
+            f"Синтетический сотрудник {i:05}",
+            "Водитель",
+            "Участок",
+        )
+        for i in range(10000)
+    }
+    for n in (100, 1000, 10000):
+        probe_directory(n, directory, today, org, user, client, items)
+    for employee_count, item_count in ((100, 1), (800, 4), (1000, 12)):
+        probe_batch(employee_count, item_count, org, user, items, client, today)
+
+
+def probe_directory(n, directory, today, org, user, client, items):
+    data = dict(list(directory.items())[:n])
+
+    def check_import(result):
+        assert result["employees"] == n, result
+
+    record("import", n, lambda: imports.accept(data, today, apply=True), check_import)
+    req = WorkwearRequest.objects.create(organization=org, created_by=user)
+    endpoint = reverse("workwear:employee_options", args=[req.pk])
+
+    def check_search(response):
+        assert response.status_code == 200 and 0 < len(response.json()["results"]) <= 40
+
+    record(
+        "remote_search",
+        n,
+        lambda: client.get(endpoint, {"q": "LOAD00"}),
+        check_search,
+        7,
+    )
+    count = min(n, 1000)
+    preview_endpoint = reverse("workwear:preview", args=[req.pk])
+
+    def check_preview(response):
+        assert response.status_code == 200
+        assert f"Однозначно найдено: {count}".encode() in response.content
+
+    record(
+        "paste_preview",
+        {"directory": n, "selected": count},
+        lambda: client.post(
+            preview_endpoint,
+            {
+                "paste": "\n".join(f"LOAD{i:05}" for i in range(count)),
+                "items": [items[0].pk],
+            },
+        ),
+        check_preview,
+        3,
+    )
+
+
+def probe_batch(employee_count, item_count, org, user, items, client, today):
+    req = WorkwearRequest.objects.create(organization=org, created_by=user)
+    ids = list(
+        Employee.objects.filter(organization=org)
+        .order_by("pk")
+        .values_list("pk", flat=True)[:employee_count]
+    )
+    endpoint = reverse("workwear:add", args=[req.pk])
+    data = {
+        "employee_ids": ",".join(map(str, ids)),
+        "items": [item.pk for item in items[:item_count]],
+    }
+    size = {
+        "employees": employee_count,
+        "items": item_count,
+        "lines": employee_count * item_count,
+    }
+
+    def check_add(response):
+        assert response.status_code == 302, response.status_code
+        assert req.lines.count() == size["lines"]
+
+    record("add", size, lambda: client.post(endpoint, data), check_add)
+    record("add_repeat", size, lambda: client.post(endpoint, data), check_add)
+
+    def check_card(response):
+        assert response.status_code == 200
+        assert (
+            f"{employee_count} сотрудников · {size['lines']} позиций".encode()
+            in response.content
+        )
+
+    card = reverse("workwear:detail", args=[req.pk])
+    record("draft_card", size, lambda: client.get(card), check_card, 7)
+
+    def check_registration(response):
+        assert response.status_code == 302
+        req.refresh_from_db()
+        assert req.registered
+
+    record(
+        "register",
+        size,
+        lambda: client.post(
+            reverse("workwear:register", args=[req.pk]),
+            {"request_date": today.isoformat()},
+        ),
+        check_registration,
+    )
+    record("registered_card", size, lambda: client.get(card), check_card, 7)
+
+
+main()
