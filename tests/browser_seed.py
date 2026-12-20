@@ -104,7 +104,7 @@ WorkEntry.objects.create(
     request=request,
     text="Направлен запрос на уточнение сведений.",
 )
-# Длинный синтетический справочник для проверки поиска Bootstrap.
+# Длинный синтетический справочник для проверки поиска Tom Select.
 for i, label in enumerate(
     [
         "Согласование",

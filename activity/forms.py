@@ -26,7 +26,9 @@ class StyledForm:
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
-            if isinstance(field, forms.ModelMultipleChoiceField):
+            if isinstance(field, forms.ModelMultipleChoiceField) and (
+                field.queryset is not None and field.queryset.model is Document
+            ):
                 field.widget = forms.CheckboxSelectMultiple(choices=field.choices)
             if isinstance(field.widget, forms.HiddenInput):
                 continue

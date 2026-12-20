@@ -121,12 +121,10 @@ summary { cursor: pointer; }
 
 /* Только оформление; открытием, фокусом и закрытием управляет Bootstrap. */
 .no-js .dropdown-menu { display:block; position:static; float:none; box-shadow:none!important; }
-.no-js [data-bs-toggle="dropdown"], .no-js [data-choice-filter] { display:none; }
-.catalog-picker .dropdown-menu { min-width:100%; }
-.catalog-options, .picker-options:has(.form-check) { max-height:16rem; overflow-y:auto; }
-.catalog-options .form-check, .picker-options .form-check { padding-block:.3rem; padding-left:1.75rem; }
-.catalog-options .form-check-label, .picker-options .form-check-label { cursor:pointer; overflow-wrap:anywhere; }
-.catalog-picker .form-select { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.no-js [data-bs-toggle="dropdown"] { display:none; }
+.picker-options:has(.form-check) { max-height:16rem; overflow-y:auto; }
+.picker-options .form-check { padding-block:.3rem; padding-left:1.75rem; }
+.picker-options .form-check-label { cursor:pointer; overflow-wrap:anywhere; }
 .action-panel { --bs-offcanvas-width:min(620px,96vw); --bs-offcanvas-bg:var(--veqta-paper); }
 .modal { --bs-modal-bg:var(--veqta-paper); }
 .detail-sheet .page-title { font-size:clamp(1.25rem,1.6vw,1.45rem); }
@@ -141,12 +139,11 @@ summary { cursor: pointer; }
 .no-js .optional-archive, .no-js .context-original { display:block!important; }
 .no-js [data-bs-toggle="collapse"] { display:none; }
 
-/* Прогрессивное улучшение: отправляется исходное поле select. */
-.single-picker .dropdown-menu { min-width:100%; }
-.single-picker .catalog-options { max-height:16rem; overflow-y:auto; }
-.single-picker .dropdown-item { white-space:normal; overflow-wrap:anywhere; }
-.single-picker .form-select { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.single-picker .dropdown-item.active { background:var(--bs-primary-bg-subtle); color:var(--bs-primary-text-emphasis); }
 .no-js .period-shortcuts { display:none!important; }
 .filter-panel select[name=sort] { width:auto; max-width:15rem; }
-.catalog-options [hidden] { display:none!important; }
+
+/* Тема Bootstrap для улучшенного выбора. */
+.ts-wrapper .ts-control { min-height:38px; border-color:var(--veqta-control-border); }
+.ts-wrapper.invalid .ts-control, .ts-control[aria-invalid="true"] { border-color:#b42318; }
+.ts-wrapper .clear-button { border:0; color:inherit; padding:0 .25rem; }
+.ts-wrapper .clear-button:focus-visible { opacity:1; pointer-events:auto; }

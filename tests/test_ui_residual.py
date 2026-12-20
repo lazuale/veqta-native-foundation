@@ -1,6 +1,10 @@
 from datetime import date
 
+from django import forms
+from django.core.exceptions import ValidationError
 from django.test import TestCase
+
+from activity.forms import NoteForm, WorkForm
 
 from activity.models import (
     Direction,
@@ -133,3 +137,20 @@ class ResidualUITests(TestCase):
         self.client.force_login(actor("ui-work-only", "view_work"))
         r = self.client.get(route("work_detail", self.work.pk), {"return": origin})
         self.assertEqual(r.context["back"], route("work_list"))
+
+    def test_native_select_multiple_and_archive_widget(self):
+        field = WorkForm(user=self.user).fields["organizations"]
+        self.assertIsInstance(field.widget, forms.SelectMultiple)
+        self.assertIn("data-searchable-select", field.widget.attrs)
+        self.assertEqual(list(field.clean([self.organization.pk])), [self.organization])
+        inactive = Organization.objects.create(name="Архивная", is_active=False)
+        with self.assertRaises(ValidationError):
+            field.clean([inactive.pk])
+        with self.assertRaises(ValidationError):
+            field.clean([inactive.pk + 10000])
+        self.work.organizations.add(inactive)
+        edit = WorkForm(user=self.user, instance=self.work).fields["organizations"]
+        self.assertEqual(list(edit.clean([inactive.pk])), [inactive])
+        archive = NoteForm(user=self.user).fields["documents"]
+        self.assertIsInstance(archive.widget, forms.CheckboxSelectMultiple)
+        self.assertNotIn("data-searchable-select", archive.widget.attrs)

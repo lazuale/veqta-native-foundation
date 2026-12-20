@@ -143,21 +143,33 @@ async function main() {
 
     await page.setViewportSize({width:1440,height:900});
     await go("/works/new/");
-    await page.locator(".catalog-picker").first().getByRole("button").click();
-    const options = page.locator(".catalog-picker").first().locator("input[type=checkbox]");
+    const orgs = page.locator("#id_organizations + .ts-wrapper");
+    await orgs.locator(".ts-control").click();
+    const options = orgs.locator(".ts-dropdown [data-selectable]");
     assert.ok(await options.count() >= 2);
-    await options.nth(0).check();
-    await options.nth(1).check();
-    assert.equal(await page.locator(".catalog-picker").first().locator("input:checked").count(),2);
+    const ids = await options.evaluateAll(rows=>rows.slice(0,2).map(row=>row.dataset.value));
+    await options.nth(0).click();
+    await options.nth(1).click();
+    assert.deepEqual(await page.locator("#id_organizations").evaluate(el=>[...el.selectedOptions].map(o=>o.value).sort()),ids.slice().sort());
+    assert.equal(await orgs.locator(".ts-dropdown input[type=checkbox]:checked").count(),2);
     await page.screenshot({path:path.join(evidence,"catalog-dropdown-1440.png"),animations:"disabled"});
     await page.keyboard.press("Escape");
     assert.equal(await options.nth(0).isVisible(),false);
-    // Проверяем поиск длинного справочника; исходное поле select остаётся главным.
-    const single = page.locator(".single-picker").filter({has:page.locator("#id_operation_kind")});
-    await single.locator("[data-bs-toggle=dropdown]").click();
-    await single.locator("input[type=search]").fill("Исправление");
-    assert.equal(await single.locator(".catalog-options button:visible").count(),1);
-    await single.getByRole("button",{name:"Исправление",exact:true}).click();
+    await orgs.locator(".item .remove").first().click();
+    assert.equal(await page.locator("#id_organizations option:checked").count(),1);
+    await orgs.locator(".clear-button").focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#id_organizations option:checked").count(),0);
+    await orgs.locator(".ts-control").click();
+    await options.nth(0).click();
+    await options.nth(1).click();
+    await page.keyboard.press("Escape");
+    // Tom Select меняет исходный select; Django получает те же первичные ключи.
+    const single = page.locator("#id_operation_kind + .ts-wrapper");
+    await single.locator(".ts-control").click();
+    await single.locator(".dropdown-input").fill("Исправление");
+    await page.waitForFunction(()=>document.querySelectorAll("#id_operation_kind + .ts-wrapper .ts-dropdown [data-selectable]").length===1);
+    await single.locator(".ts-dropdown [data-selectable]").filter({hasText:"Исправление"}).click();
     assert.equal(await page.locator("#id_operation_kind").inputValue(),String(seed.operation));
     await page.locator("#id_direction").selectOption(String(seed.direction));
     await page.getByRole("button",{name:"Прошлый месяц",exact:true}).click();
@@ -165,13 +177,28 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#name-preview")?.textContent.includes("Исправление Путевые листы"));
     assert.match(await page.locator("#name-preview").innerText(),/Организация/);
     await page.screenshot({path:path.join(evidence,"name-preview-1440.png"),animations:"disabled"});
-    await single.locator("[data-bs-toggle=dropdown]").click();
-    await single.locator("input[type=search]").fill("Сог");
+    await single.locator(".ts-control").click();
+    await single.locator(".dropdown-input").fill("Сог");
+    await single.locator(".ts-dropdown [data-selectable]").filter({hasText:"Сог"}).waitFor();
     await page.screenshot({path:path.join(evidence,"single-search-1440.png"),animations:"disabled"});
+    await single.locator(".dropdown-input").fill("несуществующий вариант");
+    await single.getByText("Ничего не найдено",{exact:true}).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("button",{name:"Очистить",exact:true}).click();
     assert.equal(await page.locator("#id_period_end").inputValue(),"");
     console.log("PASS searchable single catalog, preset dates and shared name preview");
+
+    await go("/works/?scope=all");
+    await page.getByText("Дополнительные фильтры",{exact:true}).click();
+    await page.evaluate(()=>window._previousSelect=document.querySelector("#id_operation_kind"));
+    const filterPicker = page.locator("#id_operation_kind + .ts-wrapper");
+    await filterPicker.locator(".ts-control").click();
+    await filterPicker.locator(".dropdown-input").fill("Исправление");
+    await filterPicker.locator(".ts-dropdown [data-selectable]").filter({hasText:"Исправление"}).click();
+    await page.waitForFunction(value=>new URL(location.href).searchParams.get("operation_kind")===value && !window._previousSelect.tomselect && document.querySelector("#id_operation_kind")!==window._previousSelect && !!document.querySelector("#id_operation_kind")?.tomselect,String(seed.operation));
+    assert.equal(await filterPicker.count(),1);
+    assert.equal(await page.locator("#id_operation_kind").inputValue(),String(seed.operation));
+    console.log("PASS Tom Select filter survives HTMX replacement without stale instance");
 
     await go("/works/?scope=all&q=Путевые");
     await page.locator("#id_sort").selectOption("old");
