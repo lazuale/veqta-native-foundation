@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "accounts.apps.AccountsConfig",
     "activity.apps.ActivityConfig",
+    "personnel.apps.PersonnelConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 MIDDLEWARE = [

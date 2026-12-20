@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin
 from django.contrib.auth.models import Group
@@ -28,7 +29,27 @@ class CodedCatalogAdmin(CatalogAdmin):
 
 
 admin.site.register([Direction, OperationKind, DocumentKind], CodedCatalogAdmin)
-admin.site.register([Organization, Site], CatalogAdmin)
+admin.site.register(Site, CatalogAdmin)
+
+
+class OrganizationForm(forms.ModelForm):
+    class Meta:
+        model = Organization
+        fields = ("name", "external_id", "is_active")
+
+    def clean_external_id(self):
+        value = self.cleaned_data["external_id"]
+        return value.strip().casefold() if value else None
+
+
+@admin.register(Organization)
+class OrganizationAdmin(CatalogAdmin):
+    form = OrganizationForm
+    list_display = ("name", "external_id", "is_active")
+    search_fields = ("name", "external_id")
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("external_id",) if obj and obj.external_id else ()
 
 
 class RestrictedGroupAdmin(GroupAdmin):

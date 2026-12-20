@@ -2,4 +2,7 @@
 [lint.per-file-ignores]
 "activity/models.py" = ["RUF012"]
 "activity/forms.py" = ["RUF012"]
+"personnel/models.py" = ["RUF012"]
+"workwear/models.py" = ["RUF012"]
+"workwear/forms.py" = ["RUF012"]
 "**/migrations/*.py" = ["RUF012", "I001"]

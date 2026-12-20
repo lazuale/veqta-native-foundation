@@ -58,6 +58,10 @@ class Organization(models.Model):
     name = models.CharField("Организация", max_length=255)
     is_active = models.BooleanField("Активна", default=True)
 
+    external_id = models.CharField(
+        "Идентификатор 1С", max_length=255, unique=True, null=True, blank=True
+    )
+
     class Meta:
         verbose_name = "организация"
         verbose_name_plural = "Организации"
