@@ -421,8 +421,26 @@ async function main() {
     await nativePage.locator("#id_text").fill("QUALITY native POST with original");
     await nativePage.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await nativePage.locator("#id_new_documents-number").fill("CI-QUALITY-NATIVE");
-    await nativePage.locator("#id_new_documents-file").setInputFiles({name:"native.png",mimeType:"image/png",buffer:png});
-    await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("button",{name:"Сохранить"}).click()]);
+    await nativePage.locator("#id_new_documents-file").setInputFiles(path.join(__dirname,"fixtures","context-original.png"));
+    const nativeSubmit = nativePage.locator("form.form-card button[data-save]");
+    const nativeValidity = await nativeSubmit.evaluate(button => ({
+      invalid: [...button.form.elements].filter(e => e.validity && !e.validity.valid)
+        .map(e => ({name:e.name, message:e.validationMessage})),
+      textLength:button.form.elements.text.value.length,
+      files:button.form.elements["new_documents-file"].files.length,
+      method:button.form.method,
+      disabled:button.disabled
+    }));
+    console.log("QUALITY native form before POST",JSON.stringify(nativeValidity));
+    assert.deepEqual(nativeValidity.invalid,[]);
+    assert.equal(nativeValidity.files,1);
+    assert.ok(nativeValidity.textLength>0);
+    assert.equal(nativeValidity.method,"post");
+    assert.equal(nativeValidity.disabled,false);
+    await nativeSubmit.scrollIntoViewIfNeeded();
+    await nativePage.screenshot({path:path.join(evidence,"quality-native-post-form.png")});
+    // Native keyboard activation, without HTMX or Bootstrap JavaScript.
+    await Promise.all([nativePage.waitForNavigation({timeout:15000}),nativeSubmit.press("Enter")]);
     assert.ok(await nativePage.getByText("QUALITY native POST with original",{exact:true}).isVisible());
     assert.ok(await nativePage.locator("#work-card .record-link").filter({hasText:"CI-QUALITY-NATIVE"}).first().isVisible());
     await nativePage.close();
