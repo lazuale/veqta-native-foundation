@@ -12,6 +12,7 @@
   <script src="{% static 'activity/vendor/tom-select/2.7.0/tom-select.complete.min.js' %}" defer></script>
   <script src="{% static 'activity/ui.js' %}" defer></script>
   <script src="{% static 'activity/vendor/htmx/4.0.2/htmx.min.js' %}" defer></script>
+  {% block extra_head %}{% endblock %}
 </head>
 <body>
 <a class="visually-hidden-focusable" href="#main">К содержимому</a>

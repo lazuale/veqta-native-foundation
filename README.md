@@ -35,7 +35,7 @@
 Версия Python — [.python-version](.python-version), пакеты —
 [requirements.lock](requirements.lock), инструменты проверки —
 [requirements-dev.lock](requirements-dev.lock). PostgreSQL 19.0.
-Frontend: локальные Bootstrap 5.3.9, HTMX 4.0.2, Tom Select 2.7.0 для справочников, SVG Lucide.
+Frontend: локальные Bootstrap 5.3.9, HTMX 4.0.2, Tom Select 2.7.0 для справочников, SVG Lucide; Chart.js 4.6.3 только в разделе «Контроль».
 
 Автоматические проверки описаны в [native-ci.yml](.github/workflows/native-ci.yml).
 Настройки принимают только отдельно допущенное окружение NF; порядок запуска

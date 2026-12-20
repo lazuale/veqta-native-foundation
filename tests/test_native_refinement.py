@@ -137,19 +137,31 @@ class ControlAggregationTests(TestCase):
                     count_queries = [
                         q["sql"] for q in after if "COUNT(" in q["sql"].upper()
                     ]
+                    grouped = [
+                        sql for sql in count_queries if "GROUP BY" in sql.upper()
+                    ]
                     aggregates = [
-                        sql for sql in count_queries if "FILTER (WHERE" in sql.upper()
+                        sql
+                        for sql in count_queries
+                        if "FILTER (WHERE" in sql.upper() and sql not in grouped
                     ]
                     self.assertEqual(len(aggregates), 2)
-                    self.assertEqual(len(count_queries), 3)
+                    self.assertEqual(len(grouped), 3)
+                    self.assertEqual(len(count_queries), 6)
+                    rows = response.context["direction_rows"]
+                    self.assertEqual(sum(row["opened"] for row in rows), actual[0])
+                    self.assertEqual(sum(row["overdue"] for row in rows), actual[2])
+                    self.assertEqual(len(response.context["trend_rows"]), 14)
                     print(
                         f"NF_MEASURE control params={params}: "
                         f"summary COUNT {len(before)} -> {len(aggregates)}, "
-                        f"including pagination {len(count_queries)}",
+                        f"charts {len(grouped)}, including pagination {len(count_queries)}",
                         flush=True,
                     )
             invalid = self.client.get(route("control"), {"assignee": "invalid"})
             self.assertEqual(invalid.status_code, 200)
+            self.assertEqual(invalid.context["direction_rows"], [])
+            self.assertEqual(invalid.context["trend_rows"], [])
             self.assertEqual(
                 [
                     row[1]

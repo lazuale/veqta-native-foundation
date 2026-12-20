@@ -46,6 +46,27 @@ async function main() {
 
     await login();
     console.log("PASS Django session login");
+    const checkCharts = async () => {
+      await page.waitForFunction(() => !!window.Chart?.getChart("control-trend"));
+      await page.evaluate(() => document.fonts.ready);
+      for (const [id, keys] of [["control-directions", ["opened", "overdue"]],
+                                ["control-trend", ["registered", "completed"]]]) {
+        const actual = await page.evaluate(({id, keys}) => {
+          const element = document.getElementById(id);
+          const data = JSON.parse(document.getElementById(id + "-data").textContent);
+          const chart = Chart.getChart(element);
+          return {
+            expected: keys.map(key => data.map(row => row[key])),
+            drawn: chart.data.datasets.map(item => item.data),
+            visible: chart.width > 0 && chart.height > 0,
+            collapsed: !element.closest("section").querySelector("details").open
+          };
+        }, {id, keys});
+        assert.deepEqual(actual.drawn, actual.expected);
+        assert.ok(actual.visible && actual.collapsed);
+      }
+    };
+
     for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       for (const [name,url] of [["works","/works/?scope=all"],["documents","/documents/"],["card",`/works/${seed.work}/`],
@@ -60,6 +81,8 @@ async function main() {
           return {navBottom: nav.bottom, mainTop: main.top, mainWidth: main.width};
         });
         assert.ok(chrome.mainTop >= chrome.navBottom - 1 && chrome.mainWidth >= width * .85, `${name} ${width}: ${JSON.stringify(chrome)}`);
+        if (name === "control") await checkCharts();
+        if (name === "works") assert.equal(await page.evaluate(() => typeof window.Chart), "undefined");
         if (name === "card") {
           assert.ok(await page.getByRole("heading", {name: "Ожидаемые ответы"}).isVisible());
           assert.ok(await page.getByRole("heading", {name: "Хронология"}).isVisible());
@@ -71,6 +94,14 @@ async function main() {
       }
       console.log(`PASS 8 screens at ${width}×${height}`);
     }
+
+    await go("/control/?direction=" + seed.direction);
+    await checkCharts();
+    const filteredDirections = await page.evaluate(() => JSON.parse(document.getElementById("control-directions-data").textContent));
+    assert.deepEqual(filteredDirections.map(row => row.direction_id), [seed.direction]);
+    await go("/control/?direction=invalid");
+    assert.equal(await page.locator("#control-trend").count(), 0);
+    console.log("PASS local Chart.js, dataset parity, four viewports, filtered and invalid control");
 
     // Штатные ссылки querystring Django и фрагменты HTMX сохраняют область и поиск.
     await go("/works/?scope=mine&status=open&q=Путевые");
@@ -435,6 +466,9 @@ async function main() {
     assert.deepEqual(fs.readFileSync(await download.path()), original);
     console.log("PASS original registration and byte-identical private download");
     const nativePage = await browser.newPage({javaScriptEnabled:false, storageState:await page.context().storageState(), viewport:{width:1024,height:768}});
+    await nativePage.goto(root + "/control/");
+    assert.equal(await nativePage.locator("details[open] tbody tr").count() >= 14, true);
+    assert.equal(await nativePage.locator(".control-chart:visible").count(), 0);
     await nativePage.goto(root + "/documents/");
     await nativePage.locator("#id_q").fill("CI-000");
     await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("button",{name:"Найти"}).click()]);

@@ -20,6 +20,8 @@ from activity.models import (
     Work,
     WorkEntry,
     WorkDocument,
+    WorkKind,
+    WorkStatus,
 )
 
 user = get_user_model().objects.create_user(
@@ -104,6 +106,21 @@ WorkEntry.objects.create(
     request=request,
     text="Направлен запрос на уточнение сведений.",
 )
+# Завершённые синтетические работы для динамики; не меняют открытый реестр.
+for days_ago in (12, 9, 9, 6, 4, 4, 2, 1):
+    finished = Work.objects.create(
+        direction=d,
+        operation_kind=op,
+        creator=user,
+        assignee=user,
+        status=WorkStatus.COMPLETED,
+    )
+    recorded = timezone.now() - timedelta(days=days_ago)
+    Work.objects.filter(pk=finished.pk).update(created_at=recorded)
+    event = WorkEntry.objects.create(work=finished, actor=user, kind=WorkKind.COMPLETED)
+    WorkEntry.objects.filter(pk=event.pk).update(
+        recorded_at=recorded + timedelta(days=1)
+    )
 # Длинный синтетический справочник для проверки поиска Tom Select.
 for i, label in enumerate(
     [

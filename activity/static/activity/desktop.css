@@ -147,3 +147,6 @@ summary { cursor: pointer; }
 .ts-wrapper.invalid .ts-control, .ts-control[aria-invalid="true"] { border-color:#b42318; }
 .ts-wrapper .clear-button { border:0; color:inherit; padding:0 .25rem; }
 .ts-wrapper .clear-button:focus-visible { opacity:1; pointer-events:auto; }
+
+/* Canvas подстраивается под выделенную область, а не изменяет размер карточки. */
+.control-chart { position: relative; height: 16rem; min-width: 0; }

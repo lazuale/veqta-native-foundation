@@ -1,4 +1,9 @@
 {% extends "activity/base.html" %}
+{% load static %}
+{% block extra_head %}
+<script src="{% static 'activity/vendor/chart.js/4.6.3/chart.umd.min.js' %}" defer></script>
+<script src="{% static 'activity/control_charts.js' %}" defer></script>
+{% endblock %}
 {% block title %}Контроль — VEQTA{% endblock %}
 {% block content %}
 <h1 class="page-title mb-4">Управленческий контроль</h1>
@@ -10,6 +15,9 @@
   <div class="col-6"><section class="card p-3"><h2 class="section-title">Работы</h2><table class="table table-sm mb-0"><tbody>{% for label,count,query in counts %}<tr><th scope="row">{% if form.errors %}{{ label }}{% else %}<a href="{% url 'activity:work_list' %}{{ query }}">{{ label }}</a>{% endif %}</th><td class="text-end control-count">{{ count }}</td></tr>{% endfor %}</tbody></table></section></div>
   <div class="col-6"><section class="card p-3"><h2 class="section-title">Запросы</h2><table class="table table-sm mb-0"><tbody>{% for label,count,query,is_selected in scopes %}<tr{% if is_selected %} class="table-active"{% endif %}><th scope="row">{% if form.errors %}{{ label }}{% else %}<a href="{{ query }}"{% if is_selected %} aria-current="true"{% endif %}>{{ label }}</a>{% endif %}</th><td class="text-end control-count">{{ count }}</td></tr>{% endfor %}</tbody></table></section></div>
 </div>
+{% if trend_rows %}
+{% include "activity/control_charts.html" %}
+{% endif %}
 <section class="mt-3 card p-3">
 <h2 class="section-title">Детализация запросов</h2>
 <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th scope="col">Работа</th><th scope="col">Адресат / предмет</th><th scope="col">Срок</th><th scope="col">Контроль</th></tr></thead>

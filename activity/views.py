@@ -1,5 +1,6 @@
 """Представления чтения: реестры работ и документов, карточки и контроль."""
 
+from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
@@ -15,7 +16,7 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db.models.functions import Concat
+from django.db.models.functions import Concat, TruncDate
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -363,6 +364,55 @@ def document_detail(request, pk):
     )
 
 
+def control_charts(base, opened, today):
+    """Три агрегата по той же выборке работ; дни считаются в местном времени."""
+    directions = list(
+        opened.order_by()
+        .values("direction_id", name=F("direction__name"))
+        .annotate(
+            opened=Count("pk", distinct=True),
+            overdue=Count("pk", filter=Q(due_date__lt=today), distinct=True),
+        )
+        .order_by("-opened", "name", "direction_id")
+    )
+    first = today - timedelta(days=13)
+    zone = timezone.get_current_timezone()
+    start = datetime.combine(first, time.min, tzinfo=zone)
+    end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=zone)
+    registered = dict(
+        base.filter(created_at__gte=start, created_at__lt=end)
+        .order_by()
+        .annotate(day=TruncDate("created_at", tzinfo=zone))
+        .values("day")
+        .annotate(total=Count("pk", distinct=True))
+        .values_list("day", "total")
+    )
+    # Завершения — записанные факты, включая повторные после возобновления.
+    completed = dict(
+        WorkEntry.objects.filter(
+            work__in=base,
+            kind=WorkKind.COMPLETED,
+            recorded_at__gte=start,
+            recorded_at__lt=end,
+        )
+        .order_by()
+        .annotate(day=TruncDate("recorded_at", tzinfo=zone))
+        .values("day")
+        .annotate(total=Count("pk"))
+        .values_list("day", "total")
+    )
+    days = [first + timedelta(days=i) for i in range(14)]
+    return directions, [
+        {
+            "day": day.isoformat(),
+            "label": day.strftime("%d.%m"),
+            "registered": registered.get(day, 0),
+            "completed": completed.get(day, 0),
+        }
+        for day in days
+    ]
+
+
 @login_required
 @require_GET
 def control(request):
@@ -370,8 +420,8 @@ def control(request):
     require(
         can_read_work(request.user) and request.user.has_perm("activity.read_control")
     )
-    today = timezone.localdate()
     now = timezone.now()
+    today = timezone.localdate(now)
     form = ControlFilter(request.GET)
     base = Work.objects.all()
     params = {}
@@ -439,12 +489,17 @@ def control(request):
         request_qs = request_qs.filter(next_check_at__lte=now)
     elif selected != "pending":
         raise Http404
+    directions, trend = (
+        control_charts(base, opened, today) if form.is_valid() else ([], [])
+    )
     return render(
         request,
         "activity/control.html",
         {
             "form": form,
             "counts": counts,
+            "direction_rows": directions,
+            "trend_rows": trend,
             "scopes": [
                 (label, count, query, scope == selected)
                 for (label, count, query), scope in zip(
