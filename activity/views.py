@@ -226,11 +226,12 @@ def work_detail(request, pk):
             "documents__organizations", "documents__sites", "documents__document_kind"
         )
         grouped = {}
-        for link in (
+        attachment_links = (
             work.attachments.select_related("document__document_kind")
             .prefetch_related("document__organizations", "document__sites")
             .order_by("document_id", "purpose")
-        ):
+        )
+        for link in attachment_links:
             row = grouped.setdefault(
                 link.document_id, {"document": link.document, "links": []}
             )

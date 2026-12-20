@@ -97,6 +97,34 @@ class SupplementaryBusinessChecks(TestCase):
                 self.assertEqual(form.cleaned_data["assignee"], employee)
                 self.assertIn(employee, form.fields["assignee"].queryset)
 
+    def test_work_card_groups_attachment_purposes_and_respects_archive_access(self):
+        url = route("work_detail", self.w.pk)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["attachments"], [])
+
+        document = self.upload()
+        for purpose in ("basis", "material"):
+            response = self.client.post(
+                route("attachment_create", self.w.pk, purpose),
+                {"document": document.pk},
+            )
+            self.assertEqual(response.status_code, 302)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        rows = response.context["attachments"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["document"], document)
+        self.assertEqual(
+            {link.purpose for link in rows[0]["links"]}, {"basis", "material"}
+        )
+
+        reader = actor("review-work-only", "view_work")
+        self.client.force_login(reader)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["attachments"], [])
+
     def test_group_native_grant_revoke_next_request(self):
         self.client.force_login(self.group_user)
         self.assertEqual(
@@ -188,7 +216,7 @@ class SupplementaryBusinessChecks(TestCase):
 
     def test_original_missing_does_not_report_success(self):
         d = self.upload()
-        d.file.storage.delete(d.file.name)  # synthetic temporary storage only
+        d.file.storage.delete(d.file.name)  # Только временное тестовое хранилище.
         self.assertEqual(
             self.client.get(route("document_download", d.pk)).status_code, 503
         )
