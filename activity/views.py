@@ -4,7 +4,17 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Case, Exists, F, IntegerField, OuterRef, Q, Value, When
+from django.db.models import (
+    Case,
+    Count,
+    Exists,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    Value,
+    When,
+)
 from django.db.models.functions import Concat
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -127,14 +137,10 @@ def work_filters(qs, data, user):
 
 
 def page_context(request, qs, size=25):
-    """Штатная пагинация и сохранение остальных GET-параметров."""
+    """Штатная пагинация; ссылки формирует тег querystring в шаблоне."""
     page = Paginator(qs, size).get_page(request.GET.get("page"))
-    query = request.GET.copy()
-    query.pop("page", None)
-    query.pop("return", None)
     return {
         "page": page,
-        "page_query": query.urlencode(),
         "page_numbers": list(
             page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1)
         ),
@@ -389,53 +395,37 @@ def control(request):
     def request_link(scope):
         return "?" + urlencode({**params, "requests": scope})
 
-    # Независимые счётчики: запросы не должны умножать количество работ.
+    # Две независимые агрегации: запросы не умножают количество работ.
+    is_open = Q(status=WorkStatus.OPEN)
+    work_counts = base.aggregate(
+        opened=Count("pk", filter=is_open),
+        unassigned=Count("pk", filter=is_open & Q(assignee__isnull=True)),
+        overdue=Count("pk", filter=is_open & Q(due_date__lt=today)),
+        today=Count("pk", filter=is_open & Q(due_date=today)),
+        attention=Count("pk", filter=is_open & Q(next_check_at__lte=now)),
+        no_due=Count("pk", filter=is_open & Q(due_date__isnull=True)),
+        completed=Count("pk", filter=Q(status=WorkStatus.COMPLETED)),
+    )
+    request_counts = pending.aggregate(
+        total=Count("pk"),
+        overdue=Count("pk", filter=Q(due_date__lt=today)),
+        today=Count("pk", filter=Q(due_date=today)),
+        attention=Count("pk", filter=Q(next_check_at__lte=now)),
+    )
     counts = [
-        ("Открытые", opened.count(), work_link(status="open")),
-        (
-            "Не назначены",
-            opened.filter(assignee__isnull=True).count(),
-            work_link(focus="unassigned"),
-        ),
-        (
-            "Просрочены",
-            opened.filter(due_date__lt=today).count(),
-            work_link(focus="overdue"),
-        ),
-        (
-            "Срок сегодня",
-            opened.filter(due_date=today).count(),
-            work_link(focus="today"),
-        ),
-        (
-            "Требуют внимания",
-            opened.filter(next_check_at__lte=now).count(),
-            work_link(focus="attention"),
-        ),
-        (
-            "Без срока",
-            opened.filter(due_date__isnull=True).count(),
-            work_link(focus="no_due"),
-        ),
-        (
-            "Завершены",
-            base.filter(status=WorkStatus.COMPLETED).count(),
-            work_link(status="completed"),
-        ),
+        ("Открытые", work_counts["opened"], work_link(status="open")),
+        ("Не назначены", work_counts["unassigned"], work_link(focus="unassigned")),
+        ("Просрочены", work_counts["overdue"], work_link(focus="overdue")),
+        ("Срок сегодня", work_counts["today"], work_link(focus="today")),
+        ("Требуют внимания", work_counts["attention"], work_link(focus="attention")),
+        ("Без срока", work_counts["no_due"], work_link(focus="no_due")),
+        ("Завершены", work_counts["completed"], work_link(status="completed")),
     ]
     scopes = [
-        ("Ожидают ответа", pending.count(), request_link("pending")),
-        (
-            "Просрочены",
-            pending.filter(due_date__lt=today).count(),
-            request_link("overdue"),
-        ),
-        ("Срок сегодня", pending.filter(due_date=today).count(), request_link("today")),
-        (
-            "Требуют внимания",
-            pending.filter(next_check_at__lte=now).count(),
-            request_link("attention"),
-        ),
+        ("Ожидают ответа", request_counts["total"], request_link("pending")),
+        ("Просрочены", request_counts["overdue"], request_link("overdue")),
+        ("Срок сегодня", request_counts["today"], request_link("today")),
+        ("Требуют внимания", request_counts["attention"], request_link("attention")),
     ]
     selected = request.GET.get("requests", "pending")
     request_qs = pending.select_related(
