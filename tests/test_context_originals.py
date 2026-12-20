@@ -6,7 +6,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from activity.models import (
@@ -154,6 +156,50 @@ class ContextOriginals(TestCase):
         self.assertFalse(Document.objects.exists())
         self.assertFalse(WorkEntry.objects.filter(work=work, kind=WorkKind.COMPLETED).exists())
 
+    def test_database_failure_after_file_write_rolls_back_registration(self):
+        work = self.work()
+        # Real storage write, then the registration audit insert fails.
+        with patch("activity.originals.DocumentEntry.objects.create", side_effect=IntegrityError("synthetic")):
+            response = self.client.post(route("work_complete", work.pk), {
+                "anchor": anchor(work), **self.upload()})
+        self.assertContains(response, "Регистрация не подтверждена")
+        work.refresh_from_db()
+        self.assertEqual(work.status, WorkStatus.OPEN)
+        self.assertFalse(Document.objects.exists())
+        self.assertFalse(work.attachments.exists())
+        self.assertFalse(work.entries.filter(kind=WorkKind.COMPLETED).exists())
+        from django.conf import settings
+        files = [p for p in Path(settings.MEDIA_ROOT).rglob("*") if p.is_file()]
+        # Filesystem and SQL are not one transaction. Never blindly delete on
+        # an unknown commit outcome; report the orphan for operational recovery.
+        self.assertEqual([p.read_bytes() for p in files], [PNG])
+
+    def test_completed_card_queries_are_bounded_by_result_count(self):
+        work = self.work()
+        work.status = WorkStatus.COMPLETED
+        work.save(update_fields=["status"])
+        result = WorkEntry.objects.create(work=work, actor=self.user, kind=WorkKind.COMPLETED)
+        documents = Document.objects.bulk_create([
+            Document(direction=self.direction, document_kind=self.kind, registrar=self.user,
+                     number=f"scale-{i}", original_name="synthetic.png",
+                     file=f"synthetic/{i}.png", size_bytes=len(PNG), sha256=sha256(PNG).hexdigest())
+            for i in range(100)
+        ])
+        for doc in documents:
+            doc.organizations.add(self.org)
+            doc.sites.add(self.site)
+        queries = []
+        sizes = []
+        for count in (1, 25, 100):
+            result.documents.set(documents[:count])
+            with CaptureQueriesContext(connection) as captured:
+                response = self.client.get(route("work_detail", work.pk))
+                self.assertContains(response, f"scale-{count - 1}")
+            queries.append(len(captured))
+            sizes.append(len(response.content))
+        print(f"QUALITY completed_card result_counts=[1,25,100] queries={queries} html_bytes={sizes}")
+        self.assertLessEqual(max(queries) - min(queries), 1)
+
     def test_basis_selection_and_upload_not_silently_discarded(self):
         work = self.work()
         self.client.post(route("work_note", work.pk), {"text": "ok", **self.upload()})
@@ -169,6 +215,9 @@ class ContextOriginals(TestCase):
         for number, name, content, media in (
             ("image", "photo.png", PNG, "image/png"),
             ("pdf", "letter.pdf", (Path(__file__).parent / "fixtures/context-original.pdf").read_bytes(), "application/pdf"),
+            ("jpg", "photo.jpg", (Path(__file__).parent / "fixtures/context-original.jpg").read_bytes(), "image/jpeg"),
+            ("gif", "photo.gif", (Path(__file__).parent / "fixtures/context-original.gif").read_bytes(), "image/gif"),
+            ("webp", "photo.webp", (Path(__file__).parent / "fixtures/context-original.webp").read_bytes(), "image/webp"),
             ("html", "page.html", b"<html>not allowed</html>", None),
             ("svg", "image.svg", b"<svg></svg>", None),
             ("fake", "fake.png", b"<html>fake</html>", None),

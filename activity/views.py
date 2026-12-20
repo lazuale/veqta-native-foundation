@@ -173,7 +173,6 @@ def work_detail(request, pk):
     work = get_object_or_404(work_queryset(), pk=pk)
     show_docs = can_read_document(request.user)
     entries = work.entries.select_related("actor", "request", "corrects")
-    result = entries.filter(kind=WorkKind.COMPLETED).first() if work.status == WorkStatus.COMPLETED else None
     attachments = []
     if show_docs:
         entries = entries.prefetch_related("documents__organizations", "documents__sites", "documents__document_kind")
@@ -182,6 +181,7 @@ def work_detail(request, pk):
             row = grouped.setdefault(link.document_id, {"document": link.document, "links": []})
             row["links"].append(link)
         attachments = list(grouped.values())
+    result = entries.filter(kind=WorkKind.COMPLETED).first() if work.status == WorkStatus.COMPLETED else None
     back = safe_list_return(request, "activity:work_list")
     paging = page_context(request, entries, 20)
     change_lines(paging["page"], show_docs=show_docs)

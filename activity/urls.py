@@ -24,7 +24,6 @@ urlpatterns = [
     path("works/<int:pk>/requests/<int:request_pk>/cancel/", work_views.request_cancel, name="request_cancel"),
     path("works/<int:pk>/requests/<int:request_pk>/correct/", work_views.request_correct, name="request_correct"),
     path("works/<int:pk>/history/<int:entry_pk>/correct/", work_views.history_correct, name="history_correct"),
-    path("works/<int:pk>/attach/<str:purpose>/", document_views.attach_choice, name="attach_choice"),
     path("works/<int:pk>/attach/<str:purpose>/existing/", document_views.attachment_create, name="attachment_create"),
     path("works/<int:work_pk>/attach/<str:purpose>/new/", document_views.document_create, name="attachment_upload"),
     path("works/<int:pk>/attachment/<int:link_pk>/correct/", document_views.attachment_correct, name="attachment_correct"),

@@ -19,7 +19,7 @@ from .models import (
     WorkKind,
 )
 from .originals import store_original
-from .preview import preview_type, matches_signature
+from .preview import matches_signature, preview_type
 from .view_helpers import (
     action_shell,
     active,
@@ -33,7 +33,6 @@ from .view_helpers import (
     form_submitted,
     link_originals,
     record,
-    safe_list_return,
     work_back,
     work_for_change,
     work_queryset,
@@ -136,16 +135,6 @@ def document_edit(request, pk):
                                          text=form.cleaned_data["reason"], changes=changes)
         return document_saved(request, saved)
     return form_page(request, "Исправить реквизиты", form, document=doc, back=doc_back(doc, request))
-
-
-@login_required
-@require_GET
-def attach_choice(request, pk, purpose):
-    require(request.user.has_perm("activity.change_work") and can_read_document(request.user))
-    if purpose not in {Purpose.BASIS, Purpose.MATERIAL}:
-        raise Http404
-    work = get_object_or_404(Work, pk=pk)
-    return render(request, "activity/attach_choice.html", {"work": work, "purpose": purpose, "back": safe_list_return(request, "activity:work_list")})
 
 
 @login_required

@@ -89,10 +89,23 @@ jobs:
           python manage.py makemigrations --check --dry-run 2>&1 | tee "$EVIDENCE/migration-check.log"
           mkdir -p "$EVIDENCE/activity/migrations"
           cp activity/migrations/*.py "$EVIDENCE/activity/migrations/"
+      - name: Quality tools and static checks
+        run: |
+          set -euo pipefail
+          python -m pip download --only-binary=:all: --no-deps --dest "$RUNNER_TEMP/nf-tools" coverage==7.10.7
+          sha256sum "$RUNNER_TEMP"/nf-tools/* | tee "$EVIDENCE/quality-tools-sha256.txt"
+          python -m pip install --no-index --no-deps --find-links "$RUNNER_TEMP/nf-tools" coverage==7.10.7
+          python -m pip install --require-hashes -r requirements-dev.lock
+          python -m coverage --version | tee "$EVIDENCE/coverage-version.txt"
+          ruff --version | tee "$EVIDENCE/ruff-version.txt"
+          ruff check --output-format json activity accounts config manage.py > "$EVIDENCE/ruff.json" || [ "$?" = 1 ]
+          python manage.py check --deploy 2>&1 | tee "$EVIDENCE/deploy-check.log"
       - name: Native Django TestCase and TransactionTestCase
         run: |
           set -o pipefail
-          python manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
+          python -m coverage run --branch --source=activity,accounts,config --omit='*/migrations/*' manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
+          python -m coverage json --pretty-print -o "$EVIDENCE/coverage.json"
+          python -m coverage report -m | tee "$EVIDENCE/coverage.txt"
       - name: Disposable runtime identity and synthetic fixtures
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -123,6 +136,7 @@ jobs:
               assert row == ("veqta_nf", "veqta_nf_runtime", False, False, False, False), row
               print(row)
           PY
+          python -m pip list --format=json > "$EVIDENCE/python-packages.json"
           npm install --prefix "$RUNNER_TEMP/nf-browser" --no-audit --no-fund --save-exact playwright@1.57.0
           export NODE_PATH="$RUNNER_TEMP/nf-browser/node_modules"
           export CHROME_BIN="$(command -v google-chrome || command -v chromium || true)"
@@ -170,16 +184,22 @@ jobs:
               with psycopg.connect(host="127.0.0.1", port=os.environ["DB_PORT"], dbname=db,
                                    user="postgres", password="nf-ci-ephemeral-admin") as conn:
                   tables = conn.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").fetchall()
-                  counts = {t: conn.execute(sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(t))).fetchone()[0] for (t,) in tables}
-                  file, size, digest = conn.execute("SELECT file, size_bytes, sha256 FROM activity_document WHERE number='CI-BROWSER-ORIGINAL'").fetchone()
-                  content = (root / file).read_bytes()
-                  assert content == b"VEQTA synthetic original\n"
-                  assert len(content) == size and sha256(content).hexdigest() == digest
-                  return counts, size, digest
+                  rows = {}
+                  for (table,) in tables:
+                      values = conn.execute(sql.SQL("SELECT to_jsonb(t)::text FROM public.{} t ORDER BY 1").format(sql.Identifier(table))).fetchall()
+                      rows[table] = (len(values), sha256(repr(values).encode()).hexdigest())
+                  files = {}
+                  for file, size, digest in conn.execute("SELECT file, size_bytes, sha256 FROM activity_document"):
+                      content = (root / file).read_bytes()
+                      assert len(content) == size and sha256(content).hexdigest() == digest, file
+                      files[file] = (size, digest)
+                  actual = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+                  assert actual == set(files), (actual - set(files), set(files) - actual)
+                  return rows, files
           source = snapshot("veqta_nf", Path("private/originals"))
           restored = snapshot("veqta_nf_restore", Path(os.environ["RUNNER_TEMP"], "nf-restore-originals"))
           assert source == restored, (source, restored)
-          print(f"PASS: equal row counts across {len(source[0])} public tables; one actual original restored with size={source[1]} sha256={source[2]}")
+          print(f"PASS: equal row contents across {len(source[0])} public tables; {len(source[1])} originals restored, all sizes and SHA-256 verified; zero missing or orphan files")
           PY
       - name: Source identity and evidence checksums
         if: always()

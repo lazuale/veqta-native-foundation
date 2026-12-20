@@ -2,6 +2,8 @@
 import json
 import os
 from datetime import timedelta
+from hashlib import sha256
+from django.conf import settings
 from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -54,11 +56,17 @@ WorkEntry.objects.create(work=work, actor=user, kind="requested", request=reques
 for i, label in enumerate(["Согласование", "Регистрация", "Анализ", "Актирование",
                            "Корректировка", "Контроль", "Обработка", "Верификация"]):
     OperationKind.objects.create(code=f"ui04-long-{i}", name=label)
+fixture_pdf = Path("tests/fixtures/context-original.pdf").read_bytes()
 docs = Document.objects.bulk_create([
     Document(direction=d, document_kind=k, registrar=user, number=f"CI-{i:03}",
-             original_name=f"original-{i:03}.pdf", file=f"synthetic/{i}", size_bytes=1, sha256="0"*64)
+             original_name=f"original-{i:03}.pdf", file=f"synthetic/{i}.pdf",
+             size_bytes=len(fixture_pdf), sha256=sha256(fixture_pdf).hexdigest())
     for i in range(61)
 ])
+for doc in docs:
+    file = Path(settings.MEDIA_ROOT, doc.file.name)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(fixture_pdf)
 WorkDocument.objects.create(work=work, document=docs[1], purpose="material")
 Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(json.dumps(
     {"work": work.pk, "direction": d.pk, "kind": k.pk, "operation": op.pk, "old": docs[0].pk,

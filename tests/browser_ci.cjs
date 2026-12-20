@@ -11,6 +11,7 @@ const original = Buffer.from("VEQTA synthetic original\n");
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true });
   try {
+    console.log("Chromium version:", browser.version());
     const page = await browser.newPage({ viewport: {width: 1366, height: 768}, acceptDownloads: true, locale:"ru-RU" });
     page.setDefaultTimeout(15000);
     const failures = [];
@@ -219,6 +220,38 @@ async function main() {
     assert.equal(page.url(),urlBefore);
     await panel.waitFor({state:"hidden"});
 
+    // Acknowledged POST followed by a failed refresh must not be sent again.
+    for (const mode of ["http", "network"]) {
+      await page.getByRole("link",{name:"Записать действие"}).click();
+      await opened();
+      const note = "QUALITY saved before failed refresh " + mode;
+      await panel.locator("#id_text").fill(note);
+      let posts = 0;
+      const countPost = request => {
+        if (request.method() === "POST" && request.url().includes("/note/")) posts++;
+      };
+      page.on("request", countPost);
+      const failRefresh = async route => route.request().headers()["hx-target"] === "work-card"
+        ? (mode === "http" ? route.fulfill({status:503,body:"Synthetic refresh failure"}) : route.abort("failed"))
+        : route.continue();
+      const cardPattern = "**/works/" + seed.work + "/**";
+      await page.route(cardPattern, failRefresh);
+      await panel.getByRole("button",{name:"Сохранить"}).click();
+      const warning = page.locator("[data-refresh-error]");
+      await warning.waitFor();
+      await panel.waitFor({state:"hidden"});
+      assert.match(await warning.innerText(), /Действие сохранено/);
+      assert.equal(await page.getByText(note,{exact:true}).count(),0);
+      if (mode === "http") await page.screenshot({path:path.join(evidence,"quality-refresh-error.png")});
+      await page.unroute(cardPattern,failRefresh);
+      await Promise.all([page.waitForNavigation(),warning.getByRole("link",{name:"Обновить карточку"}).click()]);
+      await page.getByText(note,{exact:true}).waitFor();
+      assert.equal(await page.getByText(note,{exact:true}).count(),1);
+      assert.equal(posts,1);
+      page.off("request",countPost);
+    }
+    console.log("PASS acknowledged save, HTTP/network refresh failures, reload GET and no duplicate POST");
+
     await page.getByRole("link",{name:"Зафиксировать ответ"}).click();
     await opened();
     assert.ok(await panel.getByText("Подтверждение исправлений в 1С",{exact:true}).isVisible());
@@ -269,6 +302,30 @@ async function main() {
     await panel.locator("#id_new_documents-number").fill("CI-UI05-NOTE");
     const png = fs.readFileSync(path.join(__dirname,"fixtures","context-original.png"));
     await panel.locator("#id_new_documents-file").setInputFiles({name:"ci-context.png",mimeType:"image/png",buffer:png});
+    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator(".context-original").waitFor({state:"hidden"});
+    assert.match(await panel.locator("[data-upload-summary]").innerText(),/ci-context.png/);
+    await page.screenshot({path:path.join(evidence,"quality-hidden-draft.png")});
+    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.getByRole("button",{name:"Убрать оригинал"}).click();
+    await panel.locator(".context-original").waitFor({state:"hidden"});
+    assert.equal(await panel.locator("#id_new_documents-file").evaluate(e=>e.files.length),0);
+    assert.equal(await panel.locator("#id_new_documents-document_kind").inputValue(),"");
+    assert.equal(await panel.locator("#id_new_documents-number").inputValue(),"");
+    assert.equal(await panel.locator("[data-upload-summary]").innerText(),"");
+    await panel.locator("#id_text").fill("QUALITY cleared original, note only");
+    await panel.getByRole("button",{name:"Сохранить"}).click();
+    await page.getByText("QUALITY cleared original, note only",{exact:true}).waitFor();
+    await panel.waitFor({state:"hidden"});
+    assert.equal(await page.locator("#work-card .record-link").filter({hasText:"CI-UI05-NOTE"}).count(),0);
+    await page.getByRole("link",{name:"Записать действие"}).click();
+    await opened();
+    await panel.locator("#id_text").fill("UI05: оригинал в составе действия");
+    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
+    await panel.locator("#id_new_documents-number").fill("CI-UI05-NOTE");
+    await panel.locator("#id_new_documents-file").setInputFiles({name:"ci-context.png",mimeType:"image/png",buffer:png});
+    console.log("PASS hidden draft summary, explicit clear, note-only save and subsequent upload");
     await page.screenshot({path:path.join(evidence,"context-upload-1440.png"),animations:"disabled"});
     await panel.getByRole("button",{name:"Сохранить"}).click();
     await page.locator("#work-card .record-link").filter({hasText:"CI-UI05-NOTE"}).first().waitFor();
@@ -351,8 +408,16 @@ async function main() {
     assert.equal(new URL(nativePage.url()).searchParams.get("scope"),"all");
     assert.equal(new URL(nativePage.url()).searchParams.get("q"),"Путевые");
     assert.ok(await nativePage.getByRole("button",{name:"Выйти"}).isVisible());
+    await nativePage.goto(root + "/works/" + seed.work + "/note/");
+    await nativePage.locator("#id_text").fill("QUALITY native POST with original");
+    await nativePage.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
+    await nativePage.locator("#id_new_documents-number").fill("CI-QUALITY-NATIVE");
+    await nativePage.locator("#id_new_documents-file").setInputFiles({name:"native.png",mimeType:"image/png",buffer:png});
+    await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("button",{name:"Сохранить"}).click()]);
+    assert.ok(await nativePage.getByText("QUALITY native POST with original",{exact:true}).isVisible());
+    assert.ok(await nativePage.locator("#work-card .record-link").filter({hasText:"CI-QUALITY-NATIVE"}).first().isVisible());
     await nativePage.close();
-    console.log("PASS native GET fallback without JavaScript");
+    console.log("PASS native GET and contextual multipart POST without JavaScript");
     assert.deepEqual(failures, []);
   } finally { await browser.close(); }
 }

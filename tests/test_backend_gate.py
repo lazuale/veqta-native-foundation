@@ -108,7 +108,6 @@ class BackendGate(TestCase):
             ("request_cancel", (self.w.pk,self.r.pk), "mw", True),
             ("request_correct", (self.w.pk,self.fulfilled.pk), "mw", True),
             ("history_correct", (self.w.pk,self.fact.pk), "mw", True),
-            ("attach_choice", (self.w.pk,"basis"), "attach", False),
             ("attachment_create", (self.w.pk,"basis"), "attach", True),
             ("attachment_upload", (self.w.pk,"basis"), "upload", True),
             ("attachment_correct", (self.w.pk,self.link.pk), "fixlink", True),
@@ -316,7 +315,7 @@ class BackendGate(TestCase):
         self.post("attachment_correct",self.closed.pk,self.link.pk,status=404,text="wrong")
         self.post("attachment_create",self.w.pk,"result",status=404,document=self.d.pk)
         self.post("attachment_upload",self.w.pk,"bad",status=404)
-        self.assertEqual(self.client.get(route("attach_choice",self.w.pk,"bad")).status_code,404)
+        self.assertEqual(self.client.get(route("attachment_create",self.w.pk,"bad")).status_code,404)
         self.assertEqual(self.client.get(route("document_download",99999)).status_code,404)
         self.assertEqual(before,self.snapshot())
         emit("parent-scope", wrong_parent=7,bad_purpose=3,missing=1)

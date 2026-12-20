@@ -16,6 +16,14 @@
     const count = section.querySelectorAll(".picker-options input[type=checkbox]:checked, .picker-options select option:checked:not([value=''])").length;
     counter.textContent = count ? "Выбрано: " + count : "";
   }
+  function updateUpload(section) {
+    const summary = section.closest(".form-field").querySelector("[data-upload-summary]");
+    const file = section.querySelector("input[type=file]").files[0];
+    const draft = [...section.querySelectorAll("input,select,textarea")].some(input => input.value);
+    const clear = section.querySelector("[data-upload-clear]");
+    summary.textContent = file ? "К сохранению: " + file.name : draft ? "Оригинал: заполнены реквизиты" : "";
+    clear.hidden = !draft && !section.querySelector("[data-upload-error]");
+  }
   // A long catalog remains one native select, with an optional Bootstrap menu.
   const enhanced = new WeakSet();
   function enhanceSelect(select) {
@@ -93,6 +101,7 @@
     root.querySelectorAll(".catalog-picker").forEach(updateChoices);
     root.querySelectorAll("select[data-searchable-select]").forEach(enhanceSelect);
     root.querySelectorAll(".optional-archive").forEach(updateArchive);
+    root.querySelectorAll(".context-original").forEach(updateUpload);
   }
   initialize(document);
   document.addEventListener("change", event => {
@@ -100,10 +109,14 @@
     if (picker) updateChoices(picker);
     const archive = event.target.closest(".optional-archive");
     if (archive) updateArchive(archive);
+    const upload = event.target.closest(".context-original");
+    if (upload) updateUpload(upload);
     if (["direction","operation_kind","document_kind","organizations","sites","period_start","period_end","number","document_date","file"].includes(event.target.name)) preview(event.target.form);
   });
   document.addEventListener("input", event => {
     if (event.target.name === "number") preview(event.target.form);
+    const upload = event.target.closest(".context-original");
+    if (upload) updateUpload(upload);
     if (!event.target.matches("[data-choice-filter]")) return;
     const value = event.target.value.trim().toLocaleLowerCase("ru");
     event.target.closest(".catalog-picker").querySelectorAll(".form-check").forEach(row => {
@@ -115,6 +128,20 @@
   });
 
   document.addEventListener("click", event => {
+    const clear = event.target.closest("[data-upload-clear]");
+    if (clear) {
+      const section = clear.closest(".context-original");
+      section.querySelectorAll("input,select,textarea").forEach(input => {
+        input.value = "";
+        input.dispatchEvent(new Event("change", {bubbles:true}));
+      });
+      section.querySelectorAll("[data-upload-error]").forEach(error => error.remove());
+      updateUpload(section);
+      const toggle = section.closest(".form-field").querySelector('[aria-controls="' + section.id + '"]');
+      bootstrap.Collapse.getOrCreateInstance(section, {toggle:false}).hide();
+      toggle?.focus();
+      return;
+    }
     const preset = event.target.closest("[data-period]");
     if (preset) {
       const form = preset.closest("form");
@@ -165,6 +192,7 @@
     if (!current) {
       if (refreshing && document.querySelector("#work-card") && target?.id === "work-card") {
         refreshing = false;
+        document.querySelector("[data-refresh-error]")?.remove();
         document.querySelector("#work-card h1")?.setAttribute("tabindex", "-1");
         document.querySelector("#work-card h1")?.focus({preventScroll:true});
       }
@@ -199,14 +227,33 @@
     alert.textContent = message;
     location.prepend(alert);
   }
+  function refreshFailed(ctx) {
+    if (!refreshing || ctx?.target?.id !== "work-card") return false;
+    refreshing = false;
+    const location = document.querySelector("#messages");
+    location.querySelector("[data-refresh-error]")?.remove();
+    const alert = document.createElement("div");
+    alert.className = "alert alert-warning";
+    alert.role = "alert";
+    alert.dataset.refreshError = "";
+    alert.textContent = "Действие сохранено, но карточка не обновилась. Не отправляйте его повторно. ";
+    const reload = document.createElement("a");
+    reload.href = window.location.href;
+    reload.className = "alert-link";
+    reload.textContent = "Обновить карточку";
+    alert.append(reload);
+    location.prepend(alert);
+    reload.focus({preventScroll:true});
+    return true;
+  }
   document.addEventListener("htmx:error", event => {
     const ctx = event.detail.ctx;
-    if (!overlay(ctx?.target)) return;
+    if (refreshFailed(ctx) || !overlay(ctx?.target)) return;
     showActionError(ctx, "Соединение прервано. Проверьте карточку перед повтором; действие могло быть сохранено.");
   });
   document.addEventListener("htmx:response:error", event => {
     const ctx = event.detail.ctx;
-    if (!overlay(ctx?.target) || ctx.response.status === 409) return;
+    if (refreshFailed(ctx) || !overlay(ctx?.target) || ctx.response.status === 409) return;
     showActionError(ctx, "Действие не подтверждено. Код " + ctx.response.status + ". Проверьте актуальную карточку перед повтором.");
   });
 })();

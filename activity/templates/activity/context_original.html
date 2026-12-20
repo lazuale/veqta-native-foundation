@@ -1,16 +1,19 @@
 <div class="collapse context-original{% if upload.is_bound %} show{% endif %}" id="{{ slot_id }}_upload">
   <div class="border rounded-3 bg-body-tertiary p-3 mt-2">
-    <h3 class="fs-6 mb-2">Новый оригинал</h3>
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+      <h3 class="fs-6 mb-0">Новый оригинал</h3>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-upload-clear hidden>Убрать оригинал</button>
+    </div>
     <p class="small text-body-secondary mb-3">Направление, организации, участки и период берутся из работы.</p>
     {% if work and work.status != 'open' or related_request and related_request.status != 'pending' %}<p class="small text-body-secondary">Оригинал будет доступен в хронологии, без изменения текущих связей.</p>{% endif %}
-    {% if upload.is_bound %}<p class="small text-body-secondary">После повторного открытия формы выберите файл заново.</p>{% endif %}
-    {% if upload.non_field_errors %}<div class="alert alert-danger">{{ upload.non_field_errors }}</div>{% endif %}
+    {% if upload.is_bound %}<p class="small text-body-secondary" data-upload-error>После повторного открытия формы выберите файл заново.</p>{% endif %}
+    {% if upload.non_field_errors %}<div class="alert alert-danger" data-upload-error>{{ upload.non_field_errors }}</div>{% endif %}
     <div class="row g-2">
       {% for input in upload.visible_fields %}
       <div class="{% if input.name == 'number' or input.name == 'document_date' %}col-md-6{% else %}col-12{% endif %}">
         <label class="form-label" for="{{ input.id_for_label }}">{{ input.label }}{% if input.field.required %} *{% endif %}</label>
         {{ input }}
-        {% if input.errors %}<div class="text-danger small" role="alert">{{ input.errors }}</div>{% endif %}
+        {% if input.errors %}<div class="text-danger small" role="alert" data-upload-error>{{ input.errors }}</div>{% endif %}
       </div>
       {% endfor %}
     </div>
