@@ -3,6 +3,6 @@
 {% block title %}Заявка № {{ req.pk }} — VEQTA{% endblock %}
 {% block extra_head %}<script src="{% static 'workwear/selection.js' %}" defer></script>{% endblock %}
 {% block content %}
-<a class="small text-body-secondary" href="{% url 'workwear:registry' %}">← Спецодежда</a>
+<a class="btn btn-link btn-sm ps-0" href="{% url 'workwear:registry' %}">{% include "components/icon.html" with name="arrow-left" only %} Спецодежда</a>
 {% include "workwear/card.html" %}
 {% endblock %}

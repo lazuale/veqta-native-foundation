@@ -1,5 +1,3 @@
-from django.db.models import Q
-
 """Данные браузерной приёмки только в одноразовой БД CI."""
 
 import json
@@ -9,6 +7,7 @@ from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.db.models import Q
 from django.utils import timezone
 
 from catalogs.models import Employee, Organization, PersonnelImport, WorkwearItem

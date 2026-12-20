@@ -113,7 +113,7 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # Закрытое локальное хранилище без публичного MEDIA; не допуск сетевого SMB.
 MAX_ORIGINAL_BYTES = (
     100 * 1024 * 1024
-)  # Лимит кандидата; перед развёртыванием согласовать с прокси.
+)  # Лимит одного оригинала; ограничение прокси на весь HTTP-запрос задаётся отдельно.
 MEDIA_ROOT = BASE_DIR / "private" / "originals"
 if not MEDIA_ROOT.resolve().is_relative_to(BASE_DIR):
     raise ImproperlyConfigured("Private storage must remain inside NF.")

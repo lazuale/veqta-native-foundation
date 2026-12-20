@@ -17,7 +17,10 @@ flowchart TD
     DD["document_detail.html"] -->|"extends"| B
     C["control.html"] -->|"extends"| B
     SW["workwear/registry.html"] -->|"extends"| B
+    SW --> SWR["workwear/registry_results.html"]
     SD["workwear/detail.html"] -->|"extends"| B
+    SH["workwear/history.html"] -->|"extends"| B
+    SP["workwear/preview.html"] -->|"extends"| B
     SD --> SC["workwear/card.html"]
     FORM["form.html"] -->|"extends"| B
     AF["action_fragment.html"] --> FB["form_body.html"]
@@ -34,16 +37,20 @@ flowchart TD
     F --> PC["picker_choices.html"]
     F --> CO["context_original.html"]
     F --> PP["period_presets.html"]
-    PC --> CH
+    PC --> CH["activity/checkboxes.html"]
     WC --> PAG["pagination.html"]
     WR --> PAG
     DR --> PAG
     C --> PAG
     DD --> PAG
+    SWR --> PAG
+    SC --> PAG
+    SH --> PAG
 ```
 
-На схеме показаны основные связи шаблонов; вспомогательные icon, preview_link,
-work_status и messages используются также другими шаблонами.
+На схеме показаны основные связи шаблонов. Формы создания работы,
+оригинала и черновика заявки используют components/form.html.
+Иконки, ссылки на просмотр, статусы и сообщения включаются там, где нужны.
 Шаблон login — registration/login.html через Django LoginView.
 
 ## Контейнеры HTMX
@@ -52,6 +59,7 @@ work_status и messages используются также другими ша�
 | --- | --- | --- |
 | work-results | work_list | work_results.html |
 | document-results | document_list | document_results.html |
+| workwear-results | registry | workwear/registry_results.html |
 | work-card | work_detail | work_card.html |
 | workwear-card | workwear detail / remove | workwear/card.html |
 | action-panel-content / action-modal-content | GET/POST формы действия | action_fragment.html или action_conflict.html; при подтверждении — маркер |
@@ -59,8 +67,10 @@ work_status и messages используются также другими ша�
 | ID поля + _choices | GET `_picker=имя_поля` | picker_choices.html только для ожидаемого поля |
 
 При HX-History-Restore-Request используется полная страница. Варианты ответа
-разделены заголовком Vary. Сервер не выбирает произвольный шаблон по значению
-из браузера.
+разделены заголовком Vary. Все три реестра принимают обычный GET; HTMX
+обновляет результаты и адрес браузера без полной перезагрузки страницы.
+Ошибочные фильтры показывают ошибки формы и пустой результат. Сервер не
+выбирает произвольный шаблон по значению из браузера.
 
 ## Что происходит после сохранения
 
@@ -96,7 +106,8 @@ flowchart TD
   Разрешённые ID определяет queryset Django; неактивные ранее выбранные значения
   сохраняются согласно форме. Без JS видны стандартные select.
 - Инициализация на первой странице и после HTMX swap идемпотентна. Старые
-  экземпляры уничтожаются перед заменой фрагмента и при закрытии панели.
+  экземпляры уничтожает общий обработчик перед заменой фрагмента и при закрытии панели,
+  включая удалённый подбор сотрудников.
   Очищать улучшенное поле следует через его API; исходный select участвует
   в обычной отправке формы и в событиях автоименования.
 - В спецодежде Tom Select использует штатный load для удалённого поиска
@@ -143,8 +154,7 @@ no-JS и просмотр оригинала находятся в [tests/browse
 таблицы с исходными числами. Без JavaScript таблицы раскрыты. Библиотека не
 загружается на других страницах; форма фильтра сохраняет обычный GET.
 
-
-Спецодежда использует общий base.html, иконки и пагинацию. Реестр и карточка
+Спецодежда использует общий base.html, форму создания, иконки и пагинацию. Реестр и карточка
 работают с серверными страницами, массовый подбор не создаёт матрицу.
 Административная коррекция использует собственные штатные шаблоны Django Admin:
 реестр строк (100 на страницу), поиск, одиночная форма и подтверждение удаления.

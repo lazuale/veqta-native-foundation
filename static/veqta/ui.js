@@ -45,7 +45,9 @@
   }
   function destroySelects(root) {
     if (!root) return;
-    root.querySelectorAll("select[data-searchable-select]").forEach(select => select.tomselect?.destroy());
+    // Освобождаем все экземпляры Tom Select, включая удалённый подбор.
+    if (root.matches?.("select")) root.tomselect?.destroy();
+    root.querySelectorAll("select").forEach(select => select.tomselect?.destroy());
   }
   document.addEventListener("htmx:before:swap", event => {
     for (const task of event.detail.tasks) {

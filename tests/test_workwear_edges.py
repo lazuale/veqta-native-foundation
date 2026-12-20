@@ -1,4 +1,4 @@
-"""Границы штатных форм, прав и пакетных операций, обнаруженные в CI №51."""
+"""Границы штатных форм, прав и пакетных операций."""
 
 from datetime import timedelta
 from pathlib import Path
@@ -55,11 +55,58 @@ class WorkwearEdges(TestCase):
             ({"q": str(self.req.pk)}, [self.req.pk]),
             ({"q": "Тестовое ФИО"}, [self.req.pk]),
             ({"status": "draft"}, [fourth.pk, second.pk]),
-            ({"status": "bad"}, [fourth.pk, second.pk, self.req.pk]),
+            ({"status": "bad"}, []),
+            ({"organization": "invalid"}, []),
+            ({"q": "x" * 201}, []),
+            ({"organization": self.org.pk, "status": "bad"}, []),
         ):
             with self.subTest(data=data):
                 response = self.client.get(url("registry"), data)
-                self.assertEqual([r.pk for r in response.context["page_obj"]], expected)
+                self.assertEqual([r.pk for r in response.context["page"]], expected)
+                if not response.context["form"].is_valid():
+                    self.assertContains(response, 'role="alert"')
+
+    def test_registry_page_fragment_and_history_restore(self):
+        endpoint = url("registry")
+        headers = {"HX-Request": "true"}
+        full = self.client.get(endpoint, {"status": "draft"})
+        partial = self.client.get(endpoint, {"status": "draft"}, headers=headers)
+        restored = self.client.get(
+            endpoint,
+            {"status": "draft"},
+            headers={**headers, "HX-History-Restore-Request": "true"},
+        )
+        for response in (full, partial, restored):
+            self.assertEqual([r.pk for r in response.context["page"]], [self.req.pk])
+            self.assertIn("HX-Request", response["Vary"])
+            self.assertIn("HX-History-Restore-Request", response["Vary"])
+            self.assertTemplateUsed(response, "workwear/registry_results.html")
+        self.assertTemplateUsed(full, "workwear/registry.html")
+        self.assertTemplateNotUsed(partial, "workwear/registry.html")
+        self.assertTemplateUsed(restored, "workwear/registry.html")
+        invalid = self.client.get(endpoint, {"status": "bad"}, headers=headers)
+        self.assertEqual(invalid.context["page"].paginator.count, 0)
+        self.assertContains(invalid, 'role="alert"')
+
+    def test_create_uses_shared_form_and_rejects_invalid_organization(self):
+        endpoint = url("create")
+        response = self.client.get(endpoint)
+        self.assertTemplateUsed(response, "components/form.html")
+        self.assertTemplateUsed(response, "components/fields.html")
+        self.assertContains(response, "Создать черновик")
+        widget = response.context["form"].fields["organization"].widget
+        self.assertEqual(widget.attrs["class"], "form-select")
+        self.assertEqual(widget.attrs["data-searchable-select"], "true")
+        before = WorkwearRequest.objects.count()
+        self.other.is_active = False
+        self.other.save(update_fields=["is_active"])
+        response = self.client.post(endpoint, {"organization": self.other.pk})
+        self.assertTemplateUsed(response, "components/form.html")
+        self.assertEqual(
+            response.context["form"].errors.as_data()["organization"][0].code,
+            "invalid_choice",
+        )
+        self.assertEqual(WorkwearRequest.objects.count(), before)
 
     def test_selection_rejects_bad_ids_and_redisplays_valid_selection(self):
         response = self.client.post(

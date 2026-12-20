@@ -109,7 +109,7 @@ change_work и чтении архива. Право add_work само по се
 
 | URL | Имя | Метод | Доступ и результат |
 | --- | --- | --- | --- |
-| /workwear/ | registry | GET | Чтение заявок; поиск и пагинация |
+| /workwear/ | registry | GET | Чтение заявок; поиск, пагинация; полная страница или HTMX-фрагмент |
 | /workwear/new/ | create | GET/POST | Чтение + add_workwearrequest; черновик |
 | /workwear/<int:pk>/ | detail | GET | Чтение; карточка |
 | /workwear/<int:pk>/employees/ | employee_options | GET | Подбор; до 40 результатов |
@@ -123,6 +123,8 @@ change_work и чтении архива. Право add_work само по се
 Чтение — view_workwearrequest или change_workwearrequest; подбор —
 change_workwearrequest + catalogs.view_employee + catalogs.view_workwearitem.
 Обработчики: [workwear/views.py](../workwear/views.py).
+Некорректный фильтр реестра возвращает ошибки и пустой результат, как в работах
+и архиве. Создание использует общую форму страницы.
 Ошибки предметной формы возвращаются в карточку, успешная запись — редирект
 (удаление строк через HTMX возвращает обновлённую карточку).
 

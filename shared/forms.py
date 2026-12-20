@@ -9,7 +9,7 @@ class StyledForm:
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
-            if isinstance(field.widget, forms.HiddenInput):
+            if field.widget.is_hidden:
                 continue
             if isinstance(
                 field.widget, (forms.CheckboxInput, forms.CheckboxSelectMultiple)

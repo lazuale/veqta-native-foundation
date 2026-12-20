@@ -35,14 +35,6 @@
     }
   }
   mount(document);
-  function cleanup(root) {
-    root?.querySelectorAll("select[data-employee-search]").forEach(select => select.tomselect?.destroy());
-  }
-  document.addEventListener("htmx:before:swap", event => {
-    for (const task of event.detail.tasks || []) {
-      if (["innerHTML", "outerHTML", "delete"].includes(task.swapSpec.style)) cleanup(task.target);
-    }
-  });
   document.addEventListener("htmx:after:swap", () => mount(document));
   function syncRows(card) {
     const hidden = card.querySelector("form[data-workwear-remove] input[name=employee_ids]");

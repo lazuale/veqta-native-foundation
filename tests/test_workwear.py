@@ -267,10 +267,10 @@ class WorkwearTests(TestCase):
         self.assertContains(response, "повтор, 245 дн.")
         self.assertEqual(response.context["repeat_count"], 1)
         history = self.client.get(url("employee_history", self.employee.pk))
-        self.assertEqual(history.context["page_obj"].paginator.count, 1)
+        self.assertEqual(history.context["page"].paginator.count, 1)
         self.assertEqual(
             self.client.get(url("employee_history", self.second.pk))
-            .context["page_obj"]
+            .context["page"]
             .paginator.count,
             0,
         )
@@ -456,7 +456,7 @@ class WorkwearTests(TestCase):
         )
         self.assertEqual(self.req.lines.count(), 3200)
         response = self.client.get(url("detail", self.req.pk))
-        self.assertEqual(response.context["page_obj"].paginator.count, 800)
+        self.assertEqual(response.context["page"].paginator.count, 800)
         self.assertEqual(len(response.context["rows"]), 50)
 
     def test_batch_1000_by_12(self):

@@ -10,14 +10,13 @@ from documents.forms import ContextOriginalForm
 from documents.models import Document
 from documents.queries import documents_for_choice
 from shared.access import require
-from shared.forms import StyledForm as BootstrapForm
-from shared.forms import date_widget, datetime_widget
+from shared.forms import StyledForm, date_widget, datetime_widget
 
 from .access import eligible_assignees
 from .models import Priority, Request, Work, WorkStatus
 
 
-class StyledForm(BootstrapForm):
+class ArchiveAwareForm(StyledForm):
     """Поля выбора архива не передают полный справочник Tom Select."""
 
     def __init__(self, *args, **kwargs):
@@ -44,7 +43,7 @@ def future_occurrence(data, on, at):
         raise ValidationError("Фактическое действие не может быть в будущем.")
 
 
-class OccurrenceForm(StyledForm, forms.Form):
+class OccurrenceForm(ArchiveAwareForm, forms.Form):
     """Общая форма фактической даты или момента записываемого действия."""
 
     occurred_on = forms.DateField(
@@ -67,7 +66,7 @@ class EmployeeChoiceField(forms.ModelChoiceField):
         return obj.get_full_name() or obj.get_username()
 
 
-class WorkForm(StyledForm, forms.ModelForm):
+class WorkForm(ArchiveAwareForm, forms.ModelForm):
     """Обычная ModelForm: создание и редактирование имеют разные допустимые поля."""
 
     assignee = EmployeeChoiceField(
@@ -375,7 +374,7 @@ def inline_has_file(form, slot):
     return bool(child and child.files.get(child.add_prefix("file")) is not None)
 
 
-class AttachmentForm(StyledForm, forms.Form):
+class AttachmentForm(ArchiveAwareForm, forms.Form):
     """Выбор существующей регистрации; право чтения проверяет представление."""
 
     document = forms.ModelChoiceField(

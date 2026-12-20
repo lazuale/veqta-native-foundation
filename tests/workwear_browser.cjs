@@ -19,6 +19,30 @@ async function main() {
     await page.locator("#id_password").fill("NF-ci-workwear-only-2026!");
     await Promise.all([page.waitForNavigation(), page.getByRole("button", {name: "Войти"}).click()]);
     await page.getByRole("link", {name: "Спецодежда", exact: true}).click();
+    // Реестр использует один контракт полной страницы и частичного ответа.
+    await page.getByRole("link", {name: "Новая заявка", exact: false}).click();
+    await page.getByRole("heading", {name: "Новая заявка на СИЗ"}).waitFor();
+    await page.locator(".form-card select[name=organization]").waitFor({state: "attached"});
+    await page.screenshot({path: path.join(evidence, "workwear-create-1366.png")});
+    await page.getByRole("link", {name: "Отмена", exact: true}).click();
+    await page.locator("#workwear-results").waitFor();
+    const [registryResponse] = await Promise.all([
+      page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/workwear/" &&
+          url.searchParams.get("q") === String(seed.request_id) &&
+          response.request().headers()["hx-request"] === "true";
+      }),
+      page.locator("#workwear-results input[name=q]").fill(String(seed.request_id)),
+    ]);
+    assert.equal(registryResponse.status(), 200);
+    assert.ok((await registryResponse.text()).includes('id="workwear-results"'));
+    await page.waitForFunction(id =>
+      new URL(location.href).searchParams.get("q") === String(id) &&
+      document.querySelector("#workwear-results input[name=q]")?.value === String(id),
+      seed.request_id
+    );
+    await page.screenshot({path: path.join(evidence, "workwear-registry-1366.png")});
     await page.getByRole("link", {name: "№ " + seed.request_id, exact: true}).click();
     await page.waitForFunction(() => !!document.querySelector("#workwear-employees")?.tomselect);
     // Ввод через штатный компонент, реальный удалённый поиск, выбранное значение.
@@ -73,7 +97,7 @@ async function main() {
       await page.screenshot({path:path.join(evidence,"workwear-registered-"+width+".png")});
     }
     assert.deepEqual(errors,[]);
-    console.log("PASS: удалённый поиск, вставка списка, массовое добавление, HTMX-удаление, регистрация и desktop reflow");
+    console.log("PASS: общая форма, HTMX-реестр, удалённый поиск, вставка списка, массовое добавление, HTMX-удаление, регистрация и desktop reflow");
   } finally { await browser.close(); }
 }
 main().catch(error => {console.error(error); process.exitCode = 1;});

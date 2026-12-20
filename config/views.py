@@ -4,7 +4,7 @@ from django.views.decorators.http import require_GET
 
 from activity.access import can_read_work
 from documents.access import can_read_document
-from workwear.access import has_read as can_read_workwear
+from workwear.access import can_read_workwear
 
 
 @login_required

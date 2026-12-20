@@ -4,7 +4,9 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from catalogs.forms import catalog_choices
 from catalogs.models import Organization, WorkwearItem
+from shared.forms import StyledForm, date_widget
 
 from .models import WorkwearRequest
 from .services import eligible
@@ -26,24 +28,17 @@ class IdListField(forms.CharField):
         return ids
 
 
-class RequestForm(forms.ModelForm):
+class RequestForm(StyledForm, forms.ModelForm):
     class Meta:
         model = WorkwearRequest
         fields = ["organization"]
-        widgets = {
-            "organization": forms.Select(
-                attrs={"class": "form-select", "data-searchable-select": ""}
-            )
-        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["organization"].queryset = Organization.objects.filter(
-            is_active=True
-        ).order_by("name")
+        catalog_choices(self, "organization", Organization)
 
 
-class SelectionForm(forms.Form):
+class SelectionForm(StyledForm, forms.Form):
     employee_ids = IdListField(
         required=False, max_length=200000, widget=forms.HiddenInput
     )
@@ -51,37 +46,30 @@ class SelectionForm(forms.Form):
         label="Вставить ФИО или табельные номера",
         required=False,
         max_length=200000,
-        widget=forms.Textarea(attrs={"class": "form-control", "rows": 4}),
+        widget=forms.Textarea,
     )
     group = forms.BooleanField(
         label="Добавить сотрудников по выбранным фильтрам",
         required=False,
-        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
     position = forms.ChoiceField(
         label="Должность",
         required=False,
-        widget=forms.Select(
-            attrs={"class": "form-select", "data-searchable-select": ""}
-        ),
+        widget=forms.Select(attrs={"data-searchable-select": "true"}),
     )
     department = forms.ChoiceField(
         label="Подразделение",
         required=False,
-        widget=forms.Select(
-            attrs={"class": "form-select", "data-searchable-select": ""}
-        ),
+        widget=forms.Select(attrs={"data-searchable-select": "true"}),
     )
     items = forms.ModelMultipleChoiceField(
         label="Позиции СИЗ",
         queryset=WorkwearItem.objects.none(),
-        widget=forms.SelectMultiple(
-            attrs={"class": "form-select", "data-searchable-select": ""}
-        ),
     )
 
     def __init__(self, *args, req, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["paste"].widget.attrs["rows"] = 4
         people = eligible(req)
         for name, field in (
             ("position", "position_name"),
@@ -107,7 +95,7 @@ class SelectionForm(forms.Form):
         return data
 
 
-class AddForm(forms.Form):
+class AddForm(StyledForm, forms.Form):
     employee_ids = IdListField(
         required=False, max_length=200000, widget=forms.HiddenInput
     )
@@ -123,27 +111,22 @@ class AddForm(forms.Form):
         self.fields["items"].queryset = WorkwearItem.objects.filter(is_active=True)
 
 
-class RemoveForm(forms.Form):
+class RemoveForm(StyledForm, forms.Form):
     employee_ids = IdListField(
         required=False, max_length=200000, widget=forms.HiddenInput
     )
     all_employees = forms.BooleanField(
         label="Все сотрудники заявки",
         required=False,
-        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
     items = forms.ModelMultipleChoiceField(
         label="Убрать позиции",
         required=False,
         queryset=WorkwearItem.objects.all(),
-        widget=forms.SelectMultiple(
-            attrs={"class": "form-select", "data-searchable-select": ""}
-        ),
     )
     all_items = forms.BooleanField(
         label="Убрать все позиции выбранных сотрудников",
         required=False,
-        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
 
     def __init__(self, *args, req, **kwargs):
@@ -153,12 +136,10 @@ class RemoveForm(forms.Form):
         ).distinct()
 
 
-class RegistrationForm(forms.Form):
+class RegistrationForm(StyledForm, forms.Form):
     request_date = forms.DateField(
         label="Дата заявки",
-        widget=forms.DateInput(
-            attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"
-        ),
+        widget=date_widget(),
     )
 
     def clean_request_date(self):
@@ -168,14 +149,11 @@ class RegistrationForm(forms.Form):
         return value
 
 
-class RegistryFilter(forms.Form):
+class RegistryFilter(StyledForm, forms.Form):
     organization = forms.ModelChoiceField(
         label="Организация",
         required=False,
         queryset=Organization.objects.all().order_by("name"),
-        widget=forms.Select(
-            attrs={"class": "form-select", "data-searchable-select": ""}
-        ),
     )
     status = forms.ChoiceField(
         label="Состояние",
@@ -185,11 +163,9 @@ class RegistryFilter(forms.Form):
             ("draft", "Черновики"),
             ("registered", "Зарегистрированные"),
         ],
-        widget=forms.Select(attrs={"class": "form-select"}),
     )
     q = forms.CharField(
         label="Сотрудник или № заявки",
         required=False,
         max_length=200,
-        widget=forms.TextInput(attrs={"class": "form-control"}),
     )

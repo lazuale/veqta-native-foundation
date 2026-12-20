@@ -23,9 +23,13 @@ smoke. Локальная MEDIA_ROOT установлена в private/originals
 ключ FileField — originals/UUID относительно неё. Публичного MEDIA URL нет.
 
 Параметры CI и его синтетические пароли не использовать в рабочих окружениях.
-Рабочие DEV, PROD, N09 и pg-analytics не являются испытательным контуром.
+Рабочие базы данных и хранилища не являются испытательным контуром.
+Подготовка локального окружения описана в [руководстве разработчика](development.md).
 
 ## CI
+
+Workflow запускается при push в любую ветку и вручную через workflow_dispatch.
+Проверки во всех ветках одинаковы; повторный push отменяет устаревший незавершённый запуск.
 
 ```mermaid
 flowchart TD
@@ -40,7 +44,8 @@ flowchart TD
     HB --> I["HTTP smoke"]
     I --> J["pg_dump / pg_restore + файлы"]
     J --> L["Сверка оригиналов и обе нагрузочные пробы"]
-    L --> K["REVISION + SHA256SUMS + артефакт"]
+    L --> O["OSV"]
+    O --> K["REVISION + SHA256SUMS + артефакт"]
 ```
 
 Команды из [native-ci.yml](../.github/workflows/native-ci.yml) выполняются
@@ -64,6 +69,10 @@ CI использует coverage.py для accounts/activity/config/catalogs/doc
 
 | Что проверяем | Файл |
 | --- | --- |
+| Владение моделями, маршруты и границы приложений | [test_architecture.py](../tests/test_architecture.py) |
+| Агрегации, фильтры и ссылки пагинации | [test_native_refinement.py](../tests/test_native_refinement.py) |
+| Данные управленческих графиков | [test_control_charts.py](../tests/test_control_charts.py) |
+| Сверка закрытого хранилища и параметры окружения | [test_operational.py](../tests/test_operational.py) |
 | Реальные рабочие сценарии отдела, история и права | [test_workflows.py](../tests/test_workflows.py) |
 | Матрица HTTP/полномочий и состояний, CHECK/FK/UNIQUE, Admin, конфигурация | [test_backend_gate.py](../tests/test_backend_gate.py) |
 | Гонки состояний и назначений на PostgreSQL | [test_concurrency.py](../tests/test_concurrency.py), [test_backend_races.py](../tests/test_backend_races.py) |
@@ -168,8 +177,7 @@ dependency-audit.json; код возврата — dependency-audit-exit.txt.
 ### Условия подготовки промышленной конфигурации
 
 Текущие settings.py преднамеренно поддерживают только isolated.
-Не снимать ограничение для запуска на существующем pg-analytics, N09, DEV или
-PROD. Перед созданием рабочей конфигурации нужны отдельный согласованный
+Не снимать ограничение для запуска на существующих рабочих контурах. Перед созданием рабочей конфигурации нужны отдельный согласованный
 адрес, DNS, сертификат, PostgreSQL-сервер/БД и роли, путь оригиналов и
 план резервного копирования. Подготовить на основании этих параметров
 обычные настройки Django, без альтернативной системы конфигурации:
@@ -190,7 +198,7 @@ PROD. Перед созданием рабочей конфигурации ну
 | Backup | Согласованный снимок БД и оригиналов, проверенное восстановление |
 | Проверка | python manage.py check --deploy --fail-level WARNING на согласованной конфигурации |
 
-Справочник Django: https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
+Справочник Django: https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
 
 Это требования к будущей конфигурации, не рабочие параметры сервера.
 Изменение settings.py, запуск миграций и промышленный деплой не допускаются

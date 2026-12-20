@@ -4,20 +4,21 @@ from collections import defaultdict
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.paginator import Paginator
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from catalogs.models import Employee, PersonnelImport
-from shared.http import fragment
+from shared.access import require
+from shared.http import fragment, page_context
 
 from . import services
-from .access import can_select, require_change, require_read, require_select
+from .access import can_read_workwear, can_select
 from .forms import (
     AddForm,
     IdListField,
@@ -42,8 +43,9 @@ def request_object(pk):
 
 @login_required
 @require_GET
+@vary_on_headers("HX-Request", "HX-History-Restore-Request")
 def registry(request):
-    require_read(request.user)
+    require(can_read_workwear(request.user))
     form = RegistryFilter(request.GET)
     requests = WorkwearRequest.objects.select_related("organization", "created_by")
     if form.is_valid():
@@ -62,35 +64,42 @@ def registry(request):
             if q.isdecimal() and len(q) < 19:
                 condition |= Q(pk=int(q))
             requests = requests.filter(condition)
+    else:
+        requests = requests.none()
     requests = requests.annotate(
         employee_count=Count("lines__employee", distinct=True),
         line_count=Count("lines"),
     ).order_by("-created_at", "-pk")
-    page = Paginator(requests, 50).get_page(request.GET.get("page"))
     return render(
         request,
-        "workwear/registry.html",
-        {
-            "filter": form,
-            "page_obj": page,
-            "page_numbers": page.paginator.get_elided_page_range(page.number),
-        },
+        "workwear/registry_results.html"
+        if fragment(request)
+        else "workwear/registry.html",
+        {"form": form, **page_context(request, requests, 50)},
     )
 
 
 @login_required
 @require_http_methods(["GET", "POST"])
 def create(request):
-    require_read(request.user)
-    if not request.user.has_perm("workwear.add_workwearrequest"):
-        raise PermissionDenied
+    require(can_read_workwear(request.user))
+    require(request.user.has_perm("workwear.add_workwearrequest"))
     form = RequestForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         req = form.save(commit=False)
         req.created_by = request.user
         req.save()
         return redirect("workwear:detail", pk=req.pk)
-    return render(request, "workwear/create.html", {"form": form})
+    return render(
+        request,
+        "components/form.html",
+        {
+            "title": "Новая заявка на СИЗ",
+            "form": form,
+            "back": reverse("workwear:registry"),
+            "submit_label": "Создать черновик",
+        },
+    )
 
 
 def card_context(
@@ -116,8 +125,8 @@ def card_context(
     repeat_only = request.GET.get("repeat") == "1"
     if repeat_only:
         people = people.filter(pk__in={e for e, _ in warnings})
-    page = Paginator(people, 50).get_page(request.GET.get("page"))
-    members = list(page.object_list)
+    pagination = page_context(request, people, 50)
+    members = list(pagination["page"].object_list)
     lines = list(
         req.lines.filter(employee_id__in=[employee.pk for employee in members])
         .select_related("item")
@@ -154,12 +163,11 @@ def card_context(
     return {
         "req": req,
         "rows": [(employee, grouped[employee.pk]) for employee in members],
-        "page_obj": page,
+        **pagination,
         "line_count": len(all_pairs),
         "repeat_count": len(warnings),
         "repeat_only": repeat_only,
         "employee_count": len({e for e, _, _ in all_pairs}),
-        "page_numbers": page.paginator.get_elided_page_range(page.number),
         "edit": edit,
         "select": select,
         "selection": selection,
@@ -194,14 +202,14 @@ def render_card(request, req, **kwargs):
 @login_required
 @require_GET
 def detail(request, pk):
-    require_read(request.user)
+    require(can_read_workwear(request.user))
     return render_card(request, request_object(pk))
 
 
 @login_required
 @require_GET
 def employee_options(request, pk):
-    require_select(request.user)
+    require(can_select(request.user))
     req = request_object(pk)
     query = request.GET.get("q", "").strip()
     if req.registered or not 2 <= len(query) <= 200:
@@ -223,7 +231,7 @@ def employee_options(request, pk):
 @login_required
 @require_POST
 def preview(request, pk):
-    require_select(request.user)
+    require(can_select(request.user))
     req = request_object(pk)
     if req.registered:
         return render_card(request, req, error="Заявка уже зарегистрирована.")
@@ -261,7 +269,7 @@ def preview(request, pk):
 @login_required
 @require_POST
 def add(request, pk):
-    require_select(request.user)
+    require(can_select(request.user))
     req = request_object(pk)
     form = AddForm(request.POST)
     if not form.is_valid():
@@ -285,7 +293,7 @@ def add(request, pk):
 @login_required
 @require_POST
 def remove(request, pk):
-    require_change(request.user)
+    require(request.user.has_perm("workwear.change_workwearrequest"))
     req = request_object(pk)
     form = RemoveForm(request.POST, req=req, auto_id="remove_%s")
     if not form.is_valid():
@@ -303,7 +311,7 @@ def remove(request, pk):
         )
     except ValidationError as exc:
         return render_card(request, request_object(pk), error=" ".join(exc.messages))
-    if request.headers.get("HX-Request") == "true":
+    if fragment(request):
         return render_card(
             request, request_object(pk), notice=f"Удалено строк: {count}."
         )
@@ -314,7 +322,7 @@ def remove(request, pk):
 @login_required
 @require_POST
 def register(request, pk):
-    require_change(request.user)
+    require(request.user.has_perm("workwear.change_workwearrequest"))
     req = request_object(pk)
     form = RegistrationForm(request.POST)
     if not form.is_valid():
@@ -330,9 +338,8 @@ def register(request, pk):
 @login_required
 @require_POST
 def delete(request, pk):
-    require_read(request.user)
-    if not request.user.has_perm("workwear.delete_workwearrequest"):
-        raise PermissionDenied
+    require(can_read_workwear(request.user))
+    require(request.user.has_perm("workwear.delete_workwearrequest"))
     request_object(pk)
     try:
         services.delete_draft(pk)
@@ -345,9 +352,8 @@ def delete(request, pk):
 @login_required
 @require_GET
 def employee_history(request, pk):
-    require_read(request.user)
-    if not request.user.has_perm("catalogs.view_employee"):
-        raise PermissionDenied
+    require(can_read_workwear(request.user))
+    require(request.user.has_perm("catalogs.view_employee"))
     employee = get_object_or_404(Employee.objects.select_related("organization"), pk=pk)
     lines = (
         WorkwearLine.objects.filter(
@@ -356,13 +362,11 @@ def employee_history(request, pk):
         .select_related("request__organization", "item")
         .order_by("-request__request_date", "-request_id", "item__name")
     )
-    page = Paginator(lines, 50).get_page(request.GET.get("page"))
     return render(
         request,
         "workwear/history.html",
         {
             "employee": employee,
-            "page_obj": page,
-            "page_numbers": page.paginator.get_elided_page_range(page.number),
+            **page_context(request, lines, 50),
         },
     )
