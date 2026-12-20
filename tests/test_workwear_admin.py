@@ -119,6 +119,27 @@ class WorkwearAdminTests(TestCase):
             )
         self.assertTrue(self.draft.lines.filter(pk=draft_line.pk).exists())
 
+    def test_request_only_admin_cannot_correct_lines_or_draft(self):
+        staff = get_user_model().objects.create_user("request-admin", is_staff=True)
+        staff.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="workwear", codename="change_workwearrequest"
+            )
+        )
+        self.client.force_login(staff)
+        endpoint = reverse("admin:workwear_workwearrequest_change", args=[self.req.pk])
+        self.assertNotContains(self.client.get(endpoint), "Открыть строки заявки")
+        self.assertEqual(self.client.post(admin_url("add"), {}).status_code, 403)
+        draft = reverse("admin:workwear_workwearrequest_change", args=[self.draft.pk])
+        self.assertEqual(
+            self.client.post(
+                draft, {"request_date": timezone.localdate().isoformat(), "_save": "1"}
+            ).status_code,
+            403,
+        )
+        self.draft.refresh_from_db()
+        self.assertFalse(self.draft.registered)
+
     def test_parent_and_line_permissions(self):
         staff = get_user_model().objects.create_user("correction-staff", is_staff=True)
         self.client.force_login(staff)

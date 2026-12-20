@@ -697,6 +697,23 @@ class DepartmentContracts(TestCase):
             file=SimpleUploadedFile("empty.txt", b""),
         )
 
+    def test_failed_archive_registration_stays_on_attachment_form(self):
+        before = Document.objects.count()
+        with patch(
+            "documents.originals.prepare_original", side_effect=OSError("synthetic")
+        ):
+            response = self.client.post(
+                route("attachment_upload", self.w.pk, "basis"),
+                {
+                    "direction": self.direction.pk,
+                    "document_kind": self.dk.pk,
+                    "file": SimpleUploadedFile("unavailable.txt", b"archive"),
+                },
+            )
+        self.assertContains(response, "Регистрация не подтверждена")
+        self.assertEqual(Document.objects.count(), before)
+        self.assertFalse(self.w.entries.filter(kind=WorkKind.ATTACHED).exists())
+
     def test_failed_context_attach_preserves_archive_and_redirects_htmx(self):
         with patch(
             "activity.document_views.record", side_effect=IntegrityError("synthetic")

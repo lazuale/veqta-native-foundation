@@ -27,10 +27,7 @@ def fragment(request):
 
 def hx_target(request):
     """История браузера требует полной страницы, даже при наличии HX-Request."""
-    if (
-        request.headers.get("HX-Request") != "true"
-        or request.headers.get("HX-History-Restore-Request") == "true"
-    ):
+    if not fragment(request):
         return ""
     # HTMX 4 передаёт селектор, например div#action-panel-content.
     return request.headers.get("HX-Target", "").rsplit("#", 1)[-1]

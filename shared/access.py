@@ -7,7 +7,7 @@ def require(allowed):
 
 
 def can_view_or_change(user, app_label, model_name):
-    """Штатное право изменения сущности также даёт право её чтения."""
+    """Политика VEQTA: чтение доступно с нативным правом view или change."""
     return user.has_perm(f"{app_label}.view_{model_name}") or user.has_perm(
         f"{app_label}.change_{model_name}"
     )

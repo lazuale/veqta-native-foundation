@@ -101,14 +101,14 @@ PostgreSQL гарантирует физические ограничения и
 
 | Задача | Штатный механизм |
 | --- | --- |
-| Право чтения | Предметный предикат can_read_* использует shared.access.can_view_or_change |
+| Право чтения | Предметный предикат can_read_* использует shared.access.can_view_or_change; та же проверка применяется в рабочем интерфейсе и при дополнительном ограничении Admin |
 | Отказ | shared.access.require поднимает PermissionDenied, Django возвращает 403 |
 | Вход и HTTP-метод | login_required и require_GET / require_POST / require_http_methods |
 | Проверка ввода | Form / ModelForm; ошибки возвращаются в связанную форму |
 | Поля Bootstrap | shared.forms.StyledForm; специфические виджеты задаёт предметная форма |
 | Реестр | Проверенный GET-фильтр; ошибочные параметры дают пустую выборку и ошибки формы |
 | Пагинация реестра и истории | shared.http.page_context, ключи page и page_numbers; Django Paginator и общий шаблон pagination.html |
-| Обычная страница / фрагмент | shared.http.fragment; vary_on_headers разделяет ответы HTMX и историю браузера |
+| Обычная страница / фрагмент | shared.http.fragment; hx_target использует ту же проверку, vary_on_headers разделяет ответы HTMX и историю браузера |
 | Создание и редактирование | Общие components/form.html, form_body.html и fields.html; при необходимости action_fragment.html |
 | Запись нескольких связанных объектов | transaction.atomic и при необходимости select_for_update |
 | Имена и оригиналы | Владелец модели вычисляет имя; documents управляет закрытым файлом |

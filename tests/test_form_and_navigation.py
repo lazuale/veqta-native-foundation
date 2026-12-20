@@ -17,7 +17,7 @@ class FormAndNavigationTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.user = actor("residual", *REGULAR)
+        cls.user = actor("form-user", *REGULAR)
         cls.direction = Direction.objects.create(code="pl", name="Путевые листы")
         cls.operation = OperationKind.objects.create(code="fix", name="Исправление")
         cls.kind = DocumentKind.objects.create(code="sz", name="Служебная записка")
@@ -86,6 +86,30 @@ class FormAndNavigationTests(TestCase):
                 route("document_create"), data, headers=self.headers
             ).status_code,
             403,
+        )
+
+    def test_context_original_name_preview_and_archive_picker_rejection(self):
+        data = {
+            "_preview": "1",
+            "direction": self.direction.pk,
+            "document_kind": self.kind.pk,
+            "document_date": "2026-12-18",
+            "preview_original": "original.pdf",
+        }
+        response = self.client.get(
+            route("attachment_upload", self.work.pk, "basis"),
+            data,
+            headers=self.headers,
+        )
+        self.assertContains(response, self.doc.display_name)
+        self.assertEqual(Document.objects.count(), 1)
+        self.assertEqual(
+            self.client.get(
+                route("document_create"),
+                {"_picker": "document"},
+                headers={"HX-Request": "true", "HX-Target": "div#id_document_choices"},
+            ).status_code,
+            404,
         )
 
     def test_sort_whitelist_and_stable_order(self):

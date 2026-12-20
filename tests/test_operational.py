@@ -5,6 +5,7 @@ from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -115,6 +116,34 @@ class OperationalChecks(TestCase):
                 self.assertTrue(Document.objects.filter(pk=missing.pk).exists())
                 self.doc.refresh_from_db()
                 self.assertEqual(self.doc.sha256, sha256(b"test").hexdigest())
+
+    def test_archive_read_error_is_reported(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / self.doc.file.name
+            path.parent.mkdir()
+            path.write_bytes(b"test")
+            errors = StringIO()
+            with (
+                self.settings(MEDIA_ROOT=root),
+                patch.object(Path, "open", side_effect=PermissionError("synthetic")),
+                self.assertRaises(CommandError),
+            ):
+                call_command("check_originals", stderr=errors)
+            self.assertIn("Ошибка чтения", errors.getvalue())
+            self.assertEqual(path.read_bytes(), b"test")
+
+    def test_archive_walk_error_is_reported(self):
+        def failed_walk(path, *, on_error):
+            on_error(PermissionError("synthetic"))
+
+        with (
+            TemporaryDirectory() as directory,
+            self.settings(MEDIA_ROOT=directory),
+            patch.object(Path, "walk", failed_walk),
+            self.assertRaisesMessage(CommandError, "Ошибка обхода архива"),
+        ):
+            call_command("check_originals")
 
     def test_archive_missing_root_fails(self):
         with (

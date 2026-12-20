@@ -11,8 +11,8 @@ logger = logging.getLogger(__name__)
 
 
 def log_original_failure(operation, error, *, work_id=None, document_id=None):
-    # Не журналируем содержимое, имена оригиналов, значения SQL и учётные данные.
     """Пишет безопасную техническую диагностику без пользовательского содержимого."""
+    # Не журналируем содержимое, имена оригиналов, значения SQL и учётные данные.
     logger.error(
         "%s failed: %s errno=%s SQLSTATE=%s work=%s document=%s",
         operation,

@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
+from .access import can_read_workwear
 from .models import WorkwearLine, WorkwearRequest
 
 
@@ -141,10 +142,8 @@ class WorkwearLineAdmin(admin.ModelAdmin):
         return ("request",) if obj else ()
 
     def has_view_permission(self, request, obj=None):
-        user = request.user
-        return super().has_view_permission(request, obj) and (
-            user.has_perm("workwear.view_workwearrequest")
-            or user.has_perm("workwear.change_workwearrequest")
+        return super().has_view_permission(request, obj) and can_read_workwear(
+            request.user
         )
 
     def has_add_permission(self, request):
