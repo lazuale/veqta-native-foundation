@@ -176,7 +176,7 @@ async function main() {
     await go("/works/new/");
     const orgs = page.locator("#id_organizations + .ts-wrapper");
     await orgs.locator(".ts-control").click();
-    const options = orgs.locator(".ts-dropdown [data-selectable]");
+    const options = orgs.locator(".ts-dropdown [data-selectable]").filter({hasText: /Организация [АБВ]/});
     await options.nth(1).waitFor({state:"visible"});
     const ids = await options.evaluateAll(rows=>rows.slice(0,2).map(row=>row.dataset.value));
     await options.nth(0).click();
