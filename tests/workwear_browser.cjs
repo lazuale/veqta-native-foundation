@@ -22,8 +22,21 @@ async function main() {
     await page.getByRole("link", {name: "№ " + seed.request_id, exact: true}).click();
     await page.waitForFunction(() => !!document.querySelector("#workwear-employees")?.tomselect);
     // Ввод через штатный компонент, реальный удалённый поиск, выбранное значение.
-    await page.locator("#workwear-employees").evaluate(select => select.tomselect.focus());
-    await page.keyboard.type("SYN001");
+    // dropdown_input переносит поле в раскрывающуюся панель. Ждём именно
+    // доступного поля ввода, а не только завершения монтирования Tom Select.
+    await page.locator("#workwear-employees + .ts-wrapper .ts-control").click();
+    const input = page.locator(".ts-dropdown:visible input.dropdown-input");
+    await input.waitFor({state: "visible"});
+    const [searchResponse] = await Promise.all([
+      page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/workwear/" + seed.request_id + "/employees/" &&
+          url.searchParams.get("q") === "SYN001";
+      }),
+      input.fill("SYN001"),
+    ]);
+    assert.equal(searchResponse.status(), 200);
+    assert.ok((await searchResponse.json()).results.some(row => row.text.includes("Иванов Иван Иванович")));
     await page.locator(".ts-dropdown .option").filter({hasText: "Иванов Иван Иванович"}).click();
     assert.ok(await page.locator("form[data-workwear-selection] input[name=employee_ids]").inputValue());
     await page.waitForFunction(() => !document.querySelector("#workwear-employees").tomselect.isOpen);
