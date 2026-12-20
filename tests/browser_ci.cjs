@@ -128,11 +128,13 @@ async function main() {
 
     await go(`/works/${seed.work}/note/`);
     await page.locator("#id_text").fill("Browser note: preserve input");
+    await page.getByRole("button",{name:"Выбрать из архива"}).click();
     await page.locator("input[name=documents][value=\""+seed.latest+"\"]").check();
     await page.locator("[name=documents_q]").fill("CI-000");
     await page.locator("input[name=documents][value=\""+seed.old+"\"]").waitFor();
     assert.equal(await page.locator("#id_text").inputValue(),"Browser note: preserve input");
     assert.ok(await page.locator("input[name=documents][value=\""+seed.latest+"\"]").isChecked());
+    assert.equal(await page.locator("[data-picker-count]").textContent(),"Выбрано: 1");
     await page.locator("input[name=documents][value=\""+seed.old+"\"]").check();
     await submit(page.getByRole("button",{name:"Сохранить"}));
     assert.ok(await page.getByText("Browser note: preserve input",{exact:true}).isVisible());
@@ -161,6 +163,7 @@ async function main() {
     };
     await page.getByRole("link",{name:"Записать действие"}).click();
     await opened();
+    assert.equal(await panel.locator(".optional-archive").isVisible(),false);
     await panel.locator("#id_text").fill("UI03 inline note");
     await page.screenshot({path:path.join(evidence,"action-panel-1440.png"),animations:"disabled"});
     await panel.getByRole("button",{name:"Сохранить"}).click();
@@ -184,7 +187,7 @@ async function main() {
     // Deliberately stale anchor; the server must reject the mutation.
     await modal.locator("#id_anchor").evaluate(e=>e.value="-1");
     await page.screenshot({path:path.join(evidence,"confirm-modal-1440.png"),animations:"disabled"});
-    await modal.getByRole("button",{name:"Сохранить"}).click();
+    await modal.getByRole("button",{name:"Отменить работу",exact:true}).click();
     await modal.getByText("Действие не выполнено",{exact:true}).waitFor();
     await modal.getByRole("button",{name:"Закрыть"}).click();
     await modal.waitFor({state:"hidden"});

@@ -136,3 +136,7 @@ summary { cursor: pointer; }
 .action-form .form-actions { position:sticky; bottom:0; background:white; padding-bottom:.5rem; }
 .registry-table { max-height:65vh; overflow:auto; }
 .registry-table thead th { position:sticky; top:0; z-index:1; }
+
+.optional-archive { padding-top:.35rem; }
+.no-js .optional-archive { display:block!important; }
+.no-js [data-bs-toggle="collapse"] { display:none; }

@@ -10,13 +10,22 @@
     picker.querySelector("[data-choice-summary]").textContent =
       labels.length ? labels.slice(0, 2).join(", ") + (labels.length > 2 ? " +" + (labels.length - 2) : "") : "Выберите значения";
   }
+  function updateArchive(section) {
+    const counter = section.parentElement.querySelector("[data-picker-count]");
+    if (!counter) return;
+    const count = section.querySelectorAll(".picker-options input[type=checkbox]:checked, .picker-options select option:checked:not([value=''])").length;
+    counter.textContent = count ? "Выбрано: " + count : "";
+  }
   function initialize(root) {
     root.querySelectorAll(".catalog-picker").forEach(updateChoices);
+    root.querySelectorAll(".optional-archive").forEach(updateArchive);
   }
   initialize(document);
   document.addEventListener("change", event => {
     const picker = event.target.closest(".catalog-picker");
     if (picker) updateChoices(picker);
+    const archive = event.target.closest(".optional-archive");
+    if (archive) updateArchive(archive);
   });
   document.addEventListener("input", event => {
     if (!event.target.matches("[data-choice-filter]")) return;
