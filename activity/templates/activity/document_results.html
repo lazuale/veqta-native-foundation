@@ -9,9 +9,10 @@
 </div>
 <div class="d-flex justify-content-between align-items-start gap-2">
 <details class="mt-2"{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} open{% endif %}><summary>Дополнительные фильтры</summary>
-<div class="row g-2 mt-1">{% for field in form %}{% if field.name != 'q' and field.name != 'document_kind' and field.name != 'number' %}<div class="col-4"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endif %}{% endfor %}</div>
+<div class="row g-2 mt-1">{% for field in form %}{% if field.name != 'sort' and field.name != 'q' and field.name != 'document_kind' and field.name != 'number' %}<div class="col-4"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endif %}{% endfor %}</div>
 </details>
-<a class="small filter-reset" href="{% url 'activity:document_list' %}">Сбросить</a>
+<div class="d-flex align-items-center gap-2"><label class="small text-body-secondary text-nowrap" for="{{ form.sort.id_for_label }}">Сортировка</label>{{ form.sort }}</div>
+  <a class="small filter-reset" href="{% url 'activity:document_list' %}">Сбросить</a>
 </div>
 {% if form.errors %}<div class="text-danger" role="alert">{{ form.errors }}</div>{% endif %}
 

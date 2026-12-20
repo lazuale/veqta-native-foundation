@@ -1,6 +1,12 @@
   <form method="post" enctype="multipart/form-data" class="{% if shell %}action-form{% else %}form-card card p-4{% endif %}" action="{{ request.get_full_path }}"{% if shell %} hx-post="{{ request.get_full_path }}" hx-target="#{{ shell }}-content" hx-swap="innerHTML" hx-encoding="multipart/form-data" hx-sync="this:drop" hx-disable="find [data-save]" hx-status:409="swap:innerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %}>
     {% csrf_token %}
-    {% if form.direction and form.operation_kind or form.direction and form.document_kind %}<div class="bg-body-tertiary rounded-3 p-3 mb-4 small text-body-secondary">Название формируется автоматически из выбранных реквизитов.</div>{% endif %}
+    {% if form.direction and form.operation_kind or form.direction and form.document_kind %}
+    <input type="hidden" name="preview_original" value="">
+    <div id="name-preview" class="bg-body-tertiary rounded-3 p-3 mb-4" role="status" aria-live="polite"
+      hx-get="{{ request.path }}?_preview=1" hx-trigger="veqta-name delay:250ms"
+      hx-include="[name='direction'], [name='operation_kind'], [name='document_kind'], [name='organizations'], [name='sites'], [name='period_start'], [name='period_end'], [name='number'], [name='document_date'], [name='preview_original']"
+      hx-sync="this:replace" hx-swap="innerHTML">{% include "activity/name_preview.html" %}</div>
+    {% endif %}
     {% include "activity/action_context.html" %}
     {% include "activity/fields.html" %}
     <div class="form-actions d-flex flex-wrap gap-2">

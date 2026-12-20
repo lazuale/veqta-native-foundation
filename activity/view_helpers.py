@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -14,6 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .access import can_correct_document, can_read_document, can_read_work, require
+from .naming import document_name, work_name
 from .models import (
     Direction,
     Document,
@@ -121,8 +123,38 @@ def variant(response):
     return response
 
 
+def name_preview(request, form):
+    """Read only: validate exclusively existing, authorized catalog choices."""
+    data = request.GET
+    names = ("direction", "organizations", "sites", "period_start", "period_end")
+    is_work = "operation_kind" in form.fields
+    names += ("operation_kind",) if is_work else ("document_kind", "number", "document_date")
+    try:
+        cleaned = {}
+        for name in names:
+            field = form.fields[name]
+            value = data.getlist(name) if isinstance(field, forms.ModelMultipleChoiceField) else data.get(name)
+            cleaned[name] = field.clean(value)
+        start, end = cleaned["period_start"], cleaned["period_end"]
+        if bool(start) != bool(end) or (start and start > end):
+            raise ValidationError("Неполный период")
+        context = (cleaned["organizations"], cleaned["sites"], start, end)
+        if is_work:
+            return work_name(cleaned["operation_kind"], cleaned["direction"], *context)
+        original = getattr(form.instance, "original_name", "") or data.get("preview_original", "")[:255]
+        return document_name(cleaned["document_kind"], cleaned["number"], cleaned["document_date"], *context, original)
+    except ValidationError:
+        return ""
+
+
 def form_page(request, title, form, *, back=None, work=None, document=None,
               status=200, related_request=None, entry=None, purpose=None, attach_mode=None):
+    if request.method == "GET" and request.GET.get("_preview") == "1" and hx_target(request) == "name-preview":
+        if "direction" not in form.fields or not {"operation_kind", "document_kind"}.intersection(form.fields):
+            raise Http404
+        response = render(request, "activity/name_preview.html", {"preview": name_preview(request, form)})
+        response["Cache-Control"] = "private, no-store"
+        return variant(response)
     picker_field = request.GET.get("_picker") if request.method == "GET" and hx_target(request) else None
     if picker_field and (picker_field not in form.fields or hx_target(request) != form[picker_field].auto_id + "_choices"):
         raise Http404
@@ -145,7 +177,12 @@ def form_page(request, title, form, *, back=None, work=None, document=None,
 def safe_list_return(request, list_name):
     allowed = reverse(list_name)
     target = request.GET.get("return", "")
-    return target if target == allowed or target.startswith(allowed + "?") else allowed
+    registries = []
+    if can_read_work(request.user):
+        registries.append(reverse("activity:work_list"))
+    if can_read_document(request.user):
+        registries.append(reverse("activity:document_list"))
+    return target if any(target == path or target.startswith(path + "?") for path in registries) else allowed
 
 
 def work_back(work, request=None):

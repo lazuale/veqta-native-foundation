@@ -50,6 +50,10 @@ request = Request.objects.create(
 )
 WorkEntry.objects.create(work=work, actor=user, kind="created", text="Работа принята в обработку.")
 WorkEntry.objects.create(work=work, actor=user, kind="requested", request=request, text="Направлен запрос на уточнение сведений.")
+# Long, synthetic catalog for the progressive Bootstrap search.
+for i, label in enumerate(["Согласование", "Регистрация", "Анализ", "Актирование",
+                           "Корректировка", "Контроль", "Обработка", "Верификация"]):
+    OperationKind.objects.create(code=f"ui04-long-{i}", name=label)
 docs = Document.objects.bulk_create([
     Document(direction=d, document_kind=k, registrar=user, number=f"CI-{i:03}",
              original_name=f"original-{i:03}.pdf", file=f"synthetic/{i}", size_bytes=1, sha256="0"*64)

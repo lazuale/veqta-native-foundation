@@ -17,11 +17,12 @@
   <details class="mt-2"{% if form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %} open{% endif %}>
     <summary>Дополнительные фильтры</summary>
     <div class="row g-2 mt-1">
-      {% for field in form %}{% if field.name != 'q' and field.name != 'scope' and field.name != 'status' and field.name != 'focus' %}
+      {% for field in form %}{% if field.name != 'sort' and field.name != 'q' and field.name != 'scope' and field.name != 'status' and field.name != 'focus' %}
         <div class="col-4"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>
       {% endif %}{% endfor %}
     </div>
   </details>
+  <div class="d-flex align-items-center gap-2"><label class="small text-body-secondary text-nowrap" for="{{ form.sort.id_for_label }}">Сортировка</label>{{ form.sort }}</div>
   <a class="small filter-reset" href="{% url 'activity:work_list' %}">Сбросить</a>
   </div>
   {% if form.errors %}<div class="text-danger" role="alert">{{ form.errors }}</div>{% endif %}

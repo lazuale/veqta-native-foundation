@@ -140,3 +140,13 @@ summary { cursor: pointer; }
 .optional-archive { padding-top:.35rem; }
 .no-js .optional-archive { display:block!important; }
 .no-js [data-bs-toggle="collapse"] { display:none; }
+
+/* Progressive enhancement: the original select remains the submitted field. */
+.single-picker .dropdown-menu { min-width:100%; }
+.single-picker .catalog-options { max-height:16rem; overflow-y:auto; }
+.single-picker .dropdown-item { white-space:normal; overflow-wrap:anywhere; }
+.single-picker .form-select { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.single-picker .dropdown-item.active { background:var(--bs-primary-bg-subtle); color:var(--bs-primary-text-emphasis); }
+.no-js .period-shortcuts { display:none!important; }
+.filter-panel select[name=sort] { width:auto; max-width:15rem; }
+.catalog-options [hidden] { display:none!important; }

@@ -32,6 +32,8 @@ class StyledForm:
                 field.widget.attrs.setdefault("class", "form-check-input")
             elif isinstance(field.widget, forms.Select):
                 field.widget.attrs.setdefault("class", "form-select")
+                if isinstance(field, forms.ModelChoiceField) and (field.queryset is None or field.queryset.model is not Document):
+                    field.widget.attrs["data-searchable-select"] = "true"
             else:
                 field.widget.attrs.setdefault("class", "form-control")
             if isinstance(field.widget, forms.Textarea):
@@ -39,11 +41,11 @@ class StyledForm:
 
 
 def date_widget():
-    return forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
+    return forms.DateInput(format="%Y-%m-%d", attrs={"type": "date", "lang": "ru-RU"})
 
 
 def datetime_widget():
-    return forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"})
+    return forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local", "lang": "ru-RU"})
 
 
 def catalog_choices(form, field, model):
@@ -302,6 +304,9 @@ class FilterForm(StyledForm, forms.Form):
 
 
 class WorkFilter(FilterForm):
+    sort = forms.ChoiceField(label="Сортировка", required=False,
+        choices=[("", "Важность и срок"), ("due", "Срок: ближайшие"), ("recent", "Новые сначала"),
+                 ("old", "Старые сначала"), ("priority", "Приоритет")])
     scope = forms.ChoiceField(label="Работы", choices=[("mine", "Мои"), ("all", "Все")], required=False)
     status = forms.ChoiceField(label="Состояние", choices=[("open", "Открытые"), ("completed", "Завершённые"), ("cancelled", "Отменённые"), ("all", "Все состояния")], required=False)
     operation_kind = forms.ModelChoiceField(label="Вид операции", queryset=OperationKind.objects.order_by("name"), required=False)
@@ -316,6 +321,9 @@ class WorkFilter(FilterForm):
 
 
 class DocumentFilter(FilterForm):
+    sort = forms.ChoiceField(label="Сортировка", required=False,
+        choices=[("", "Новые регистрации"), ("old", "Старые регистрации"),
+                 ("date_desc", "Дата оригинала: новые"), ("date_asc", "Дата оригинала: старые")])
     document_kind = forms.ModelChoiceField(label="Вид документа", queryset=DocumentKind.objects.order_by("name"), required=False)
     number = forms.CharField(label="Номер", required=False, max_length=255)
     document_date = forms.DateField(label="Дата документа", required=False, widget=date_widget())

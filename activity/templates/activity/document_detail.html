@@ -3,7 +3,7 @@
 {% block content %}
 <article class="card detail-sheet">
   <div class="card-body">
-    <a class="btn btn-link btn-sm ps-0 mb-2" href="{{ back }}">{% include "activity/icon.html" with name="arrow-left" only %} Документы</a>
+    <a class="btn btn-link btn-sm ps-0 mb-2" href="{{ back }}">{% include "activity/icon.html" with name="arrow-left" only %} {% if back|slice:":7" == "/works/" %}Работы{% else %}Документы{% endif %}</a>
     <h1 class="page-title mb-3">{{ document.display_name }}</h1>
     <div class="detail-summary row g-3 mb-3">
       <div class="col-6"><div class="small">Зарегистрировал</div>{{ document.registrar.get_full_name|default:document.registrar.username }} · {{ document.registered_at|date:"d.m.Y H:i" }}</div>
@@ -31,14 +31,14 @@
     {% if document.supersedes or revisions %}
     <section class="mt-4">
       <h2 class="section-title">Редакции</h2>
-      {% if document.supersedes %}<p class="mb-2">Предыдущая: <a class="record-link" href="{% url 'activity:document_detail' document.supersedes.pk %}">{{ document.supersedes.display_name }}</a></p>{% endif %}
-      {% for revision in revisions %}<p class="mb-2">Новая: <a class="record-link" href="{% url 'activity:document_detail' revision.pk %}">{{ revision.display_name }}</a></p>{% endfor %}
+      {% if document.supersedes %}<p class="mb-2">Предыдущая: <a class="record-link" href="{% url 'activity:document_detail' document.supersedes.pk %}?return={{ back|urlencode }}">{{ document.supersedes.display_name }}</a></p>{% endif %}
+      {% for revision in revisions %}<p class="mb-2">Новая: <a class="record-link" href="{% url 'activity:document_detail' revision.pk %}?return={{ back|urlencode }}">{{ revision.display_name }}</a></p>{% endfor %}
     </section>
     {% endif %}
     {% if perms.activity.view_work or perms.activity.change_work %}
     <section class="mt-4">
       <h2 class="section-title">Связанные работы</h2>
-      {% for work in works %}<div class="py-1"><a class="record-link" href="{% url 'activity:work_detail' work.pk %}">{% include "activity/icon.html" with name="clipboard-list" only %} {{ work.display_name }}</a></div>{% empty %}<p class="text-body-secondary small mb-0">Связанных работ нет.</p>{% endfor %}
+      {% for work in works %}<div class="py-1"><a class="record-link" href="{% url 'activity:work_detail' work.pk %}?return={{ back|urlencode }}">{% include "activity/icon.html" with name="clipboard-list" only %} {{ work.display_name }}</a></div>{% empty %}<p class="text-body-secondary small mb-0">Связанных работ нет.</p>{% endfor %}
     </section>
     {% endif %}
     <section class="history-panel border-top pt-4 mt-4">

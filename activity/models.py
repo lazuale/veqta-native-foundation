@@ -4,6 +4,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
+from .naming import document_name, work_name
+
 
 class Direction(models.Model):
     code = models.CharField("Код", max_length=64, unique=True)
@@ -126,22 +128,6 @@ def occurrence_constraint(first, second, name):
     )
 
 
-def context_parts(obj):
-    parts = []
-    for values in (obj.organizations, obj.sites):
-        names = sorted((item.name for item in values.all()), key=str.casefold)
-        if names:
-            parts.append(names[0] + (f" +{len(names)-1}" if len(names) > 1 else ""))
-    if obj.period_start and obj.period_end:
-        start, end = obj.period_start, obj.period_end
-        from calendar import monthrange
-        if start.year == end.year and start.month == end.month and start.day == 1 and end.day == monthrange(end.year, end.month)[1]:
-            parts.append(start.strftime("%m.%Y"))
-        else:
-            parts.append(f"{start:%d.%m.%Y}–{end:%d.%m.%Y}")
-    return parts
-
-
 class Work(models.Model):
     description = models.TextField("Пояснение", blank=True)
     status = models.CharField("Состояние", max_length=12, choices=WorkStatus, default=WorkStatus.OPEN)
@@ -173,7 +159,8 @@ class Work(models.Model):
 
     @property
     def display_name(self):
-        return " — ".join([f"{self.operation_kind.name} {self.direction.name}", *context_parts(self)])
+        return work_name(self.operation_kind, self.direction, self.organizations.all(), self.sites.all(),
+                         self.period_start, self.period_end)
 
     def __str__(self):
         return self.display_name
@@ -211,16 +198,9 @@ class Document(models.Model):
 
     @property
     def display_name(self):
-        label = self.document_kind.name
-        if self.number:
-            label += f" № {self.number}"
-        parts = [label]
-        if self.document_date:
-            parts.append(self.document_date.strftime("%d.%m.%Y"))
-        parts += context_parts(self)
-        if not self.number:
-            parts.append(self.original_name)
-        return " — ".join(parts)
+        return document_name(self.document_kind, self.number, self.document_date,
+                             self.organizations.all(), self.sites.all(),
+                             self.period_start, self.period_end, self.original_name)
 
     def __str__(self):
         return self.display_name

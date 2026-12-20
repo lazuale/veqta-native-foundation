@@ -151,7 +151,14 @@ def work_list(request):
                 default=Value(1), output_field=IntegerField(),
             ),
             importance=Case(When(priority=Priority.CRITICAL, then=Value(0)), When(priority=Priority.HIGH, then=Value(1)), default=Value(2), output_field=IntegerField()),
-        ).order_by("urgent", F("due_date").asc(nulls_last=True), "importance", "-pk")
+        )
+        order = {
+            "due": (F("due_date").asc(nulls_last=True), "-pk"),
+            "recent": ("-created_at", "-pk"),
+            "old": ("created_at", "pk"),
+            "priority": ("importance", F("due_date").asc(nulls_last=True), "-pk"),
+        }.get(form.cleaned_data["sort"], ("urgent", F("due_date").asc(nulls_last=True), "importance", "-pk"))
+        qs = qs.order_by(*order)
     else:
         qs = qs.none()
     context = {"form": form, "today": today, "now": now, "return_url": request.get_full_path(), **page_context(request, qs)}
@@ -214,7 +221,12 @@ def document_list(request):
             qs = qs.filter(period_start__lte=data["period_end"])
         if data.get("q"):
             qs = qs.filter(document_match(data["q"]))
-        qs = qs.distinct()
+        order = {
+            "old": ("pk",),
+            "date_desc": (F("document_date").desc(nulls_last=True), "-pk"),
+            "date_asc": (F("document_date").asc(nulls_last=True), "-pk"),
+        }.get(data["sort"], ("-pk",))
+        qs = qs.distinct().order_by(*order)
     else:
         qs = qs.none()
     return render(request, "activity/document_results.html" if fragment(request) else "activity/document_list.html",
