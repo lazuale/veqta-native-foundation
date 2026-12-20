@@ -55,8 +55,8 @@
 </main>
 </div>
 {% if user.is_authenticated %}
-<div class="offcanvas offcanvas-end action-panel" tabindex="-1" id="action-panel" aria-label="Действие"><div id="action-panel-content"></div></div>
-<div class="modal fade" tabindex="-1" id="action-modal" aria-label="Подтверждение"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content" id="action-modal-content"></div></div></div>
+<div class="offcanvas offcanvas-end action-panel" tabindex="-1" id="action-panel" data-bs-backdrop="static" aria-label="Действие"><div id="action-panel-content"></div></div>
+<div class="modal fade" tabindex="-1" id="action-modal" data-bs-backdrop="static" aria-label="Подтверждение"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content" id="action-modal-content"></div></div></div>
 {% endif %}
 </body>
 </html>

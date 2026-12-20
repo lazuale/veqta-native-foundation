@@ -73,7 +73,13 @@ class OccurrenceForm(StyledForm, forms.Form):
         return data
 
 
+class EmployeeChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return obj.get_full_name() or obj.get_username()
+
+
 class WorkForm(StyledForm, forms.ModelForm):
+    assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False, empty_label="Не назначен")
     basis = forms.ModelChoiceField(label="Основание из архива", queryset=Document.objects.none(), required=False)
     reason = forms.CharField(label="Причина исправления", widget=forms.Textarea, required=False)
 
@@ -142,7 +148,7 @@ class CompletedWorkForm(WorkForm):
 
 
 class AssignmentForm(StyledForm, forms.Form):
-    assignee = forms.ModelChoiceField(label="Ответственный", queryset=None, required=False, empty_label="Не назначен")
+    assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False, empty_label="Не назначен")
     text = forms.CharField(label="Что сделано / осталось", required=False, widget=forms.Textarea)
     anchor = forms.IntegerField(widget=forms.HiddenInput)
 
@@ -299,7 +305,7 @@ class WorkFilter(FilterForm):
     scope = forms.ChoiceField(label="Работы", choices=[("mine", "Мои"), ("all", "Все")], required=False)
     status = forms.ChoiceField(label="Состояние", choices=[("open", "Открытые"), ("completed", "Завершённые"), ("cancelled", "Отменённые"), ("all", "Все состояния")], required=False)
     operation_kind = forms.ModelChoiceField(label="Вид операции", queryset=OperationKind.objects.order_by("name"), required=False)
-    assignee = forms.ModelChoiceField(label="Ответственный", queryset=None, required=False)
+    assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False)
     priority = forms.ChoiceField(label="Приоритет", choices=[("", "Все"), *Priority.choices], required=False)
     focus = forms.ChoiceField(label="Контроль", choices=[("", "Все"), ("unassigned", "Неназначенные"), ("overdue", "Просроченные"), ("today", "Срок сегодня"), ("waiting", "Ожидают ответ"), ("attention", "Требуют внимания"), ("no_due", "Без срока")], required=False)
 
@@ -318,7 +324,7 @@ class DocumentFilter(FilterForm):
 class ControlFilter(StyledForm, forms.Form):
     direction = forms.ModelChoiceField(label="Направление", queryset=Direction.objects.order_by("name"), required=False)
     organization = forms.ModelChoiceField(label="Организация", queryset=Organization.objects.order_by("name"), required=False)
-    assignee = forms.ModelChoiceField(label="Ответственный", queryset=None, required=False)
+    assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

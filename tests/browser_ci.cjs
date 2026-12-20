@@ -138,6 +138,7 @@ async function main() {
     assert.ok(await page.getByText("Browser note: preserve input",{exact:true}).isVisible());
     console.log("PASS multi-document selection and unsaved form data survive search");
 
+    await page.setViewportSize({width:1440,height:900});
     await go("/works/new/");
     await page.locator(".catalog-picker").first().getByRole("button").click();
     const options = page.locator(".catalog-picker").first().locator("input[type=checkbox]");
@@ -145,27 +146,69 @@ async function main() {
     await options.nth(0).check();
     await options.nth(1).check();
     assert.equal(await page.locator(".catalog-picker").first().locator("input:checked").count(),2);
-    await page.screenshot({path:path.join(evidence,"catalog-dropdown-1920.png")});
+    await page.screenshot({path:path.join(evidence,"catalog-dropdown-1440.png"),animations:"disabled"});
     await page.keyboard.press("Escape");
     assert.equal(await options.nth(0).isVisible(),false);
     await go(`/works/${seed.work}/`);
     const urlBefore = page.url();
-    await page.getByRole("link",{name:"Записать действие"}).click();
     const panel = page.locator("#action-panel");
-    await panel.waitFor({state:"visible"});
+    const opened = async () => {
+      await page.waitForFunction(() => {
+        const p = document.querySelector("#action-panel");
+        const rect = p.getBoundingClientRect();
+        return p.classList.contains("show") && !p.classList.contains("showing") && rect.right <= innerWidth+1 && rect.left >= 0 && rect.width >= 500;
+      });
+    };
+    await page.getByRole("link",{name:"Записать действие"}).click();
+    await opened();
     await panel.locator("#id_text").fill("UI03 inline note");
-    await page.screenshot({path:path.join(evidence,"action-panel-1920.png")});
+    await page.screenshot({path:path.join(evidence,"action-panel-1440.png"),animations:"disabled"});
     await panel.getByRole("button",{name:"Сохранить"}).click();
     await page.getByText("UI03 inline note",{exact:true}).waitFor();
     assert.equal(page.url(),urlBefore);
     await panel.waitFor({state:"hidden"});
-    await page.getByRole("link",{name:"Загрузить файл"}).click();
-    await panel.waitFor({state:"visible"});
-    assert.ok(await panel.locator("#id_file").isVisible());
-    await page.screenshot({path:path.join(evidence,"attachment-upload-1920.png")});
+
+    await page.getByRole("link",{name:"Зафиксировать ответ"}).click();
+    await opened();
+    assert.ok(await panel.getByText("Подтверждение исправлений в 1С",{exact:true}).isVisible());
+    assert.match(await panel.innerText(), /Бухгалтерия/);
+    await page.screenshot({path:path.join(evidence,"request-answer-1440.png"),animations:"disabled"});
     await panel.getByRole("button",{name:"Отмена"}).click();
     await panel.waitFor({state:"hidden"});
-    console.log("PASS Bootstrap checkbox dropdown and HTMX contextual note/upload forms");
+
+    await page.getByRole("button",{name:"Дополнительные действия",exact:true}).click();
+    await page.getByRole("link",{name:"Отменить работу",exact:true}).click();
+    const modal = page.locator("#action-modal");
+    await page.waitForFunction(() => document.querySelector("#action-modal").classList.contains("show") && document.querySelector("#action-modal").getBoundingClientRect().width > 0);
+    await modal.locator("#id_text").fill("Конфликт версии для CI");
+    // Deliberately stale anchor; the server must reject the mutation.
+    await modal.locator("#id_anchor").evaluate(e=>e.value="-1");
+    await page.screenshot({path:path.join(evidence,"confirm-modal-1440.png"),animations:"disabled"});
+    await modal.getByRole("button",{name:"Сохранить"}).click();
+    await modal.getByText("Действие не выполнено",{exact:true}).waitFor();
+    await modal.getByRole("button",{name:"Закрыть"}).click();
+    await modal.waitFor({state:"hidden"});
+    assert.equal(page.url(),urlBefore);
+    assert.ok(await page.getByText("Открыта · Ожидает ответ",{exact:true}).isVisible());
+
+    await page.getByRole("link",{name:"Загрузить файл"}).click();
+    await opened();
+    assert.ok(await panel.locator("#id_file").isVisible());
+    await panel.locator("#id_document_kind").selectOption(String(seed.kind));
+    await panel.locator("#id_number").fill("CI-UI03-INLINE-FILE");
+    await panel.locator("#id_file").setInputFiles({name:"ci-inline-original.txt",mimeType:"text/plain",buffer:original});
+    await panel.getByRole("link",{name:"Основание",exact:true}).click();
+    assert.match(await panel.locator("form").getAttribute("action"),/attach\/basis\/new/);
+    assert.equal(await panel.locator("#id_number").inputValue(),"CI-UI03-INLINE-FILE");
+    assert.equal(await panel.locator("#id_file").evaluate(e=>e.files.length),1);
+    await page.screenshot({path:path.join(evidence,"attachment-upload-1440.png"),animations:"disabled"});
+    await panel.getByRole("button",{name:"Сохранить"}).click();
+    await page.locator("#work-card .record-link").filter({hasText:"CI-UI03-INLINE-FILE"}).first().waitFor();
+    await panel.waitFor({state:"hidden"});
+    assert.equal(page.url(),urlBefore);
+    const attachedRow=page.locator("#work-card .record-link").filter({hasText:"CI-UI03-INLINE-FILE"}).first().locator("..");
+    assert.match(await attachedRow.innerText(),/Основание/);
+    console.log("PASS Bootstrap dropdown, in-place note, request context, modal conflict, purpose change preserves file, direct contextual upload");
 
     await go("/documents/new/");
     await page.locator("#id_direction").selectOption(String(seed.direction));

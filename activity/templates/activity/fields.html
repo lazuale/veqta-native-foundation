@@ -2,6 +2,7 @@
 {% for field in form.hidden_fields %}{{ field }}{% if not picker_navigation and field.errors %}<div class="text-danger">{{ field.errors }}</div>{% endif %}{% endfor %}
 <div class="row g-3">
 {% for field in form.visible_fields %}
+{% if field.name != "occurred_on" and field.name != "occurred_at" and field.name != "sent_on" and field.name != "sent_at" %}
 <div class="form-field {% if field.name == 'direction' or field.name == 'operation_kind' or field.name == 'document_kind' or field.name == 'organizations' or field.name == 'sites' or field.name == 'period_start' or field.name == 'period_end' or field.name == 'due_date' or field.name == 'priority' or field.name == 'document_date' or field.name == 'number' or field.name == 'occurred_at' or field.name == 'occurred_on' %}col-md-6{% else %}col-12{% endif %}">
   {% if field.field.widget.allow_multiple_selected %}<div class="form-label" id="{{ field.auto_id }}_label">{{ field.label }}{% if field.field.required %} *{% endif %}</div>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{% endif %}
   {% with picker=field.field.document_picker %}
@@ -24,5 +25,16 @@
   {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
   {% if not picker_navigation and field.errors %}<div class="text-danger small" role="alert">{{ field.errors }}</div>{% endif %}
 </div>
+{% endif %}
 {% endfor %}
+{% if form.occurred_on or form.sent_on %}
+<div class="col-12">
+<details{% if form.occurred_on.value or form.occurred_at.value or form.sent_on.value or form.sent_at.value or form.occurred_on.errors or form.occurred_at.errors or form.sent_on.errors or form.sent_at.errors or form.non_field_errors %} open{% endif %}>
+<summary class="text-body-secondary small">Указать фактическую дату или время</summary>
+<p class="small text-body-secondary mt-2 mb-2">Оставьте пустым, если фиксируете действие сейчас. Укажите дату либо точный момент.</p>
+<div class="row g-2">
+{% for field in form.visible_fields %}{% if field.name == "occurred_on" or field.name == "occurred_at" or field.name == "sent_on" or field.name == "sent_at" %}<div class="col-md-6"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if not picker_navigation and field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}</div>{% endif %}{% endfor %}
+</div></details>
+</div>
+{% endif %}
 </div>

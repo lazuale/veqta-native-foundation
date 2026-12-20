@@ -29,6 +29,24 @@
     event.target.closest(".catalog-picker")?.querySelector("[data-choice-filter]")?.focus();
   });
 
+  document.addEventListener("click", event => {
+    const link = event.target.closest("[data-purpose-choice]");
+    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const form = link.closest("form");
+    if (!form) return;
+    event.preventDefault();
+    form.action = link.href;
+    if (form.hasAttribute("hx-post")) {
+      form.setAttribute("hx-post", link.getAttribute("href"));
+      window.htmx.process(form);
+    }
+    form.querySelectorAll("[data-purpose-choice]").forEach(choice => {
+      choice.classList.toggle("active", choice === link);
+      if (choice === link) choice.setAttribute("aria-current", "true");
+      else choice.removeAttribute("aria-current");
+    });
+  });
+
   const overlay = target => {
     if (target?.id === "action-panel-content") return [target.parentElement, bootstrap.Offcanvas];
     if (target?.id === "action-modal-content") return [target.closest(".modal"), bootstrap.Modal];

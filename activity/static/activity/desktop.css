@@ -44,13 +44,13 @@
 .account-name { max-width: 11rem; }
 .account-avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; background: var(--bs-secondary-bg); font-size: .75rem; }
 .account-menu .btn { --bs-btn-border-color: transparent; --bs-btn-bg: transparent; }
-.dropdown-menu { --bs-dropdown-font-size: .875rem; --bs-dropdown-border-color: var(--bs-border-color); --bs-dropdown-link-hover-bg: var(--bs-secondary-bg); }
+.dropdown-menu { --bs-dropdown-bg:var(--veqta-paper); --bs-dropdown-font-size: .875rem; --bs-dropdown-border-color: var(--bs-border-color); --bs-dropdown-link-hover-bg: var(--bs-secondary-bg); }
 .veqta-icon { display: inline-block; vertical-align: -.19em; flex-shrink: 0; }
 .main-area { padding-top: 1.75rem; padding-bottom: 2rem; }
 .page-title { font-size: clamp(1.375rem,1.8vw,1.625rem); font-weight: 650; line-height: 1.27; letter-spacing: -.027em; overflow-wrap: anywhere; }
 .page-heading { margin-bottom: 1.25rem; }
 .section-title { font-size: 1rem; font-weight: 600; letter-spacing: -.012em; }
-.card { --bs-card-border-color: var(--bs-border-color); --bs-card-border-radius: var(--bs-border-radius-lg); --bs-card-spacer-y: 1.25rem; --bs-card-spacer-x: 1.25rem; }
+.card { --bs-card-bg: var(--veqta-paper); --bs-card-border-color: var(--bs-border-color); --bs-card-border-radius: var(--bs-border-radius-lg); --bs-card-spacer-y: 1.25rem; --bs-card-spacer-x: 1.25rem; }
 .btn { --bs-btn-font-size: .875rem; --bs-btn-font-weight: 500; --bs-btn-padding-y: .5rem; --bs-btn-padding-x: .8rem; }
 .btn-sm { --bs-btn-font-size: .8125rem; --bs-btn-padding-y: .35rem; --bs-btn-padding-x: .6rem; }
 .btn-primary {
@@ -127,7 +127,10 @@ summary { cursor: pointer; }
 .catalog-options .form-check, .picker-options .form-check { padding-block:.3rem; padding-left:1.75rem; }
 .catalog-options .form-check-label, .picker-options .form-check-label { cursor:pointer; overflow-wrap:anywhere; }
 .catalog-picker .form-select { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.action-panel { --bs-offcanvas-width:min(620px,96vw); }
+.action-panel { --bs-offcanvas-width:min(620px,96vw); --bs-offcanvas-bg:var(--veqta-paper); }
+.modal { --bs-modal-bg:var(--veqta-paper); }
+.detail-sheet .page-title { font-size:clamp(1.25rem,1.6vw,1.45rem); }
+.action-form .form-actions { z-index:1; }
 #action-panel-content { display:flex; flex:1; flex-direction:column; min-height:0; }
 .action-panel .offcanvas-body { overflow:auto; }
 .action-form .form-actions { position:sticky; bottom:0; background:white; padding-bottom:.5rem; }

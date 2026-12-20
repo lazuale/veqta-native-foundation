@@ -4,7 +4,7 @@
 <div class="mb-3"><label class="form-label d-block">Назначение документа</label><div class="btn-group" role="group" aria-label="Назначение документа">
 {% for value,label in purposes %}
 {% if attach_mode == 'upload' %}{% url 'activity:attachment_upload' work.pk value as route %}{% else %}{% url 'activity:attachment_create' work.pk value as route %}{% endif %}
-<a class="btn btn-outline-secondary{% if purpose == value %} active{% endif %}" {% if purpose == value %}aria-current="true"{% endif %} href="{{ route }}?return={{ list_return|urlencode }}"{% if shell %} hx-get="{{ route }}?return={{ list_return|urlencode }}" hx-target="#{{ shell }}-content" hx-swap="innerHTML"{% endif %}>{{ label }}</a>
+<a data-purpose-choice class="btn btn-outline-secondary{% if purpose == value %} active{% endif %}" {% if purpose == value %}aria-current="true"{% endif %} href="{{ route }}?return={{ list_return|urlencode }}">{{ label }}</a>
 {% endfor %}</div></div>
 {% if work.status != 'open' %}<div class="alert alert-info py-2 small">Документ будет отражён в хронологии закрытой работы.</div>{% endif %}
 {% endif %}
