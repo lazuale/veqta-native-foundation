@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
@@ -29,8 +30,18 @@ from activity.models import (
     WorkStatus,
 )
 from activity.view_helpers import request_anchor
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from catalogs.models import (
+    Direction,
+    DocumentKind,
+    Employee,
+    OperationKind,
+    Organization,
+    PersonnelImport,
+    Site,
+    WorkwearItem,
+)
 from documents.models import Document, DocumentEntry
+from workwear.models import WorkwearLine, WorkwearRequest
 
 from .test_workflows import REGULAR, actor, anchor, route
 
@@ -38,7 +49,7 @@ from .test_workflows import REGULAR, actor, anchor, route
 def department_models(**kwargs):
     return [
         model
-        for label in ("catalogs", "documents", "activity")
+        for label in ("catalogs", "documents", "activity", "workwear")
         for model in apps.get_app_config(label).get_models(**kwargs)
     ]
 
@@ -853,10 +864,51 @@ class BackendGate(TestCase):
         self.assertNotContains(invalid, route("work_list") + "?scope=all")
         self.assertNotContains(invalid, "?requests=pending")
 
+    def workwear_fixture(self):
+        batch = PersonnelImport.objects.create(
+            source_date=timezone.localdate(), employee_count=1
+        )
+        employee = Employee.objects.create(
+            employee_guid=uuid4(),
+            personnel_number="gate-001",
+            full_name="Синтетический сотрудник",
+            organization=self.org,
+            last_seen_import=batch,
+        )
+        item = WorkwearItem.objects.create(
+            code="gate-item", name="Каска", interval_days=365
+        )
+        request = WorkwearRequest.objects.create(
+            organization=self.org,
+            created_by=self.a,
+            registered_by=self.a,
+            registered_at=timezone.now(),
+            request_date=timezone.localdate(),
+        )
+        line = WorkwearLine.objects.create(
+            request=request, employee=employee, item=item
+        )
+        return batch, employee, item, request, line
+
     def test_all_named_db_constraints(self):
         t = timezone.localdate()
         now = timezone.now()
+        batch, employee, item, request, _line = self.workwear_fixture()
         cases = [
+            (
+                "personnel_import_nonempty",
+                PersonnelImport,
+                batch.pk,
+                {"employee_count": 0},
+            ),
+            ("personnel_employee_required", Employee, employee.pk, {"full_name": ""}),
+            ("workwear_interval_positive", WorkwearItem, item.pk, {"interval_days": 0}),
+            (
+                "workwear_registration_complete",
+                WorkwearRequest,
+                request.pk,
+                {"registered_by_id": None},
+            ),
             ("work_period_pair", Work, self.w.pk, {"period_start": t}),
             ("work_status_choice", Work, self.w.pk, {"status": "invalid"}),
             ("work_priority_choice", Work, self.w.pk, {"priority": "bad"}),
@@ -913,16 +965,41 @@ class BackendGate(TestCase):
         self.assertEqual(
             cm.exception.__cause__.diag.constraint_name, "work_document_purpose_unique"
         )
+        with self.assertRaises(IntegrityError) as cm, transaction.atomic():
+            Employee.objects.create(
+                employee_guid=uuid4(),
+                personnel_number=employee.personnel_number,
+                full_name="Дубликат",
+                organization=self.org,
+                last_seen_import=batch,
+            )
+        self.assertEqual(
+            cm.exception.__cause__.diag.constraint_name, "personnel_org_number_unique"
+        )
+        with self.assertRaises(IntegrityError) as cm, transaction.atomic():
+            WorkwearLine.objects.create(request=request, employee=employee, item=item)
+        self.assertEqual(
+            cm.exception.__cause__.diag.constraint_name, "workwear_unique_line"
+        )
         expected = {c.name for m in department_models() for c in m._meta.constraints}
         self.assertEqual(
-            expected, {row[0] for row in cases} | {"work_document_purpose_unique"}
+            expected,
+            {row[0] for row in cases}
+            | {
+                "work_document_purpose_unique",
+                "personnel_org_number_unique",
+                "workwear_unique_line",
+            },
         )
         emit("named-constraints", count=len(expected), names=sorted(expected))
 
     def test_each_physical_fk_and_m2m_uniqueness(self):
+        batch, employee, item, _request, _line = self.workwear_fixture()
+        self.org.external_id = "gate-organization"
+        self.org.save(update_fields=["external_id"])
         models = list(department_models(include_auto_created=True))
         tables = {m._meta.db_table for m in models}
-        self.assertEqual(len(tables), 16)
+        self.assertEqual(len(tables), 21)
         expected = {
             (m._meta.db_table, f.column, f.remote_field.model._meta.db_table)
             for m in models
@@ -938,7 +1015,7 @@ class BackendGate(TestCase):
             )
             rows = cur.fetchall()
         self.assertEqual({tuple(row[1:]) for row in rows}, expected)
-        self.assertEqual(len(rows), 28)
+        self.assertEqual(len(rows), 36)
         from psycopg import sql
 
         for constraint, table, column, target in rows:
@@ -980,6 +1057,8 @@ class BackendGate(TestCase):
             (OperationKind, "code", self.op),
             (DocumentKind, "code", self.dk),
             (Document, "file", self.d),
+            (Organization, "external_id", self.org),
+            (WorkwearItem, "code", item),
         ):
             data = {
                 f.attname: getattr(obj, f.attname)
@@ -1002,6 +1081,10 @@ class BackendGate(TestCase):
             self.d,
             self.r,
             self.fact,
+            batch,
+            employee,
+            item,
+            self.org,
         ):
             with (
                 self.subTest(protect=type(obj).__name__),
