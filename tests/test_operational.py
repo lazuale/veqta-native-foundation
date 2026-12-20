@@ -1,0 +1,123 @@
+"""Проверка диапазона поиска и read-only сверки оригиналов."""
+
+from datetime import date
+from hashlib import sha256
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase
+
+from activity.models import Direction, Document, DocumentKind, OperationKind, Work
+
+from .test_workflows import actor, route
+
+
+class OperationalChecks(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = actor("operational", "view_work", "view_document")
+        cls.direction = Direction.objects.create(code="ops", name="Проверка")
+        cls.kind = DocumentKind.objects.create(code="ops", name="СЗ")
+        operation = OperationKind.objects.create(code="ops", name="Запрос")
+        period = {
+            "period_start": date(2026, 12, 1),
+            "period_end": date(2026, 12, 31),
+        }
+        Work.objects.create(
+            direction=cls.direction,
+            operation_kind=operation,
+            creator=cls.user,
+            **period,
+        )
+        cls.doc = Document.objects.create(
+            direction=cls.direction,
+            document_kind=cls.kind,
+            registrar=cls.user,
+            file="originals/probe",
+            original_name="probe.txt",
+            size_bytes=4,
+            sha256=sha256(b"test").hexdigest(),
+            **period,
+        )
+
+    def test_invalid_and_valid_range_in_both_registries(self):
+        self.client.force_login(self.user)
+        ranges = [
+            ("2026-12-20", "2026-12-10", 0, False),
+            ("2026-12-10", "2026-12-20", 1, True),
+            ("2026-12-10", "2026-12-10", 1, True),
+            ("2026-12-10", "", 1, True),
+            ("", "2026-12-20", 1, True),
+            ("", "", 1, True),
+        ]
+        for name in ("work_list", "document_list"):
+            for start, end, count, valid in ranges:
+                for fragment in (False, True):
+                    with self.subTest(
+                        name=name, start=start, end=end, fragment=fragment
+                    ):
+                        response = self.client.get(
+                            route(name),
+                            {"scope": "all", "period_start": start, "period_end": end},
+                            headers={"HX-Request": "true"} if fragment else {},
+                        )
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.context["form"].is_valid(), valid)
+                        self.assertEqual(
+                            response.context["page"].paginator.count, count
+                        )
+                        if not valid:
+                            self.assertContains(response, "Окончание периода не может")
+
+    def test_archive_check_is_read_only(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / self.doc.file.name
+            path.parent.mkdir()
+            path.write_bytes(b"test")
+            with self.settings(MEDIA_ROOT=root):
+                output, errors = StringIO(), StringIO()
+                call_command("check_originals", stdout=output, stderr=errors)
+                self.assertIn("замечаний: 0", output.getvalue())
+                self.assertEqual(errors.getvalue(), "")
+                path.write_bytes(b"fake")
+                missing = Document.objects.create(
+                    direction=self.direction,
+                    document_kind=self.kind,
+                    registrar=self.user,
+                    file="originals/missing",
+                    original_name="missing.txt",
+                    size_bytes=1,
+                    sha256="0" * 64,
+                )
+                orphan = root / "orphan"
+                orphan.write_bytes(b"unused")
+                link = root / "link"
+                link.symlink_to(path)
+                output, errors = StringIO(), StringIO()
+                with self.assertRaises(CommandError):
+                    call_command("check_originals", stdout=output, stderr=errors)
+                for label in (
+                    "Размер или SHA-256 не совпадает",
+                    "Оригинал отсутствует",
+                    "Без записи в БД",
+                    "Недопустимый объект",
+                ):
+                    self.assertIn(label, errors.getvalue())
+                self.assertEqual(path.read_bytes(), b"fake")
+                self.assertEqual(orphan.read_bytes(), b"unused")
+                self.assertTrue(link.is_symlink())
+                self.assertTrue(Document.objects.filter(pk=missing.pk).exists())
+                self.doc.refresh_from_db()
+                self.assertEqual(self.doc.sha256, sha256(b"test").hexdigest())
+
+    def test_archive_missing_root_fails(self):
+        with (
+            TemporaryDirectory() as directory,
+            self.settings(MEDIA_ROOT=Path(directory) / "missing"),
+            self.assertRaisesMessage(CommandError, "Корень"),
+        ):
+            call_command("check_originals")

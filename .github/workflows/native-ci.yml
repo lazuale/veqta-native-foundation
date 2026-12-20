@@ -1,7 +1,7 @@
 name: VEQTA Native Foundation CI
 on:
   push:
-    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability, nf-tom-select, nf-native-refinement, nf-control-charts]
+    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability, nf-tom-select, nf-native-refinement, nf-control-charts, nf-operational-readiness]
   workflow_dispatch:
 
 permissions:
@@ -213,6 +213,31 @@ jobs:
           assert source == restored, (source, restored)
           print(f"PASS: equal row contents across {len(source[0])} public tables; {len(source[1])} originals restored, all sizes and SHA-256 verified; zero missing or orphan files")
           PY
+      - name: Сверка оригиналов под runtime-ролью
+        env:
+          VEQTA_NF_MODE: runtime
+          DB_USER: veqta_nf_runtime
+          DB_PASSWORD: nf-ci-ephemeral-runtime
+        run: |
+          set -o pipefail
+          python manage.py check_originals 2>&1 | tee "$EVIDENCE/originals-check.log"
+      - name: Нагрузочная проба после восстановления (только синтетические данные)
+        if: ${{ github.ref_name == 'nf-operational-readiness' || github.event_name == 'workflow_dispatch' }}
+        env:
+          VEQTA_NF_MODE: runtime
+          DB_USER: veqta_nf_runtime
+          DB_PASSWORD: nf-ci-ephemeral-runtime
+        run: |
+          set -o pipefail
+          python manage.py shell < tests/load_probe.py | tee "$EVIDENCE/load-probe.jsonl"
+      - name: Сверка зависимостей с OSV
+        continue-on-error: true
+        run: |
+          set +e
+          python tests/dependency_audit.py > "$EVIDENCE/dependency-audit.json" 2> "$EVIDENCE/dependency-audit-error.log"
+          result=$?
+          printf '%s\n' "$result" > "$EVIDENCE/dependency-audit-exit.txt"
+          exit "$result"
       - name: Ревизия и контрольные суммы доказательств
         if: always()
         run: |

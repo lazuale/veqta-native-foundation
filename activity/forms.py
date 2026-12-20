@@ -525,6 +525,15 @@ class FilterForm(StyledForm, forms.Form):
         label="Период по", required=False, widget=date_widget()
     )
 
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("period_start"), data.get("period_end")
+        if start and end and start > end:
+            self.add_error(
+                "period_end", "Окончание периода не может быть раньше начала."
+            )
+        return data
+
 
 class WorkFilter(FilterForm):
     """Фильтры списка работ, включая вычисляемые ожидание и контроль."""
