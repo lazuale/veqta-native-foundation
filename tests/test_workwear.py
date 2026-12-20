@@ -318,7 +318,7 @@ class WorkwearTests(TestCase):
             (self.employee.pk, self.item.pk)
         ] == now - timedelta(days=120)
         response = self.client.get(url("detail", self.req.pk), {"repeat": "1"})
-        self.assertContains(response, "повтор, 245 дн.")
+        self.assertContains(response, "ещё 245 дн.")
         self.assertEqual(response.context["repeat_count"], 1)
         history = self.client.get(url("employee_history", self.employee.pk))
         self.assertEqual(history.context["page"].paginator.count, 1)

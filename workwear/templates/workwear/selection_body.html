@@ -1,7 +1,7 @@
 {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
 {% if not req.registered %}
 <div class="row g-3 align-items-start workwear-selection">
-  <div class="col-xl-5">
+  <div class="col-lg-5">
     <form method="post" action="{% url 'workwear:preview' req.pk %}" {% if shell %}hx-post="{% url 'workwear:preview' req.pk %}" hx-target="#workwear-preview" hx-swap="innerHTML" hx-trigger="submit, workwear-preview delay:500ms" hx-sync="#workwear-preview:replace" hx-indicator="#workwear-preview-loading" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %} data-workwear-selection>
       {% csrf_token %}{{ selection.employee_ids }}{{ selection.errors }}
       <nav class="nav nav-pills nav-fill small mb-3 gap-1" role="tablist" aria-label="Способы подбора">
@@ -35,6 +35,6 @@
       </div>
     </form>
   </div>
-  {% if shell %}<div class="col-xl-7 border-start-xl"><div id="workwear-preview" aria-live="polite"><div class="rounded-3 bg-body-tertiary p-4 text-body-secondary small">Выберите сотрудников и позиции СИЗ. Здесь появятся новые позиции, дубли и повторные запросы.</div></div></div>{% endif %}
+  {% if shell %}<div class="col-lg-7 border-start-lg"><div id="workwear-preview" aria-live="polite"><div class="rounded-3 bg-body-tertiary p-4 text-body-secondary small">Выберите сотрудников и позиции СИЗ. Здесь появятся новые позиции, дубли и повторные запросы.</div></div></div>{% endif %}
 </div>
 {% endif %}

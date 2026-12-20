@@ -156,6 +156,6 @@ summary { cursor: pointer; }
 .no-js .workwear-selection .nav { display:none!important; }
 .no-js .workwear-selection .tab-pane:not(:first-child) { margin-top:1rem; }
 .workwear-selection .nav-pills { --bs-nav-pills-link-active-color:var(--bs-body-color); --bs-nav-pills-link-active-bg:var(--bs-secondary-bg); --bs-nav-link-color:var(--bs-secondary-color); }
-@media (min-width:1200px) { .border-start-xl { border-left:1px solid var(--bs-border-color); } }
+@media (min-width:992px) { .border-start-lg { border-left:1px solid var(--bs-border-color); } }
 .workwear-preview-table { max-height:16rem; }
 .workwear-preview-list { max-height:12rem; }
