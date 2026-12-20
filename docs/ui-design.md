@@ -2,7 +2,7 @@
 
 ## Структура
 
-Верхняя навигация: Работы, Документы, Контроль и меню сотрудника; постоянной
+Верхняя навигация: Работы, Документы, Спецодежда, Контроль (по правам) и меню сотрудника; постоянной
 боковой панели нет. В карточке работы: состояние, ответственный, сроки,
 действия, ожидаемые ответы, оригиналы и хронология.
 
@@ -16,6 +16,9 @@ flowchart TD
     WD["work_detail.html"] -->|"extends"| B
     DD["document_detail.html"] -->|"extends"| B
     C["control.html"] -->|"extends"| B
+    SW["workwear/registry.html"] -->|"extends"| B
+    SD["workwear/detail.html"] -->|"extends"| B
+    SD --> SC["workwear/card.html"]
     FORM["form.html"] -->|"extends"| B
     AF["action_fragment.html"] --> FB["form_body.html"]
     FORM --> FB
@@ -50,6 +53,7 @@ work_status и messages используются также другими ша�
 | work-results | work_list | work_results.html |
 | document-results | document_list | document_results.html |
 | work-card | work_detail | work_card.html |
+| workwear-card | workwear detail / remove | workwear/card.html |
 | action-panel-content / action-modal-content | GET/POST формы действия | action_fragment.html или action_conflict.html; при подтверждении — маркер |
 | name-preview | GET `_preview=1` | name_preview.html (из проверенных полей формы) |
 | ID поля + _choices | GET `_picker=имя_поля` | picker_choices.html только для ожидаемого поля |

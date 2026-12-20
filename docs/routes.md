@@ -1,8 +1,12 @@
 # HTTP и полномочия
 
-Маршруты: [activity/urls.py](../activity/urls.py). Префикс имени для reverse —
-`activity:`. В этой таблице pk — ID работы либо документа в зависимости
-от раздела; ID вложенного запроса, факта или связи проверяется вместе с родителем.
+Корневые маршруты: [config/urls.py](../config/urls.py). Работы и контроль —
+[activity/urls.py](../activity/urls.py), архив —
+[config/document_urls.py](../config/document_urls.py), спецодежда —
+[workwear/urls.py](../workwear/urls.py). Пространства имён для reverse —
+`activity:`, `documents:`, `workwear:`. Главная страница `home` не имеет префикса.
+В таблице pk — ID объекта соответствующего раздела; ID вложенного запроса,
+факта или связи проверяется вместе с родителем.
 
 ## Права
 
@@ -28,8 +32,9 @@ flowchart TD
     AND2 --> COR["can_correct_document"]
 ```
 
-Все перечисленные полномочия имеют префикс activity. access.py не
-вводит собственной роли или таблицы ACL: обычный ModelBackend учитывает
+Полномочия Work имеют префикс `activity.`, Document — `documents.`,
+общих справочников — `catalogs.`, кадров — `personnel.`, СИЗ — `workwear.`.
+Предметные `access.py` не вводят собственной роли или таблицы ACL: обычный ModelBackend учитывает
 прямые права, группы и superuser. Флаг is_staff сам по себе даёт только вход
 в Admin, не предметные полномочия.
 
@@ -60,37 +65,37 @@ GET — чтение или форма, POST — отправка с CSRF. В п
 
 | URL | Имя | Представление | Метод | Доступ и условие | Результат |
 | --- | --- | --- | --- | --- | --- |
-| `/` | `home` | [`views.home`](../activity/views.py) | GET | Вход | Первый доступный раздел, форма добавления или пустой экран |
-| `/works/` | `work_list` | [`views.work_list`](../activity/views.py) | GET | Чтение работ | Реестр, фильтры, поиск, пагинация |
-| `/works/new/` | `work_create` | [`work_views.work_create`](../activity/work_views.py) | GET/POST | add_work | Открытая работа и факт регистрации; опциональное основание |
-| `/works/done/` | `work_done` | [`work_views.work_create`](../activity/work_views.py) | GET/POST | add_work | Уже выполненная работа и результат |
-| `/works/<int:pk>/` | `work_detail` | [`views.work_detail`](../activity/views.py) | GET | Чтение работ | Карточка, права действий, история; документы только с правом чтения |
-| `/works/<int:pk>/edit/` | `work_edit` | [`work_views.work_edit`](../activity/work_views.py) | GET/POST | Управление работой | Изменение реквизитов; для закрытой работы причина, без изменения состояния |
-| `/works/<int:pk>/claim/` | `work_claim` | [`work_views.work_claim`](../activity/work_views.py) | POST | change_work | Взять открытую неназначенную работу, актуальный anchor |
-| `/works/<int:pk>/assign/` | `work_assign` | [`work_views.work_assign`](../activity/work_views.py) | GET/POST | Управление работой | Назначить допустимого сотрудника; снять назначение может руководитель |
-| `/works/<int:pk>/note/` | `work_note` | [`work_views.work_note`](../activity/work_views.py) | GET/POST | change_work | Фактическое действие с обязательным текстом, опциональные материалы |
-| `/works/<int:pk>/complete/` | `work_complete` | [`work_views.work_complete`](../activity/work_views.py) | GET/POST | Управление работой | Результат, отсутствие ожидающих запросов, актуальный anchor |
-| `/works/<int:pk>/cancel/` | `work_cancel` | [`work_views.work_cancel`](../activity/work_views.py) | GET/POST | Управление работой | Отмена открытой работы и ожидающих запросов, причина и anchor |
-| `/works/<int:pk>/reopen/` | `work_reopen` | [`work_views.work_reopen`](../activity/work_views.py) | GET/POST | Управление работой | Возобновление закрытой работы, причина и anchor |
-| `/works/<int:pk>/attention/` | `work_attention` | [`work_views.work_attention`](../activity/work_views.py) | GET/POST | Управление работой | Изменить контроль открытой работы |
-| `/works/<int:pk>/requests/new/` | `request_create` | [`work_views.request_create`](../activity/work_views.py) | GET/POST | change_work | Факт отправки в открытой работе; плановый контроль — управляющий |
-| `/works/<int:pk>/requests/<int:request_pk>/answer/` | `request_answer` | [`work_views.request_answer`](../activity/work_views.py) | GET/POST | change_work | Частичный, достаточный либо поздний ответ; anchor |
-| `/works/<int:pk>/requests/<int:request_pk>/contact/` | `request_contact` | [`work_views.request_contact`](../activity/work_views.py) | GET/POST | change_work | Обращение (текст и/или оригинал), без изменения состояния запроса |
-| `/works/<int:pk>/requests/<int:request_pk>/control/` | `request_control` | [`work_views.request_control`](../activity/work_views.py) | GET/POST | Управление работой | Срок и контроль ожидающего запроса открытой работы |
-| `/works/<int:pk>/requests/<int:request_pk>/cancel/` | `request_cancel` | [`work_views.request_cancel`](../activity/work_views.py) | GET/POST | Управление работой | Отмена ожидающего запроса открытой работы, причина и anchor |
-| `/works/<int:pk>/requests/<int:request_pk>/correct/` | `request_correct` | [`work_views.request_correct`](../activity/work_views.py) | GET/POST | Управление работой | Возврат исполненного запроса к ожиданию с новым фактом и anchor |
-| `/works/<int:pk>/history/<int:entry_pk>/correct/` | `history_correct` | [`work_views.history_correct`](../activity/work_views.py) | GET/POST | Управление работой | Уточнить факт без изменения текущего состояния |
-| `/works/<int:pk>/attach/<str:purpose>/existing/` | `attachment_create` | [`document_views.attachment_create`](../activity/document_views.py) | GET/POST | change_work и чтение архива | Выбрать существующий оригинал, основание/материал |
-| `/works/<int:work_pk>/attach/<str:purpose>/new/` | `attachment_upload` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | change_work, чтение архива и add_document | Зарегистрировать оригинал, затем привязать |
-| `/works/<int:pk>/attachment/<int:link_pk>/correct/` | `attachment_correct` | [`document_views.attachment_correct`](../activity/document_views.py) | GET/POST | Управление работой и чтение архива | Исправить текущую связь с сохранением факта |
-| `/documents/` | `document_list` | [`views.document_list`](../activity/views.py) | GET | Чтение архива | Реестр оригиналов |
-| `/documents/new/` | `document_create` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | add_document | Самостоятельная регистрация оригинала |
-| `/documents/<int:pk>/` | `document_detail` | [`views.document_detail`](../activity/views.py) | GET | Чтение архива | Реквизиты, редакции, история; работы видны при праве чтения работ |
-| `/documents/<int:pk>/preview/` | `document_preview` | [`document_views.document_download`](../activity/document_views.py) | GET | Чтение архива | Закрытый inline PDF или поддерживаемое изображение с проверкой сигнатуры |
-| `/documents/<int:pk>/download/` | `document_download` | [`document_views.document_download`](../activity/document_views.py) | GET | Чтение архива | Закрытая выдача байтов оригинала |
-| `/documents/<int:pk>/edit/` | `document_edit` | [`document_views.document_edit`](../activity/document_views.py) | GET/POST | Коррекция реквизитов архива | Изменение реквизитов без замены оригинала |
-| `/documents/<int:previous_pk>/revision/` | `document_revision` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | add_document и чтение архива | Новая запись с ссылкой на предыдущую редакцию |
-| `/control/` | `control` | [`views.control`](../activity/views.py) | GET | Чтение работ и read_control | Счётчики и детализация без дублирования работ по запросам |
+| `/` | `home` | [`views.home`](../config/views.py) | GET | Вход | Первый доступный раздел, форма добавления или пустой экран |
+| `/works/` | `activity:work_list` | [`views.work_list`](../activity/views.py) | GET | Чтение работ | Реестр, фильтры, поиск, пагинация |
+| `/works/new/` | `activity:work_create` | [`work_views.work_create`](../activity/work_views.py) | GET/POST | add_work | Открытая работа и факт регистрации; опциональное основание |
+| `/works/done/` | `activity:work_done` | [`work_views.work_create`](../activity/work_views.py) | GET/POST | add_work | Уже выполненная работа и результат |
+| `/works/<int:pk>/` | `activity:work_detail` | [`views.work_detail`](../activity/views.py) | GET | Чтение работ | Карточка, права действий, история; документы только с правом чтения |
+| `/works/<int:pk>/edit/` | `activity:work_edit` | [`work_views.work_edit`](../activity/work_views.py) | GET/POST | Управление работой | Изменение реквизитов; для закрытой работы причина, без изменения состояния |
+| `/works/<int:pk>/claim/` | `activity:work_claim` | [`work_views.work_claim`](../activity/work_views.py) | POST | change_work | Взять открытую неназначенную работу, актуальный anchor |
+| `/works/<int:pk>/assign/` | `activity:work_assign` | [`work_views.work_assign`](../activity/work_views.py) | GET/POST | Управление работой | Назначить допустимого сотрудника; снять назначение может руководитель |
+| `/works/<int:pk>/note/` | `activity:work_note` | [`work_views.work_note`](../activity/work_views.py) | GET/POST | change_work | Фактическое действие с обязательным текстом, опциональные материалы |
+| `/works/<int:pk>/complete/` | `activity:work_complete` | [`work_views.work_complete`](../activity/work_views.py) | GET/POST | Управление работой | Результат, отсутствие ожидающих запросов, актуальный anchor |
+| `/works/<int:pk>/cancel/` | `activity:work_cancel` | [`work_views.work_cancel`](../activity/work_views.py) | GET/POST | Управление работой | Отмена открытой работы и ожидающих запросов, причина и anchor |
+| `/works/<int:pk>/reopen/` | `activity:work_reopen` | [`work_views.work_reopen`](../activity/work_views.py) | GET/POST | Управление работой | Возобновление закрытой работы, причина и anchor |
+| `/works/<int:pk>/attention/` | `activity:work_attention` | [`work_views.work_attention`](../activity/work_views.py) | GET/POST | Управление работой | Изменить контроль открытой работы |
+| `/works/<int:pk>/requests/new/` | `activity:request_create` | [`work_views.request_create`](../activity/work_views.py) | GET/POST | change_work | Факт отправки в открытой работе; плановый контроль — управляющий |
+| `/works/<int:pk>/requests/<int:request_pk>/answer/` | `activity:request_answer` | [`work_views.request_answer`](../activity/work_views.py) | GET/POST | change_work | Частичный, достаточный либо поздний ответ; anchor |
+| `/works/<int:pk>/requests/<int:request_pk>/contact/` | `activity:request_contact` | [`work_views.request_contact`](../activity/work_views.py) | GET/POST | change_work | Обращение (текст и/или оригинал), без изменения состояния запроса |
+| `/works/<int:pk>/requests/<int:request_pk>/control/` | `activity:request_control` | [`work_views.request_control`](../activity/work_views.py) | GET/POST | Управление работой | Срок и контроль ожидающего запроса открытой работы |
+| `/works/<int:pk>/requests/<int:request_pk>/cancel/` | `activity:request_cancel` | [`work_views.request_cancel`](../activity/work_views.py) | GET/POST | Управление работой | Отмена ожидающего запроса открытой работы, причина и anchor |
+| `/works/<int:pk>/requests/<int:request_pk>/correct/` | `activity:request_correct` | [`work_views.request_correct`](../activity/work_views.py) | GET/POST | Управление работой | Возврат исполненного запроса к ожиданию с новым фактом и anchor |
+| `/works/<int:pk>/history/<int:entry_pk>/correct/` | `activity:history_correct` | [`work_views.history_correct`](../activity/work_views.py) | GET/POST | Управление работой | Уточнить факт без изменения текущего состояния |
+| `/works/<int:pk>/attach/<str:purpose>/existing/` | `activity:attachment_create` | [`document_views.attachment_create`](../activity/document_views.py) | GET/POST | change_work и чтение архива | Выбрать существующий оригинал, основание/материал |
+| `/works/<int:work_pk>/attach/<str:purpose>/new/` | `activity:attachment_upload` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | change_work, чтение архива и add_document | Зарегистрировать оригинал, затем привязать |
+| `/works/<int:pk>/attachment/<int:link_pk>/correct/` | `activity:attachment_correct` | [`document_views.attachment_correct`](../activity/document_views.py) | GET/POST | Управление работой и чтение архива | Исправить текущую связь с сохранением факта |
+| `/documents/` | `documents:document_list` | [`views.document_list`](../documents/views.py) | GET | Чтение архива | Реестр оригиналов |
+| `/documents/new/` | `documents:document_create` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | add_document | Самостоятельная регистрация оригинала |
+| `/documents/<int:pk>/` | `documents:document_detail` | [`views.document_detail`](../activity/views.py) | GET | Чтение архива | Реквизиты, редакции, история; работы видны при праве чтения работ |
+| `/documents/<int:pk>/preview/` | `documents:document_preview` | [`views.document_download`](../documents/views.py) | GET | Чтение архива | Закрытый inline PDF или поддерживаемое изображение с проверкой сигнатуры |
+| `/documents/<int:pk>/download/` | `documents:document_download` | [`views.document_download`](../documents/views.py) | GET | Чтение архива | Закрытая выдача байтов оригинала |
+| `/documents/<int:pk>/edit/` | `documents:document_edit` | [`document_views.document_edit`](../activity/document_views.py) | GET/POST | Коррекция реквизитов архива | Изменение реквизитов без замены оригинала |
+| `/documents/<int:previous_pk>/revision/` | `documents:document_revision` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | add_document и чтение архива | Новая запись с ссылкой на предыдущую редакцию |
+| `/control/` | `activity:control` | [`views.control`](../activity/views.py) | GET | Чтение работ и read_control | Счётчики и детализация без дублирования работ по запросам |
 
 Для просмотра существующего оригинала и привязки дополнительно проверяется
 доступ к архиву; контекстная загрузка требует add_document. Скрытые/удалённые из формы

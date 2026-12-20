@@ -14,10 +14,10 @@
 | Действия с работой или запросом | [activity/work_views.py](activity/work_views.py) |
 | Архив, оригиналы, выдача | [documents/models.py](documents/models.py), [documents/forms.py](documents/forms.py), [documents/originals.py](documents/originals.py), [documents/views.py](documents/views.py) |
 | Связь оригинала и работы | [activity/document_views.py](activity/document_views.py), [activity/originals.py](activity/originals.py) |
-| Поиск, реестры, контроль | [activity/views.py](activity/views.py) |
-| Право доступа к объекту | [activity/access.py](activity/access.py) |
+| Поиск, реестры, контроль | [activity/views.py](activity/views.py), [documents/views.py](documents/views.py), [workwear/views.py](workwear/views.py) |
+| Право доступа к объекту | [activity/access.py](activity/access.py), [documents/access.py](documents/access.py), [workwear/access.py](workwear/access.py) |
 | Управление пользователями, группами, справочниками | [accounts/admin.py](accounts/admin.py), [catalogs/admin.py](catalogs/admin.py) |
-| Разметка и оформление | [activity/templates/activity/](activity/templates/activity/), [desktop.css](static/veqta/desktop.css) |
+| Разметка и оформление | [templates/](templates/), templates приложений, [desktop.css](static/veqta/desktop.css) |
 | Кадровый импорт 1С | [personnel/imports.py](personnel/imports.py), [import_personnel](personnel/management/commands/import_personnel.py) |
 | Заявки СИЗ, массовый подбор и коррекция | [workwear/views.py](workwear/views.py), [workwear/services.py](workwear/services.py), [workwear/admin.py](workwear/admin.py) |
 | Динамика интерфейса | [ui.js](static/veqta/ui.js) |

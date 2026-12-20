@@ -62,7 +62,6 @@ erDiagram
 | WorkDocument | activity_workdocument | Текущая связь оригинала и работы с назначением |
 | WorkEntry | activity_workentry | Факт действия, ссылки на оригиналы, уточнения |
 | DocumentEntry | documents_documententry | Регистрация или исправление реквизитов оригинала |
-
 | PersonnelImport | personnel_personnelimport | Принятая полная кадровая выгрузка |
 | Employee | personnel_employee | Идентичность и текущие кадровые сведения |
 | WorkwearItem | workwear_workwearitem | Каталог СИЗ и контрольный интервал |
