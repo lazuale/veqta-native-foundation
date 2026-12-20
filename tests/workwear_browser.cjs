@@ -26,6 +26,7 @@ async function main() {
     await page.keyboard.type("SYN001");
     await page.locator(".ts-dropdown .option").filter({hasText: "Иванов Иван Иванович"}).click();
     assert.ok(await page.locator("form[data-workwear-selection] input[name=employee_ids]").inputValue());
+    await page.waitForFunction(() => !document.querySelector("#workwear-employees").tomselect.isOpen);
     await page.getByText("Вставить список ФИО / табельных из Excel", {exact: false}).click();
     await page.locator("textarea[name=paste]").fill("SYN002\nSYN003\nSYN002");
     // Установить значения через публичный API Tom Select, без подмены формы.

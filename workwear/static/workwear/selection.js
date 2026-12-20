@@ -12,6 +12,7 @@
         labelField: "text",
         searchField: ["text"],
         hideSelected: true,
+        closeAfterSelect: true,
         maxOptions: 40,
         placeholder: "ФИО или табельный номер",
         plugins: ["remove_button", "dropdown_input"],

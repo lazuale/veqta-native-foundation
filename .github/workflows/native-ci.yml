@@ -171,6 +171,7 @@ jobs:
           start
           node tests/browser_ci.cjs restart | tee -a "$EVIDENCE/browser.log"
       - name: HTTP-проверки сохранения и отказов под runtime-ролью
+        if: ${{ !cancelled() && steps.synthetic_fixtures.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
@@ -179,6 +180,7 @@ jobs:
           set -o pipefail
           python manage.py shell < tests/runtime_smoke.py | tee "$EVIDENCE/runtime-smoke.log"
       - name: Восстановление синтетической БД и оригиналов
+        id: synthetic_restore
         if: ${{ always() && steps.synthetic_fixtures.outcome == 'success' }}
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -220,6 +222,7 @@ jobs:
           print(f"PASS: equal row contents across {len(source[0])} public tables; {len(source[1])} originals restored, all sizes and SHA-256 verified; zero missing or orphan files")
           PY
       - name: Сверка оригиналов под runtime-ролью
+        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
@@ -228,7 +231,7 @@ jobs:
           set -o pipefail
           python manage.py check_originals 2>&1 | tee "$EVIDENCE/originals-check.log"
       - name: Нагрузочная проба после восстановления (только синтетические данные)
-        if: ${{ github.ref_name == 'nf-operational-readiness' || github.ref_name == 'feature/workwear' || github.event_name == 'workflow_dispatch' }}
+        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' && (github.ref_name == 'nf-operational-readiness' || github.ref_name == 'feature/workwear' || github.event_name == 'workflow_dispatch') }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
@@ -237,7 +240,7 @@ jobs:
           set -o pipefail
           python manage.py shell < tests/load_probe.py | tee "$EVIDENCE/load-probe.jsonl"
       - name: Нагрузочная проба кадрового справочника и заявок СИЗ
-        if: ${{ github.ref_name == 'feature/workwear' || github.event_name == 'workflow_dispatch' }}
+        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' && (github.ref_name == 'feature/workwear' || github.event_name == 'workflow_dispatch') }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
