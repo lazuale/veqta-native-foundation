@@ -161,7 +161,7 @@ def name_preview(request, form):
         return ""
 
 
-def form_page(request, title, form, *, back=None, work=None, document=None,
+def form_page(request, title, form, *, back, work=None, document=None,
               related_request=None, entry=None, purpose=None, attach_mode=None,
               submit_label=None, danger=False):
     """Возвращает обычную страницу, панель действия или разрешённый фрагмент чтения."""
