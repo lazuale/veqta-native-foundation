@@ -1,7 +1,7 @@
 name: VEQTA Native Foundation CI
 on:
   push:
-    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability, nf-tom-select, nf-native-refinement, nf-control-charts, nf-operational-readiness]
+    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability, nf-tom-select, nf-native-refinement, nf-control-charts, nf-operational-readiness, feature/workwear]
   workflow_dispatch:
 
 permissions:
@@ -228,7 +228,7 @@ jobs:
           set -o pipefail
           python manage.py check_originals 2>&1 | tee "$EVIDENCE/originals-check.log"
       - name: Нагрузочная проба после восстановления (только синтетические данные)
-        if: ${{ github.ref_name == 'nf-operational-readiness' || github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.ref_name == 'nf-operational-readiness' || github.ref_name == 'feature/workwear' || github.event_name == 'workflow_dispatch' }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
