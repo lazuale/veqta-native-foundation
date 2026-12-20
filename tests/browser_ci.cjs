@@ -303,6 +303,7 @@ async function main() {
     await opened();
     await panel.locator("#id_text").fill("UI05: оригинал в составе действия");
     await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator(".context-original.collapse.show").waitFor();
     await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await panel.locator("#id_new_documents-number").fill("CI-UI05-NOTE");
     const png = fs.readFileSync(path.join(__dirname,"fixtures","context-original.png"));
@@ -312,6 +313,7 @@ async function main() {
     assert.match(await panel.locator("[data-upload-summary]").innerText(),/ci-context.png/);
     await page.screenshot({path:path.join(evidence,"quality-hidden-draft.png")});
     await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator(".context-original.collapse.show").waitFor();
     await panel.getByRole("button",{name:"Убрать оригинал"}).click();
     await panel.locator(".context-original").waitFor({state:"hidden"});
     assert.equal(await panel.locator("#id_new_documents-file").evaluate(e=>e.files.length),0);
@@ -327,6 +329,7 @@ async function main() {
     await opened();
     await panel.locator("#id_text").fill("UI05: оригинал в составе действия");
     await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator(".context-original.collapse.show").waitFor();
     await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await panel.locator("#id_new_documents-number").fill("CI-UI05-NOTE");
     await panel.locator("#id_new_documents-file").setInputFiles({name:"ci-context.png",mimeType:"image/png",buffer:png});
@@ -358,6 +361,7 @@ async function main() {
     await opened();
     await panel.locator("#id_assessment").selectOption("partial");
     await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator(".context-original.collapse.show").waitFor();
     await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await panel.locator("#id_new_documents-number").fill("CI-UI05-PDF");
     const pdf = fs.readFileSync(path.join(__dirname,"fixtures","context-original.pdf"));
