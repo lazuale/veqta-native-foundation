@@ -4,18 +4,17 @@ from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
-from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import HttpResponse, Http404
-from django.utils.cache import patch_vary_headers
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 
 from .access import can_correct_document, can_read_document, can_read_work, require
-from .naming import document_name, work_name
 from .models import (
     Direction,
     Document,
@@ -31,6 +30,7 @@ from .models import (
     WorkKind,
     WorkStatus,
 )
+from .naming import document_name, work_name
 
 
 def work_queryset():

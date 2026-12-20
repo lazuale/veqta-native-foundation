@@ -31,9 +31,9 @@ from .models import (
 )
 from .view_helpers import (
     change_lines,
-    hx_target,
     document_match,
     document_queryset,
+    hx_target,
     lifecycle_anchor,
     safe_list_return,
     work_queryset,

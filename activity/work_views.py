@@ -21,8 +21,8 @@ from .forms import (
     WorkForm,
     configure_inline_uploads,
 )
-from .originals import register_context_originals
 from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
+from .originals import register_context_originals
 from .view_helpers import (
     active,
     changed_values,

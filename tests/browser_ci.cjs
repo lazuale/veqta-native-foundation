@@ -231,9 +231,13 @@ async function main() {
         if (request.method() === "POST" && request.url().includes("/note/")) posts++;
       };
       page.on("request", countPost);
-      const failRefresh = async route => route.request().headers()["hx-target"] === "work-card"
-        ? (mode === "http" ? route.fulfill({status:503,body:"Synthetic refresh failure"}) : route.abort("failed"))
-        : route.continue();
+      let failedRefreshes = 0;
+      const failRefresh = async route => {
+        if (route.request().method() !== "GET" || new URL(route.request().url()).pathname !== "/works/" + seed.work + "/") return route.continue();
+        assert.match(route.request().headers()["hx-target"] || "", /#work-card$/);
+        failedRefreshes++;
+        return mode === "http" ? route.fulfill({status:503,body:"Synthetic refresh failure"}) : route.abort("failed");
+      };
       const cardPattern = "**/works/" + seed.work + "/**";
       await page.route(cardPattern, failRefresh);
       await panel.getByRole("button",{name:"Сохранить"}).click();
@@ -248,6 +252,7 @@ async function main() {
       await page.getByText(note,{exact:true}).waitFor();
       assert.equal(await page.getByText(note,{exact:true}).count(),1);
       assert.equal(posts,1);
+      assert.equal(failedRefreshes,1);
       page.off("request",countPost);
     }
     console.log("PASS acknowledged save, HTTP/network refresh failures, reload GET and no duplicate POST");

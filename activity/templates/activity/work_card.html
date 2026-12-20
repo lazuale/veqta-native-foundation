@@ -1,4 +1,4 @@
-<article class="card detail-sheet" id="work-card" hx-get="{{ request.get_full_path }}" hx-trigger="veqta-work-saved from:body" hx-target="this" hx-swap="outerHTML">
+<article class="card detail-sheet" id="work-card" hx-get="{{ request.get_full_path }}" hx-trigger="veqta-work-saved from:body" hx-target="this" hx-swap="outerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
 <div class="card-body">
   {% if card_partial %}{% include "activity/messages.html" %}{% endif %}
   <a href="{{ back }}" class="btn btn-link btn-sm ps-0 mb-2">{% include "activity/icon.html" with name="arrow-left" only %} {% if back|slice:":11" == "/documents/" %}Документы{% else %}Работы{% endif %}</a>
