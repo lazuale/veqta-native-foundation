@@ -432,7 +432,7 @@ class ContextOriginals(TestCase):
             queries.append(len(captured))
             sizes.append(len(response.content))
         print(
-            f"QUALITY completed_card result_counts=[1,25,100] queries={queries} html_bytes={sizes}"
+            f"MEASURE completed_card result_counts=[1,25,100] queries={queries} html_bytes={sizes}"
         )
         self.assertLessEqual(max(queries) - min(queries), 1)
 

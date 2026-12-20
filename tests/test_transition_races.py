@@ -13,7 +13,7 @@ from activity.view_helpers import request_anchor
 from catalogs.models import Direction, DocumentKind, OperationKind
 from documents.models import Document
 
-from .test_backend_gate import emit
+from .test_department_contracts import emit
 from .test_workflows import REGULAR, actor, anchor, route
 
 

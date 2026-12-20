@@ -1,4 +1,4 @@
-"""Независимые проверки NF: штатные тесты Django на синтетической БД PostgreSQL."""
+"""Контракты работ и архива: штатные тесты Django на синтетической БД PostgreSQL."""
 
 import json
 from datetime import UTC, datetime, timedelta
@@ -62,7 +62,7 @@ def emit(name, **values):
     )
 
 
-class BackendGate(TestCase):
+class DepartmentContracts(TestCase):
     """Независимые матрицы прав и состояний, ограничения БД и предметные регрессии."""
 
     @classmethod

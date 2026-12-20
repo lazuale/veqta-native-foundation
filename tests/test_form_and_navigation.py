@@ -12,7 +12,7 @@ from documents.models import Document
 from .test_workflows import REGULAR, actor, route
 
 
-class ResidualUITests(TestCase):
+class FormAndNavigationTests(TestCase):
     """Согласованность имён, сортировки и возврата в реестр."""
 
     @classmethod

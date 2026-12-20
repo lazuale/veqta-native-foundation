@@ -21,7 +21,7 @@ from documents.models import Document
 from .test_workflows import REGULAR, actor, anchor, route
 
 
-class SupplementaryBusinessChecks(TestCase):
+class AccessAndIntegrityTests(TestCase):
     """Регрессии прав, архива, карточек и ограниченных выборок."""
 
     @classmethod

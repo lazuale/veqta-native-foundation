@@ -282,7 +282,7 @@ async function main() {
     for (const mode of ["http", "network"]) {
       await page.getByRole("link",{name:"Записать действие"}).click();
       await opened();
-      const note = "QUALITY saved before failed refresh " + mode;
+      const note = "Проверка сохранения перед ошибкой обновления " + mode;
       await panel.locator("#id_text").fill(note);
       let posts = 0;
       const countPost = request => {
@@ -304,7 +304,7 @@ async function main() {
       await panel.waitFor({state:"hidden"});
       assert.match(await warning.innerText(), /Действие сохранено/);
       assert.equal(await page.getByText(note,{exact:true}).count(),0);
-      if (mode === "http") await page.screenshot({path:path.join(evidence,"quality-refresh-error.png")});
+      if (mode === "http") await page.screenshot({path:path.join(evidence,"saved-refresh-error.png")});
       await page.unroute(cardPattern,failRefresh);
       await Promise.all([page.waitForNavigation(),warning.getByRole("link",{name:"Обновить карточку"}).click()]);
       await page.getByText(note,{exact:true}).waitFor();
@@ -369,7 +369,7 @@ async function main() {
     await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
     await panel.locator(".context-original").waitFor({state:"hidden"});
     assert.match(await panel.locator("[data-upload-summary]").innerText(),/ci-context.png/);
-    await page.screenshot({path:path.join(evidence,"quality-hidden-draft.png")});
+    await page.screenshot({path:path.join(evidence,"hidden-upload-draft.png")});
     await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
     await panel.locator(".context-original.collapse.show").waitFor();
     await panel.getByRole("button",{name:"Убрать оригинал"}).click();
@@ -378,9 +378,9 @@ async function main() {
     assert.equal(await panel.locator("#id_new_documents-document_kind").inputValue(),"");
     assert.equal(await panel.locator("#id_new_documents-number").inputValue(),"");
     assert.equal(await panel.locator("[data-upload-summary]").innerText(),"");
-    await panel.locator("#id_text").fill("QUALITY cleared original, note only");
+    await panel.locator("#id_text").fill("Оригинал сброшен, записано только примечание");
     await panel.getByRole("button",{name:"Сохранить"}).click();
-    await page.getByText("QUALITY cleared original, note only",{exact:true}).waitFor();
+    await page.getByText("Оригинал сброшен, записано только примечание",{exact:true}).waitFor();
     await panel.waitFor({state:"hidden"});
     assert.equal(await page.locator("#work-card .record-link").filter({hasText:"CI-UI05-NOTE"}).count(),0);
     await page.getByRole("link",{name:"Записать действие"}).click();
@@ -479,9 +479,9 @@ async function main() {
     assert.equal(new URL(nativePage.url()).searchParams.get("q"),"Путевые");
     assert.ok(await nativePage.getByRole("button",{name:"Выйти"}).isVisible());
     await nativePage.goto(root + "/works/" + seed.work + "/note/");
-    await nativePage.locator("#id_text").fill("QUALITY native POST with original");
+    await nativePage.locator("#id_text").fill("Обычная отправка формы с оригиналом");
     await nativePage.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
-    await nativePage.locator("#id_new_documents-number").fill("CI-QUALITY-NATIVE");
+    await nativePage.locator("#id_new_documents-number").fill("CI-NATIVE-ORIGINAL");
     await nativePage.locator("#id_new_documents-file").setInputFiles(path.join(__dirname,"fixtures","context-original.png"));
     const nativeSubmit = nativePage.locator("form.form-card button[data-save]");
     const nativeValidity = await nativeSubmit.evaluate(button => ({
@@ -492,7 +492,7 @@ async function main() {
       method:button.form.method,
       disabled:button.disabled
     }));
-    console.log("QUALITY native form before POST",JSON.stringify(nativeValidity));
+    console.log("Обычная форма перед POST",JSON.stringify(nativeValidity));
     assert.deepEqual(nativeValidity.invalid,[]);
     assert.equal(nativeValidity.files,1);
     assert.ok(nativeValidity.textLength>0);
@@ -501,8 +501,8 @@ async function main() {
     // Не ждём стабилизации animation frame Playwright при отключённом JavaScript.
     await nativeSubmit.focus();
     await Promise.all([nativePage.waitForNavigation({timeout:15000}),nativePage.keyboard.press("Enter")]);
-    assert.ok(await nativePage.getByText("QUALITY native POST with original",{exact:true}).isVisible());
-    assert.ok(await nativePage.locator("#work-card .record-link").filter({hasText:"CI-QUALITY-NATIVE"}).first().isVisible());
+    assert.ok(await nativePage.getByText("Обычная отправка формы с оригиналом",{exact:true}).isVisible());
+    assert.ok(await nativePage.locator("#work-card .record-link").filter({hasText:"CI-NATIVE-ORIGINAL"}).first().isVisible());
     await nativePage.close();
     console.log("PASS native GET and contextual multipart POST without JavaScript");
     assert.deepEqual(failures, []);

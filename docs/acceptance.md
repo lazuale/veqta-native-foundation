@@ -70,16 +70,16 @@ CI использует coverage.py для accounts/activity/config/catalogs/doc
 | Что проверяем | Файл |
 | --- | --- |
 | Владение моделями, маршруты и границы приложений | [test_architecture.py](../tests/test_architecture.py) |
-| Агрегации, фильтры и ссылки пагинации | [test_native_refinement.py](../tests/test_native_refinement.py) |
+| Агрегации, фильтры и ссылки пагинации | [test_registry_queries.py](../tests/test_registry_queries.py) |
 | Данные управленческих графиков | [test_control_charts.py](../tests/test_control_charts.py) |
 | Сверка закрытого хранилища и параметры окружения | [test_operational.py](../tests/test_operational.py) |
 | Реальные рабочие сценарии отдела, история и права | [test_workflows.py](../tests/test_workflows.py) |
-| Матрица HTTP/полномочий и состояний, CHECK/FK/UNIQUE, Admin, конфигурация | [test_backend_gate.py](../tests/test_backend_gate.py) |
-| Гонки состояний и назначений на PostgreSQL | [test_concurrency.py](../tests/test_concurrency.py), [test_backend_races.py](../tests/test_backend_races.py) |
+| Матрица HTTP/полномочий и состояний, CHECK/FK/UNIQUE, Admin, конфигурация | [test_department_contracts.py](../tests/test_department_contracts.py) |
+| Гонки состояний и назначений на PostgreSQL | [test_concurrency.py](../tests/test_concurrency.py), [test_transition_races.py](../tests/test_transition_races.py) |
 | Загрузка, выдача, ошибки Storage/SQL, блокировки | [test_context_originals.py](../tests/test_context_originals.py) |
 | Выбор архива, GET-фрагменты, валидация ID | [test_picker.py](../tests/test_picker.py) |
-| Регрессии Admin, группировки, фильтров, прав и пагинации | [test_review.py](../tests/test_review.py) |
-| Имя, предпросмотр, сортировка, возврат | [test_ui_residual.py](../tests/test_ui_residual.py) |
+| Регрессии Admin, группировки, фильтров, прав и пагинации | [test_access_and_integrity.py](../tests/test_access_and_integrity.py) |
+| Имя, предпросмотр, сортировка, возврат | [test_form_and_navigation.py](../tests/test_form_and_navigation.py) |
 | Браузер и тестовые данные | [browser_ci.cjs](../tests/browser_ci.cjs), [browser_seed.py](../tests/browser_seed.py) |
 | Кадровый импорт, заявки СИЗ, границы и массовая коррекция Admin | [test_personnel.py](../tests/test_personnel.py), [test_workwear.py](../tests/test_workwear.py), [test_workwear_edges.py](../tests/test_workwear_edges.py), [test_workwear_admin.py](../tests/test_workwear_admin.py) |
 | Браузер спецодежды | [workwear_browser.cjs](../tests/workwear_browser.cjs) |

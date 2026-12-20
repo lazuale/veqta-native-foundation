@@ -174,7 +174,7 @@ flowchart LR
 | Завершение с запросами | Не должно остаться pending при закрытии | [test_concurrency.py](../tests/test_concurrency.py), test_complete_and_request_creation_cannot_leave_pending_on_closed |
 | Оригинал в позднем ответе | Историческая ссылка без новой текущей | [test_context_originals.py](../tests/test_context_originals.py), test_contact_partial_fulfilled_and_late |
 | Защита при ошибке БД | Нет ложного подтверждения, неопределённый файл не удаляется | [test_context_originals.py](../tests/test_context_originals.py), test_database_failure_after_file_write_rolls_back_registration |
-| Управленческие фильтры | Ссылка счётчика сохраняет пересечение фильтров | [test_backend_gate.py](../tests/test_backend_gate.py), test_control_count_links_preserve_filter_intersection |
+| Управленческие фильтры | Ссылка счётчика сохраняет пересечение фильтров | [test_department_contracts.py](../tests/test_department_contracts.py), test_control_count_links_preserve_filter_intersection |
 
 
 ## Кадры и заявки на СИЗ
