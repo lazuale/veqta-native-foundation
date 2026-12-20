@@ -437,10 +437,9 @@ async function main() {
     assert.ok(nativeValidity.textLength>0);
     assert.equal(nativeValidity.method,"post");
     assert.equal(nativeValidity.disabled,false);
-    await nativeSubmit.scrollIntoViewIfNeeded();
-    await nativePage.screenshot({path:path.join(evidence,"quality-native-post-form.png")});
-    // Native keyboard activation, without HTMX or Bootstrap JavaScript.
-    await Promise.all([nativePage.waitForNavigation({timeout:15000}),nativeSubmit.press("Enter")]);
+    // Avoid Playwright's animation-frame stability wait on a script-disabled page.
+    await nativeSubmit.focus();
+    await Promise.all([nativePage.waitForNavigation({timeout:15000}),nativePage.keyboard.press("Enter")]);
     assert.ok(await nativePage.getByText("QUALITY native POST with original",{exact:true}).isVisible());
     assert.ok(await nativePage.locator("#work-card .record-link").filter({hasText:"CI-QUALITY-NATIVE"}).first().isVisible());
     await nativePage.close();

@@ -107,6 +107,7 @@ jobs:
           python -m coverage json --pretty-print -o "$EVIDENCE/coverage.json"
           python -m coverage report -m | tee "$EVIDENCE/coverage.txt"
       - name: Disposable runtime identity and synthetic fixtures
+        id: synthetic_fixtures
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
@@ -162,6 +163,7 @@ jobs:
           start
           node tests/browser_ci.cjs restart | tee -a "$EVIDENCE/browser.log"
       - name: Synthetic database and original backup restore
+        if: ${{ always() && steps.synthetic_fixtures.outcome == 'success' }}
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
