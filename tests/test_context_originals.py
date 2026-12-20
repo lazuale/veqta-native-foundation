@@ -244,6 +244,42 @@ class ContextOriginals(TestCase):
         self.assertEqual(self.client.get(route("document_preview", doc.pk)).status_code, 503)
         self.assertEqual(self.client.get(route("document_preview", 999999)).status_code, 404)
 
+    def test_prepare_failure_uses_same_contract_for_each_context(self):
+        work = self.work()
+        item = self.request(work)
+        for name, args, data in (
+            ("work_create", (), {**self.work_data(), **self.upload("basis")}),
+            ("work_note", (work.pk,), {"text": "note", **self.upload()}),
+            ("request_contact", (work.pk, item.pk), self.upload()),
+            ("request_answer", (work.pk, item.pk), {"anchor": 0, "assessment": "fulfilled", **self.upload()}),
+        ):
+            with self.subTest(name=name), patch("activity.originals.prepare_original", side_effect=OSError("synthetic")):
+                self.assertContains(self.client.post(route(name, *args), data),
+                                    "Регистрация не подтверждена")
+        self.assertFalse(Document.objects.exists())
+        self.assertEqual(Work.objects.count(), 1)
+        item.refresh_from_db()
+        self.assertEqual(item.status, RequestStatus.PENDING)
+
+    def test_second_preparation_failure_discards_unpublished_first_file(self):
+        from django.conf import settings
+        from activity.originals import prepare_original
+
+        def prepare(form, user):
+            if form.cleaned_data["number"] == "failed":
+                raise OSError("synthetic")
+            return prepare_original(form, user)
+
+        with patch("activity.originals.prepare_original", side_effect=prepare):
+            response = self.client.post(route("work_done"), {
+                **self.work_data(), **self.upload("basis", "prepared"),
+                **self.upload("result_documents", "failed"),
+            })
+        self.assertContains(response, "Регистрация не подтверждена")
+        self.assertFalse(Work.objects.exists())
+        self.assertFalse(Document.objects.exists())
+        self.assertFalse(any(p.is_file() for p in Path(settings.MEDIA_ROOT).rglob("*")))
+
     @override_settings(MAX_ORIGINAL_BYTES=8)
     def test_native_upload_limit_both_paths(self):
         work = self.work()
@@ -261,7 +297,7 @@ class ContextOriginals(TestCase):
             **direct, "file": SimpleUploadedFile("file.bin", b"x" * 8),
         }).status_code, 302)
         self.assertEqual(self.client.post(route("work_note", work.pk), {
-            **self.upload(content=b"x" * 8),
+            "text": "ok", **self.upload(content=b"x" * 8),
         }).status_code, 302)
         self.assertEqual(list(Document.objects.values_list("size_bytes", flat=True)), [8, 8])
 
