@@ -3,8 +3,8 @@
 import re
 from datetime import timedelta
 from html import unescape
-from urllib.parse import parse_qs, urlencode
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlencode
 
 from django.db import connection
 from django.template.loader import render_to_string
@@ -12,16 +12,10 @@ from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from activity.models import (
-    Direction,
-    OperationKind,
-    Organization,
-    Request,
-    RequestStatus,
-    Work,
-    WorkStatus,
-)
-from activity.views import page_context
+from activity.models import OperationKind, Request, RequestStatus, Work, WorkStatus
+from catalogs.models import Direction, Organization
+from shared.http import page_context
+
 from .test_workflows import actor, route
 
 
@@ -202,7 +196,7 @@ class PaginationQuerystringTests(SimpleTestCase):
                         )
                     )
                     html = render_to_string(
-                        "activity/pagination.html",
+                        "components/pagination.html",
                         {
                             **page_context(request, range(75)),
                             "target": target,
@@ -228,13 +222,13 @@ class PaginationQuerystringTests(SimpleTestCase):
     def test_no_filters_and_single_page(self):
         request = RequestFactory().get("/works/")
         html = render_to_string(
-            "activity/pagination.html",
+            "components/pagination.html",
             page_context(request, range(26)),
             request=request,
         )
         self.assertEqual(re.findall(r' href="([^"]+)"', html), ["?page=2"] * 2)
         html = render_to_string(
-            "activity/pagination.html",
+            "components/pagination.html",
             page_context(request, range(25)),
             request=request,
         )

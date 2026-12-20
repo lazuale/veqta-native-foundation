@@ -15,11 +15,7 @@ from django.test import Client
 from django.utils import timezone
 
 from activity.models import (
-    Direction,
-    Document,
-    DocumentKind,
     OperationKind,
-    Organization,
     Request,
     Work,
     WorkDocument,
@@ -28,6 +24,8 @@ from activity.models import (
     WorkStatus,
 )
 from activity.views import work_search
+from catalogs.models import Direction, Organization
+from documents.models import Document, DocumentKind
 from tests.test_workflows import actor, route
 
 

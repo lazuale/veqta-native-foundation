@@ -24,7 +24,7 @@
           {% for person in selected_objects %}<option selected value="{{ person.pk }}">{{ person.full_name }} · {{ person.personnel_number }} · {{ person.position_name }}</option>{% endfor %}
           </select><div data-search-error class="small text-danger" aria-live="polite"></div>
           <details class="mt-2" {% if selection.paste.value %}open{% endif %}>
-            <summary>{% include "activity/icon.html" with name="clipboard-list" only %} Вставить список ФИО / табельных из Excel</summary>
+            <summary>{% include "components/icon.html" with name="clipboard-list" only %} Вставить список ФИО / табельных из Excel</summary>
             <div class="mt-2">{{ selection.paste }}<div class="form-text">Одно ФИО или один табельный номер на строку.</div></div>
           </details>
           <details class="mt-2" {% if selection.group.value %}open{% endif %}>
@@ -84,7 +84,7 @@
         </tbody>
       </table>
     </div>
-    <div class="px-3">{% include "activity/pagination.html" with page=page_obj %}</div>
+    <div class="px-3">{% include "components/pagination.html" with page=page_obj %}</div>
   </div>
   {% if edit %}
   <div class="d-flex flex-wrap gap-3 align-items-end justify-content-between">

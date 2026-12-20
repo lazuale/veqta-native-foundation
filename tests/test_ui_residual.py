@@ -5,17 +5,10 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from activity.forms import NoteForm, WorkForm
+from activity.models import OperationKind, Work, WorkDocument, WorkEntry
+from catalogs.models import Direction, Organization
+from documents.models import Document, DocumentKind
 
-from activity.models import (
-    Direction,
-    Document,
-    DocumentKind,
-    OperationKind,
-    Organization,
-    Work,
-    WorkDocument,
-    WorkEntry,
-)
 from .test_workflows import REGULAR, actor, route
 
 

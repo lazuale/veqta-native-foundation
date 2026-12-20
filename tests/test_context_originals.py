@@ -13,21 +13,17 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from activity.models import (
-    Direction,
-    Document,
-    DocumentEntry,
-    DocumentKind,
     OperationKind,
-    Organization,
     Purpose,
     Request,
     RequestStatus,
-    Site,
     Work,
     WorkEntry,
     WorkKind,
     WorkStatus,
 )
+from catalogs.models import Direction, Organization, Site
+from documents.models import Document, DocumentEntry, DocumentKind
 from tests.test_workflows import REGULAR, actor, anchor, route
 
 PNG = b64decode(
@@ -268,7 +264,7 @@ class ContextOriginals(TestCase):
     def test_storage_error_rolls_back_fact_and_registration(self):
         work = self.work()
         with (
-            self.assertLogs("activity.originals", level="ERROR") as logged,
+            self.assertLogs("documents.originals", level="ERROR") as logged,
             patch(
                 "activity.originals.prepare_original",
                 side_effect=OSError("synthetic-sensitive-filename"),
@@ -292,7 +288,7 @@ class ContextOriginals(TestCase):
         work = self.work()
         # Реальная запись файла, затем ошибка записи факта регистрации.
         with patch(
-            "activity.originals.DocumentEntry.objects.create",
+            "documents.originals.DocumentEntry.objects.create",
             side_effect=IntegrityError("synthetic"),
         ):
             response = self.client.post(
@@ -329,7 +325,7 @@ class ContextOriginals(TestCase):
             with (
                 self.subTest(name=name),
                 patch(
-                    "activity.originals.DocumentEntry.objects.create",
+                    "documents.originals.DocumentEntry.objects.create",
                     side_effect=IntegrityError("synthetic"),
                 ),
             ):
@@ -361,7 +357,7 @@ class ContextOriginals(TestCase):
         stream.read.side_effect = OSError("synthetic-sensitive")
         with (
             patch("django.db.models.fields.files.FieldFile.open", return_value=stream),
-            self.assertLogs("activity.originals", level="ERROR") as logged,
+            self.assertLogs("documents.originals", level="ERROR") as logged,
         ):
             response = self.client.get(route("document_preview", doc.pk))
         self.assertEqual(response.status_code, 503)
@@ -370,6 +366,7 @@ class ContextOriginals(TestCase):
 
     def test_failed_cleanup_reports_unpublished_file_without_database_record(self):
         from django.conf import settings
+
         from activity.originals import prepare_original
 
         def prepare(form, user):
@@ -383,7 +380,7 @@ class ContextOriginals(TestCase):
                 "django.db.models.fields.files.FieldFile.delete",
                 side_effect=OSError("synthetic"),
             ),
-            self.assertLogs("activity.originals", level="ERROR") as logged,
+            self.assertLogs("documents.originals", level="ERROR") as logged,
         ):
             response = self.client.post(
                 route("work_done"),
@@ -547,6 +544,7 @@ class ContextOriginals(TestCase):
 
     def test_second_preparation_failure_discards_unpublished_first_file(self):
         from django.conf import settings
+
         from activity.originals import prepare_original
 
         def prepare(form, user):

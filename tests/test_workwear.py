@@ -14,7 +14,7 @@ from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from activity.models import Organization
+from catalogs.models import Organization
 from personnel.models import Employee, PersonnelImport
 from workwear import services
 from workwear.models import WorkwearItem, WorkwearLine, WorkwearRequest
@@ -101,8 +101,22 @@ class WorkwearTests(TestCase):
             items or [self.item.pk],
         )
 
+    def test_card_http_variants(self):
+        endpoint = url("detail", self.req.pk)
+        fragment = self.client.get(endpoint, headers={"HX-Request": "true"})
+        self.assertTemplateUsed(fragment, "workwear/card.html")
+        self.assertTemplateNotUsed(fragment, "workwear/detail.html")
+        restored = self.client.get(
+            endpoint,
+            headers={"HX-Request": "true", "HX-History-Restore-Request": "true"},
+        )
+        self.assertTemplateUsed(restored, "workwear/detail.html")
+        for response in (fragment, restored):
+            self.assertIn("HX-Request", response["Vary"])
+            self.assertIn("HX-History-Restore-Request", response["Vary"])
+
     def test_create_and_registry(self):
-        self.assertRedirects(self.client.get(reverse("activity:home")), url("registry"))
+        self.assertRedirects(self.client.get(reverse("home")), url("registry"))
         self.assertEqual(self.client.get(url("registry")).status_code, 200)
         self.assertEqual(self.client.get(url("create")).status_code, 200)
         response = self.client.post(url("create"), {"organization": self.org.pk})

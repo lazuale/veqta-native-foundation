@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from activity.models import Organization
+from catalogs.models import Organization
 
 from .models import Employee, PersonnelImport
 

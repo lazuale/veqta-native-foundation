@@ -4,25 +4,24 @@ import json
 import os
 from datetime import timedelta
 from hashlib import sha256
-from django.conf import settings
 from pathlib import Path
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.utils import timezone
+
 from activity.models import (
-    Direction,
-    Document,
-    DocumentKind,
     OperationKind,
-    Organization,
     Request,
-    Site,
     Work,
-    WorkEntry,
     WorkDocument,
+    WorkEntry,
     WorkKind,
     WorkStatus,
 )
+from catalogs.models import Direction, Organization, Site
+from documents.models import Document, DocumentKind
 
 user = get_user_model().objects.create_user(
     "nf-browser",
@@ -32,7 +31,7 @@ user = get_user_model().objects.create_user(
 )
 user.user_permissions.add(
     *Permission.objects.filter(
-        content_type__app_label="activity",
+        content_type__app_label__in=["activity", "catalogs", "documents"],
         codename__in=[
             "view_work",
             "change_work",

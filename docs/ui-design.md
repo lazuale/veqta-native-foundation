@@ -75,7 +75,7 @@ flowchart TD
     J -->|"Нет"| L["Уведомление<br/>обновить GET, не повторять POST"]
 ```
 
-Код: [ui.js](../activity/static/activity/ui.js), обработчики
+Код: [ui.js](../static/veqta/ui.js), обработчики
 `htmx:before:request`, `htmx:after:swap`, `htmx:error`,
 `htmx:response:error`, `hidden.bs.modal` / `hidden.bs.offcanvas`.
 При неуспешном GET после подтверждённого POST показывается отдельная ошибка

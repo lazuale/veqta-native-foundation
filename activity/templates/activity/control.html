@@ -1,7 +1,7 @@
-{% extends "activity/base.html" %}
+{% extends "base.html" %}
 {% load static %}
 {% block extra_head %}
-<script src="{% static 'activity/vendor/chart.js/4.6.3/chart.umd.min.js' %}" defer></script>
+<script src="{% static 'veqta/vendor/chart.js/4.6.3/chart.umd.min.js' %}" defer></script>
 <script src="{% static 'activity/control_charts.js' %}" defer></script>
 {% endblock %}
 {% block title %}Контроль — VEQTA{% endblock %}
@@ -22,5 +22,5 @@
 <h2 class="section-title">Детализация запросов</h2>
 <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th scope="col">Работа</th><th scope="col">Адресат / предмет</th><th scope="col">Срок</th><th scope="col">Контроль</th></tr></thead>
 <tbody>{% for item in page %}<tr><td><a href="{% url 'activity:work_detail' item.work.pk %}">{{ item.work.display_name }}</a></td><td>{{ item.recipient }} — {{ item.subject }}</td><td>{{ item.due_date|date:"d.m.Y" }}</td><td>{{ item.next_check_at|date:"d.m H:i"|default:"—" }}</td></tr>{% empty %}<tr><td colspan="4">Запросов не найдено.</td></tr>{% endfor %}</tbody></table></div>
-{% include "activity/pagination.html" %}</section>
+{% include "components/pagination.html" %}</section>
 {% endblock %}

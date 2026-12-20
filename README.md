@@ -10,19 +10,21 @@
 
 | Изменение | Файл |
 | --- | --- |
-| Поля работы, запроса или документа | [activity/models.py](activity/models.py), [activity/forms.py](activity/forms.py) |
+| Поля работы или запроса | [activity/models.py](activity/models.py), [activity/forms.py](activity/forms.py) |
 | Действия с работой или запросом | [activity/work_views.py](activity/work_views.py) |
-| Загрузка, выдача, новая редакция | [activity/document_views.py](activity/document_views.py), [activity/originals.py](activity/originals.py) |
+| Архив, оригиналы, выдача | [documents/models.py](documents/models.py), [documents/forms.py](documents/forms.py), [documents/originals.py](documents/originals.py), [documents/views.py](documents/views.py) |
+| Связь оригинала и работы | [activity/document_views.py](activity/document_views.py), [activity/originals.py](activity/originals.py) |
 | Поиск, реестры, контроль | [activity/views.py](activity/views.py) |
 | Право доступа к объекту | [activity/access.py](activity/access.py) |
-| Управление пользователями, группами, справочниками | [accounts/admin.py](accounts/admin.py), [activity/admin.py](activity/admin.py) |
-| Разметка и оформление | [activity/templates/activity/](activity/templates/activity/), [desktop.css](activity/static/activity/desktop.css) |
+| Управление пользователями, группами, справочниками | [accounts/admin.py](accounts/admin.py), [catalogs/admin.py](catalogs/admin.py) |
+| Разметка и оформление | [activity/templates/activity/](activity/templates/activity/), [desktop.css](static/veqta/desktop.css) |
 | Кадровый импорт 1С | [personnel/imports.py](personnel/imports.py), [import_personnel](personnel/management/commands/import_personnel.py) |
 | Заявки СИЗ, массовый подбор и коррекция | [workwear/views.py](workwear/views.py), [workwear/services.py](workwear/services.py), [workwear/admin.py](workwear/admin.py) |
-| Динамика интерфейса | [ui.js](activity/static/activity/ui.js) |
+| Динамика интерфейса | [ui.js](static/veqta/ui.js) |
 
 Пользователи, группы и разрешения — Django auth. Схему БД определяют модели
-и миграции. Сохранение формы выполняет Django, в том числе при POST из HTMX.
+и миграции. Общие справочники принадлежат catalogs, архив — documents.
+Корневые templates и static/veqta используются всеми разделами. Сохранение формы выполняет Django, в том числе при POST из HTMX.
 
 ## Документация разработчика
 

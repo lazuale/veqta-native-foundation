@@ -62,6 +62,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "accounts.apps.AccountsConfig",
+    "catalogs.apps.CatalogsConfig",
+    "documents.apps.DocumentsConfig",
     "activity.apps.ActivityConfig",
     "personnel.apps.PersonnelConfig",
     "workwear.apps.WorkwearConfig",
@@ -80,7 +82,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -108,6 +110,7 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]
 # Закрытое локальное хранилище без публичного MEDIA; не допуск сетевого SMB.
 MAX_ORIGINAL_BYTES = (
     100 * 1024 * 1024
@@ -116,7 +119,7 @@ MEDIA_ROOT = BASE_DIR / "private" / "originals"
 if not MEDIA_ROOT.resolve().is_relative_to(BASE_DIR):
     raise ImproperlyConfigured("Private storage must remain inside NF.")
 LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "activity:home"
+LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
 SESSION_COOKIE_NAME = "veqta_nf_session"
 CSRF_COOKIE_NAME = "veqta_nf_csrf"

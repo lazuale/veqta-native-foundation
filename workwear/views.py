@@ -11,10 +11,13 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from personnel.models import Employee, PersonnelImport
+from shared.http import fragment
 
 from . import services
+from .access import can_select, require_change, require_read, require_select
 from .forms import (
     AddForm,
     IdListField,
@@ -26,37 +29,6 @@ from .forms import (
 )
 from .models import WorkwearLine, WorkwearRequest
 from .selection import resolve, search
-
-
-def has_read(user):
-    return user.has_perm("workwear.view_workwearrequest") or user.has_perm(
-        "workwear.change_workwearrequest"
-    )
-
-
-def require_read(user):
-    if not has_read(user):
-        raise PermissionDenied
-
-
-def require_change(user):
-    if not user.has_perm("workwear.change_workwearrequest"):
-        raise PermissionDenied
-
-
-def can_select(user):
-    return user.has_perms(
-        (
-            "workwear.change_workwearrequest",
-            "personnel.view_employee",
-            "workwear.view_workwearitem",
-        )
-    )
-
-
-def require_select(user):
-    if not can_select(user):
-        raise PermissionDenied
 
 
 def request_object(pk):
@@ -213,12 +185,9 @@ def card_context(
     }
 
 
+@vary_on_headers("HX-Request", "HX-History-Restore-Request")
 def render_card(request, req, **kwargs):
-    template = (
-        "workwear/card.html"
-        if request.headers.get("HX-Request") == "true"
-        else "workwear/detail.html"
-    )
+    template = "workwear/card.html" if fragment(request) else "workwear/detail.html"
     return render(request, template, card_context(request, req, **kwargs))
 
 

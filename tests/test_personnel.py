@@ -13,7 +13,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
-from activity.models import Organization
+from catalogs.models import Organization
 from personnel.imports import accept, parse
 from personnel.models import Employee, PersonnelImport, current_employees
 

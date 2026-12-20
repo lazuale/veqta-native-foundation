@@ -4,7 +4,6 @@ from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db.models import (
     Case,
     Count,
@@ -18,21 +17,20 @@ from django.db.models import (
 )
 from django.db.models.functions import Concat, TruncDate
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_headers
 
-from .access import (
-    can_correct_document,
-    can_manage,
-    can_read_document,
-    can_read_work,
-    require,
-)
-from .forms import ControlFilter, DocumentFilter, WorkFilter
+from documents.access import can_correct_document, can_read_document
+from documents.models import Document
+from documents.queries import document_match, document_queryset
+from shared.access import require
+from shared.http import fragment, page_context
+
+from .access import can_manage, can_read_work
+from .forms import ControlFilter, WorkFilter
 from .models import (
-    Document,
     Priority,
     Request,
     RequestStatus,
@@ -44,32 +42,11 @@ from .models import (
 )
 from .view_helpers import (
     change_lines,
-    document_match,
-    document_queryset,
     hx_target,
     lifecycle_anchor,
     safe_list_return,
     work_queryset,
 )
-
-
-@login_required
-@require_GET
-def home(request):
-    """Выбирает доступный раздел, а при наличии лишь права добавления — новую форму."""
-    if can_read_work(request.user):
-        return redirect("activity:work_list")
-    if can_read_document(request.user):
-        return redirect("activity:document_list")
-    if request.user.has_perm("workwear.view_workwearrequest") or request.user.has_perm(
-        "workwear.change_workwearrequest"
-    ):
-        return redirect("workwear:registry")
-    if request.user.has_perm("activity.add_work"):
-        return redirect("activity:work_create")
-    if request.user.has_perm("activity.add_document"):
-        return redirect("activity:document_create")
-    return render(request, "activity/home.html")
 
 
 def work_search(qs, term, include_documents):
@@ -150,25 +127,6 @@ def work_filters(qs, data, user):
     if data.get("q"):
         qs = work_search(qs, data["q"], can_read_document(user))
     return qs.distinct()
-
-
-def page_context(request, qs, size=25):
-    """Штатная пагинация; ссылки формирует тег querystring в шаблоне."""
-    page = Paginator(qs, size).get_page(request.GET.get("page"))
-    return {
-        "page": page,
-        "page_numbers": list(
-            page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1)
-        ),
-    }
-
-
-def fragment(request):
-    """Обычный GET и восстановление истории браузера возвращают полную страницу."""
-    return (
-        request.headers.get("HX-Request") == "true"
-        and request.headers.get("HX-History-Restore-Request") != "true"
-    )
 
 
 @login_required
@@ -305,52 +263,6 @@ def work_detail(request, pk):
 
 @login_required
 @require_GET
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
-def document_list(request):
-    """Архив с фильтрами метаданных и устойчивой сортировкой по ID при равенстве."""
-    require(can_read_document(request.user))
-    form = DocumentFilter(request.GET)
-    qs = document_queryset().order_by("-pk")
-    if form.is_valid():
-        data = form.cleaned_data
-        for field in ("direction", "document_kind", "document_date"):
-            if data.get(field):
-                qs = qs.filter(**{field: data[field]})
-        if data.get("organization"):
-            qs = qs.filter(organizations=data["organization"])
-        if data.get("site"):
-            qs = qs.filter(sites=data["site"])
-        if data.get("number"):
-            qs = qs.filter(number__icontains=data["number"])
-        if data.get("period_start"):
-            qs = qs.filter(period_end__gte=data["period_start"])
-        if data.get("period_end"):
-            qs = qs.filter(period_start__lte=data["period_end"])
-        if data.get("q"):
-            qs = qs.filter(document_match(data["q"]))
-        order = {
-            "old": ("pk",),
-            "date_desc": (F("document_date").desc(nulls_last=True), "-pk"),
-            "date_asc": (F("document_date").asc(nulls_last=True), "-pk"),
-        }.get(data["sort"], ("-pk",))
-        qs = qs.distinct().order_by(*order)
-    else:
-        qs = qs.none()
-    return render(
-        request,
-        "activity/document_results.html"
-        if fragment(request)
-        else "activity/document_list.html",
-        {
-            "form": form,
-            "return_url": request.get_full_path(),
-            **page_context(request, qs),
-        },
-    )
-
-
-@login_required
-@require_GET
 def document_detail(request, pk):
     """Обратные ссылки из текущих связей и истории доступны с правом чтения работ."""
     require(can_read_document(request.user))
@@ -371,7 +283,7 @@ def document_detail(request, pk):
         {
             "document": doc,
             "can_correct": can_correct_document(request.user, doc),
-            "back": safe_list_return(request, "activity:document_list"),
+            "back": safe_list_return(request, "documents:document_list"),
             "works": works,
             "revisions": document_queryset().filter(supersedes=doc),
             **paging,

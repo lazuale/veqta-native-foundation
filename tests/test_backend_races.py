@@ -2,14 +2,13 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connections
 from django.test import Client, TransactionTestCase
 from django.utils import timezone
+
 from activity.models import (
-    Direction,
-    Document,
-    DocumentKind,
     OperationKind,
     Request,
     RequestStatus,
@@ -17,9 +16,12 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from .test_workflows import actor, anchor, route, REGULAR
-from .test_backend_gate import emit
 from activity.view_helpers import request_anchor
+from catalogs.models import Direction
+from documents.models import Document, DocumentKind
+
+from .test_backend_gate import emit
+from .test_workflows import REGULAR, actor, anchor, route
 
 
 class RepeatedRaces(TransactionTestCase):

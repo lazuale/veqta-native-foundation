@@ -30,7 +30,7 @@ class Employee(models.Model):
     personnel_number = models.CharField("Табельный номер", max_length=64)
     full_name = models.CharField("ФИО", max_length=255)
     organization = models.ForeignKey(
-        "activity.Organization", on_delete=models.PROTECT, verbose_name="Организация"
+        "catalogs.Organization", on_delete=models.PROTECT, verbose_name="Организация"
     )
     position_name = models.CharField("Должность", max_length=255, blank=True)
     department_name = models.CharField("Подразделение", max_length=255, blank=True)

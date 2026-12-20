@@ -1,8 +1,8 @@
 <section id="document-results">
 <div class="card">
-<form method="get" action="{% url 'activity:document_list' %}" hx-get="{% url 'activity:document_list' %}" hx-target="#document-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#document-results-loading" hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select" hx-sync="#document-results:replace" class="filter-panel p-3">
+<form method="get" action="{% url 'documents:document_list' %}" hx-get="{% url 'documents:document_list' %}" hx-target="#document-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#document-results-loading" hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select" hx-sync="#document-results:replace" class="filter-panel p-3">
 <div class="row g-2 align-items-end">
-<div class="col"><label class="form-label" for="{{ form.q.id_for_label }}">Поиск</label><div class="input-group"><span class="input-group-text bg-white text-body-secondary">{% include "activity/icon.html" with name="search" only %}</span>{{ form.q }}</div></div>
+<div class="col"><label class="form-label" for="{{ form.q.id_for_label }}">Поиск</label><div class="input-group"><span class="input-group-text bg-white text-body-secondary">{% include "components/icon.html" with name="search" only %}</span>{{ form.q }}</div></div>
 <div class="col-3"><label class="form-label" for="{{ form.document_kind.id_for_label }}">Вид</label>{{ form.document_kind }}</div>
 <div class="col-2"><label class="form-label" for="{{ form.number.id_for_label }}">Номер</label>{{ form.number }}</div>
 <div class="col-auto filter-actions"><button type="submit" class="btn btn-outline-secondary">Найти</button></div>
@@ -12,7 +12,7 @@
 <div class="row g-2 mt-1">{% for field in form %}{% if field.name != 'sort' and field.name != 'q' and field.name != 'document_kind' and field.name != 'number' %}<div class="col-4"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endif %}{% endfor %}</div>
 </details>
 <div class="d-flex align-items-center gap-2"><label class="small text-body-secondary text-nowrap" for="{{ form.sort.id_for_label }}">Сортировка</label>{{ form.sort }}</div>
-  <a class="small filter-reset" href="{% url 'activity:document_list' %}">Сбросить</a>
+  <a class="small filter-reset" href="{% url 'documents:document_list' %}">Сбросить</a>
 </div>
 {% if form.errors %}<div class="text-danger" role="alert">{{ form.errors }}</div>{% endif %}
 
@@ -20,8 +20,8 @@
 <div class="registry-meta d-flex align-items-center justify-content-between border-top px-3 py-2"><span class="fw-semibold" role="status">Найдено: {{ page.paginator.count }}</span><span id="document-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span></div>
 <div class="table-responsive registry-table"><table class="table table-sm table-hover mb-0">
 <thead><tr><th scope="col" class="doc-name">Документ</th><th scope="col" class="doc-date">Дата оригинала</th><th scope="col" class="doc-registered">Регистрация</th><th scope="col" class="doc-revision">Редакция</th><th scope="col" class="doc-original">Оригинал</th></tr></thead>
-<tbody>{% for doc in page %}<tr><td><a class="record-link" href="{% url 'activity:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{% include "activity/icon.html" with name="file-text" only %} {{ doc.display_name }}</a></td><td>{{ doc.document_date|date:"d.m.Y"|default:"—" }}</td><td>{{ doc.registered_at|date:"d.m.Y" }}<div class="small">{{ doc.registrar.get_full_name|default:doc.registrar.username }}</div></td><td>{% if doc.supersedes_id %}Новая{% else %}—{% endif %}</td><td><div class="d-flex align-items-center flex-wrap gap-1">{% include "activity/preview_link.html" with original=doc compact=True %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:document_download' doc.pk %}">{% include "activity/icon.html" with name="download" only %} Скачать</a></div></td></tr>
+<tbody>{% for doc in page %}<tr><td><a class="record-link" href="{% url 'documents:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{% include "components/icon.html" with name="file-text" only %} {{ doc.display_name }}</a></td><td>{{ doc.document_date|date:"d.m.Y"|default:"—" }}</td><td>{{ doc.registered_at|date:"d.m.Y" }}<div class="small">{{ doc.registrar.get_full_name|default:doc.registrar.username }}</div></td><td>{% if doc.supersedes_id %}Новая{% else %}—{% endif %}</td><td><div class="d-flex align-items-center flex-wrap gap-1">{% include "documents/preview_link.html" with original=doc compact=True %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'documents:document_download' doc.pk %}">{% include "components/icon.html" with name="download" only %} Скачать</a></div></td></tr>
 {% empty %}<tr><td colspan="5" class="p-3 text-body-secondary">Документы не найдены.</td></tr>{% endfor %}</tbody></table></div>
 </div>
-{% include "activity/pagination.html" with target="#document-results" %}
+{% include "components/pagination.html" with target="#document-results" %}
 </section>

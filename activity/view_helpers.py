@@ -8,43 +8,37 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 
-from .access import can_correct_document, can_read_document, can_read_work, require
+from catalogs.models import Direction, Organization, Site
+from documents.access import can_correct_document, can_read_document
+from documents.models import Document, DocumentKind
+from documents.naming import document_name
+from documents.queries import document_match
+from shared.access import require
+
+from .access import can_read_work
 from .models import (
-    Direction,
-    Document,
-    DocumentKind,
     OperationKind,
-    Organization,
     Priority,
     Purpose,
-    Site,
     Work,
     WorkDocument,
     WorkEntry,
     WorkKind,
     WorkStatus,
 )
-from .naming import document_name, work_name
+from .naming import work_name
 
 
 def work_queryset():
     """Загружает связи, используемые при отображении названия и ответственного."""
     return Work.objects.select_related(
         "assignee", "creator", "direction", "operation_kind"
-    ).prefetch_related("organizations", "sites")
-
-
-def document_queryset():
-    """Загружает реквизиты и связи для списка и карточки оригинала."""
-    return Document.objects.select_related(
-        "registrar", "direction", "document_kind"
     ).prefetch_related("organizations", "sites")
 
 
@@ -61,7 +55,7 @@ def work_for_change(request, pk, *, lock=True):
 
 def doc_for_change(request, pk):
     """Проверяет право изменения и принадлежность регистрации либо право коррекции архива."""
-    require(request.user.has_perm("activity.change_document"))
+    require(request.user.has_perm("documents.change_document"))
     qs = (
         Document.objects.select_for_update()
         if request.method == "POST"
@@ -74,19 +68,6 @@ def doc_for_change(request, pk):
 
 def active(work):
     return work.status == WorkStatus.OPEN
-
-
-def document_match(term):
-    """Поиск только по метаданным, без чтения содержимого файла."""
-    return (
-        Q(number__icontains=term)
-        | Q(original_name__icontains=term)
-        | Q(context_note__icontains=term)
-        | Q(direction__name__icontains=term)
-        | Q(document_kind__name__icontains=term)
-        | Q(organizations__name__icontains=term)
-        | Q(sites__name__icontains=term)
-    )
 
 
 def form_submitted(request, form):
@@ -321,7 +302,7 @@ def safe_list_return(request, list_name):
     if can_read_work(request.user):
         registries.append(reverse("activity:work_list"))
     if can_read_document(request.user):
-        registries.append(reverse("activity:document_list"))
+        registries.append(reverse("documents:document_list"))
     return (
         target
         if any(target == path or target.startswith(path + "?") for path in registries)
@@ -341,11 +322,11 @@ def work_back(work, request):
 
 def doc_back(document, request):
     """Ссылка на оригинал с адресом исходного разрешённого реестра."""
-    path = reverse("activity:document_detail", args=[document.pk])
+    path = reverse("documents:document_detail", args=[document.pk])
     return (
         path
         + "?"
-        + urlencode({"return": safe_list_return(request, "activity:document_list")})
+        + urlencode({"return": safe_list_return(request, "documents:document_list")})
     )
 
 
@@ -357,11 +338,11 @@ def work_saved(request, work):
             return variant(
                 HttpResponse('<div data-action-saved role="status">Сохранено.</div>')
             )
-        return variant(HttpResponse(headers={"HX-Redirect": reverse("activity:home")}))
+        return variant(HttpResponse(headers={"HX-Redirect": reverse("home")}))
     return (
         redirect(work_back(work, request))
         if can_read_work(request.user)
-        else redirect("activity:home")
+        else redirect("home")
     )
 
 
@@ -371,7 +352,7 @@ def document_saved(request, document):
     return (
         redirect(doc_back(document, request))
         if can_read_document(request.user)
-        else redirect("activity:home")
+        else redirect("home")
     )
 
 

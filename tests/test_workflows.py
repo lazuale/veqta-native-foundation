@@ -12,11 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from activity.models import (
-    Direction,
-    Document,
-    DocumentKind,
     OperationKind,
-    Organization,
     Request,
     RequestStatus,
     Work,
@@ -24,13 +20,15 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
+from catalogs.models import Direction, Organization
+from documents.models import Document, DocumentKind
 
 
 def actor(username, *codenames, **kwargs):
     user = get_user_model().objects.create_user(username, **kwargs)
     user.user_permissions.add(
         *Permission.objects.filter(
-            content_type__app_label="activity",
+            content_type__app_label__in=["activity", "catalogs", "documents"],
             codename__in=codenames,
         )
     )
@@ -48,7 +46,12 @@ REGULAR = (
 
 
 def route(name, *args):
-    return reverse("activity:" + name, args=args)
+    return reverse(
+        "home"
+        if name == "home"
+        else ("documents:" if name.startswith("document_") else "activity:") + name,
+        args=args,
+    )
 
 
 def anchor(work):
@@ -441,7 +444,7 @@ class Workflows(TestCase):
         )
         self.assertEqual(
             self.client.get(
-                reverse("admin:activity_direction_delete", args=[self.direction.pk])
+                reverse("admin:catalogs_direction_delete", args=[self.direction.pk])
             ).status_code,
             403,
         )
@@ -548,14 +551,16 @@ class Workflows(TestCase):
 
     def test_work_history_failure_rolls_back_state(self):
         work = self.make_work(self.a)
-        with patch(
-            "activity.work_views.record",
-            side_effect=IntegrityError("synthetic failed history"),
+        with (
+            patch(
+                "activity.work_views.record",
+                side_effect=IntegrityError("synthetic failed history"),
+            ),
+            self.assertRaises(IntegrityError),
         ):
-            with self.assertRaises(IntegrityError):
-                self.client.post(
-                    route("work_complete", work.pk), {"text": "Итог", "anchor": 0}
-                )
+            self.client.post(
+                route("work_complete", work.pk), {"text": "Итог", "anchor": 0}
+            )
         work.refresh_from_db()
         self.assertEqual(work.status, WorkStatus.OPEN)
         self.assertFalse(work.entries.exists())

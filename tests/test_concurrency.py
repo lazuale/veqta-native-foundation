@@ -9,7 +9,6 @@ from django.test import Client, TransactionTestCase
 from django.utils import timezone
 
 from activity.models import (
-    Direction,
     OperationKind,
     Request,
     RequestStatus,
@@ -18,6 +17,8 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
+from catalogs.models import Direction
+
 from .test_workflows import REGULAR, actor, route
 
 

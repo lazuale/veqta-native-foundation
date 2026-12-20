@@ -14,17 +14,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from activity.forms import ControlFilter, WorkFilter
-from activity.models import (
-    Direction,
-    Document,
-    DocumentKind,
-    OperationKind,
-    Request,
-    Work,
-    WorkDocument,
-    WorkStatus,
-)
-from .test_workflows import actor, route, REGULAR, anchor
+from activity.models import OperationKind, Work, WorkDocument, WorkStatus
+from catalogs.models import Direction
+from documents.models import Document, DocumentKind
+
+from .test_workflows import REGULAR, actor, anchor, route
 
 
 class SupplementaryBusinessChecks(TestCase):
@@ -143,7 +137,7 @@ class SupplementaryBusinessChecks(TestCase):
     def test_admin_catalog_lifecycle_and_stable_code(self):
         self.client.force_login(self.cat)
         r = self.client.post(
-            reverse("admin:activity_direction_add"),
+            reverse("admin:catalogs_direction_add"),
             {
                 "code": "review",
                 "name": "Категория проверки",
@@ -155,7 +149,7 @@ class SupplementaryBusinessChecks(TestCase):
         obj = Direction.objects.get(code="review")
         self.assertEqual(
             self.client.post(
-                reverse("admin:activity_direction_change", args=[obj.pk]),
+                reverse("admin:catalogs_direction_change", args=[obj.pk]),
                 {"code": "forged", "name": "Новое название", "_save": "1"},
             ).status_code,
             302,
@@ -173,7 +167,7 @@ class SupplementaryBusinessChecks(TestCase):
         self.client.force_login(self.cat)
         self.assertEqual(
             self.client.post(
-                reverse("admin:activity_direction_change", args=[obj.pk]),
+                reverse("admin:catalogs_direction_change", args=[obj.pk]),
                 {"name": "Новое название", "is_active": "on", "_save": "1"},
             ).status_code,
             302,

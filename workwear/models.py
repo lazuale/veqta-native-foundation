@@ -29,7 +29,7 @@ class WorkwearRequest(models.Model):
     """Факт запроса, а не факт выдачи. Черновик определяется отсутствием регистрации."""
 
     organization = models.ForeignKey(
-        "activity.Organization", on_delete=models.PROTECT, verbose_name="Организация"
+        "catalogs.Organization", on_delete=models.PROTECT, verbose_name="Организация"
     )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

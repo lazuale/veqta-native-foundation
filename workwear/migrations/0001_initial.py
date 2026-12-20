@@ -6,7 +6,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
     initial = True
     dependencies = [
-        ("activity", "0002_organization_external_id"),
+        ("catalogs", "0001_initial"),
         ("personnel", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
@@ -34,7 +34,7 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField("Создана", auto_now_add=True)),
                 ("request_date", models.DateField("Дата заявки", null=True, blank=True)),
                 ("registered_at", models.DateTimeField("Время регистрации", null=True, blank=True)),
-                ("organization", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="activity.organization", verbose_name="Организация")),
+                ("organization", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="catalogs.organization", verbose_name="Организация")),
                 ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL, related_name="created_workwear_requests", verbose_name="Автор")),
                 ("registered_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL, related_name="registered_workwear_requests", verbose_name="Регистратор", null=True, blank=True)),
             ],

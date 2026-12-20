@@ -1,9 +1,9 @@
-{% extends "activity/base.html" %}
+{% extends "base.html" %}
 {% block title %}Спецодежда — VEQTA{% endblock %}
 {% block content %}
 <header class="page-heading d-flex align-items-center justify-content-between gap-2 mb-3">
   <h1 class="page-title mb-0">Спецодежда</h1>
-  {% if perms.workwear.add_workwearrequest %}<a class="btn btn-primary" href="{% url 'workwear:create' %}">{% include "activity/icon.html" with name="plus" only %} Новая заявка</a>{% endif %}
+  {% if perms.workwear.add_workwearrequest %}<a class="btn btn-primary" href="{% url 'workwear:create' %}">{% include "components/icon.html" with name="plus" only %} Новая заявка</a>{% endif %}
 </header>
 <div class="card">
   <form method="get" class="filter-panel p-3 row g-2 align-items-end">
@@ -22,5 +22,5 @@
     </table>
   </div>
 </div>
-{% include "activity/pagination.html" with page=page_obj %}
+{% include "components/pagination.html" with page=page_obj %}
 {% endblock %}

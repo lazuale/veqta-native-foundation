@@ -1,78 +1,37 @@
 from django import forms
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db.models import Q
 from django.utils import timezone
 
-from .access import can_read_document, eligible_assignees, require
-from .models import (
-    Direction,
-    Document,
-    DocumentKind,
-    OperationKind,
-    Organization,
-    Priority,
-    Request,
-    Site,
-    Work,
-    WorkStatus,
-)
+from catalogs.forms import FilterForm, catalog_choices
+from catalogs.models import Direction, Organization, Site
+from documents.access import can_read_document
+from documents.forms import DocumentForm
+from documents.models import Document
+from documents.queries import documents_for_choice
+from shared.access import require
+from shared.forms import StyledForm as BootstrapForm
+from shared.forms import date_widget, datetime_widget
+
+from .access import eligible_assignees
+from .models import OperationKind, Priority, Request, Work, WorkStatus
 
 
-class StyledForm:
-    """Только оформление обычных полей Django средствами Bootstrap."""
+class StyledForm(BootstrapForm):
+    """Поля выбора архива не передают полный справочник Tom Select."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
-            if isinstance(field, forms.ModelMultipleChoiceField) and (
+            if isinstance(field, forms.ModelChoiceField) and (
                 field.queryset is not None and field.queryset.model is Document
             ):
-                field.widget = forms.CheckboxSelectMultiple(choices=field.choices)
-            if isinstance(field.widget, forms.HiddenInput):
-                continue
-            if isinstance(
-                field.widget, (forms.CheckboxInput, forms.CheckboxSelectMultiple)
-            ):
-                field.widget.attrs.setdefault("class", "form-check-input")
-            elif isinstance(field.widget, forms.Select):
-                field.widget.attrs.setdefault("class", "form-select")
-                if isinstance(field, forms.ModelChoiceField) and (
-                    field.queryset is None or field.queryset.model is not Document
-                ):
-                    field.widget.attrs["data-searchable-select"] = "true"
-            else:
-                field.widget.attrs.setdefault("class", "form-control")
-            if isinstance(field.widget, forms.Textarea):
-                field.widget.attrs["rows"] = 3
-
-
-def date_widget():
-    return forms.DateInput(format="%Y-%m-%d", attrs={"type": "date", "lang": "ru-RU"})
-
-
-def datetime_widget():
-    return forms.DateTimeInput(
-        format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local", "lang": "ru-RU"}
-    )
-
-
-def catalog_choices(form, field, model):
-    """Активные значения справочника и уже выбранные значения существующего объекта."""
-    if field not in form.fields:
-        return
-    current = []
-    if form.instance.pk:
-        value = getattr(form.instance, field)
-        current = (
-            list(value.values_list("pk", flat=True))
-            if hasattr(value, "all")
-            else [value.pk]
-        )
-    form.fields[field].queryset = model.objects.filter(
-        Q(is_active=True) | Q(pk__in=current)
-    ).order_by("name", "pk")
+                if isinstance(field, forms.ModelMultipleChoiceField):
+                    field.widget = forms.CheckboxSelectMultiple(
+                        choices=field.choices, attrs={"class": "form-check-input"}
+                    )
+                else:
+                    field.widget.attrs.pop("data-searchable-select", None)
 
 
 def future_occurrence(data, on, at):
@@ -174,15 +133,6 @@ class WorkForm(StyledForm, forms.ModelForm):
                 self.fields["basis"].queryset = documents_for_choice()
             else:
                 self.fields.pop("basis")
-
-
-def documents_for_choice():
-    """Полный набор допустимых ID для проверки форм; не страница выбора."""
-    return (
-        Document.objects.select_related("direction", "document_kind")
-        .prefetch_related("organizations", "sites")
-        .order_by("-pk")
-    )
 
 
 class CompletedWorkForm(WorkForm):
@@ -389,58 +339,6 @@ class RequestControlForm(AttentionForm):
         return data
 
 
-class DocumentForm(StyledForm, forms.ModelForm):
-    """При исправлении исключает поле файла, сохраняя исходные байты."""
-
-    reason = forms.CharField(
-        label="Причина исправления", widget=forms.Textarea, required=False
-    )
-
-    class Meta:
-        model = Document
-        fields = [
-            "file",
-            "direction",
-            "document_kind",
-            "number",
-            "document_date",
-            "organizations",
-            "sites",
-            "period_start",
-            "period_end",
-            "context_note",
-        ]
-        widgets = {
-            "document_date": date_widget(),
-            "period_start": date_widget(),
-            "period_end": date_widget(),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        for name, model in (
-            ("direction", Direction),
-            ("document_kind", DocumentKind),
-            ("organizations", Organization),
-            ("sites", Site),
-        ):
-            catalog_choices(self, name, model)
-        if self.instance.pk:
-            self.fields.pop("file")
-            self.fields["reason"].required = True
-        else:
-            self.fields.pop("reason")
-
-    def clean_file(self):
-        upload = self.cleaned_data["file"]
-        if upload.size > settings.MAX_ORIGINAL_BYTES:
-            raise ValidationError(
-                "Размер оригинала превышает допустимый предел (%(size)s байт).",
-                params={"size": settings.MAX_ORIGINAL_BYTES},
-            )
-        return upload
-
-
 class ContextOriginalForm(DocumentForm):
     """Форма оригинала, контекст которой наследуется от работы."""
 
@@ -455,7 +353,7 @@ def configure_inline_uploads(form, user, slots):
     allowed = set()
     for slot in slots:
         prefix = f"new_{slot}"
-        if slot not in form.fields or not user.has_perm("activity.add_document"):
+        if slot not in form.fields or not user.has_perm("documents.add_document"):
             continue
         allowed.add(prefix)
         if slot == "basis":
@@ -501,38 +399,6 @@ class CorrectEntryForm(StyledForm, forms.Form):
     """Текст уточнения; ссылка на исправляемый объект берётся из URL."""
 
     text = forms.CharField(label="Исправление и причина", widget=forms.Textarea)
-
-
-class FilterForm(StyledForm, forms.Form):
-    """Общие GET-фильтры реестров; новые записи через эту форму не создаются."""
-
-    q = forms.CharField(label="Поиск", required=False, max_length=200)
-    direction = forms.ModelChoiceField(
-        label="Направление", queryset=Direction.objects.order_by("name"), required=False
-    )
-    organization = forms.ModelChoiceField(
-        label="Организация",
-        queryset=Organization.objects.order_by("name"),
-        required=False,
-    )
-    site = forms.ModelChoiceField(
-        label="Участок", queryset=Site.objects.order_by("name"), required=False
-    )
-    period_start = forms.DateField(
-        label="Период с", required=False, widget=date_widget()
-    )
-    period_end = forms.DateField(
-        label="Период по", required=False, widget=date_widget()
-    )
-
-    def clean(self):
-        data = super().clean()
-        start, end = data.get("period_start"), data.get("period_end")
-        if start and end and start > end:
-            self.add_error(
-                "period_end", "Окончание периода не может быть раньше начала."
-            )
-        return data
 
 
 class WorkFilter(FilterForm):
@@ -587,30 +453,6 @@ class WorkFilter(FilterForm):
             ("no_due", "Без срока"),
         ],
         required=False,
-    )
-
-
-class DocumentFilter(FilterForm):
-    """Фильтры реквизитов и даты самого документа, а не момента регистрации."""
-
-    sort = forms.ChoiceField(
-        label="Сортировка",
-        required=False,
-        choices=[
-            ("", "Новые регистрации"),
-            ("old", "Старые регистрации"),
-            ("date_desc", "Дата оригинала: новые"),
-            ("date_asc", "Дата оригинала: старые"),
-        ],
-    )
-    document_kind = forms.ModelChoiceField(
-        label="Вид документа",
-        queryset=DocumentKind.objects.order_by("name"),
-        required=False,
-    )
-    number = forms.CharField(label="Номер", required=False, max_length=255)
-    document_date = forms.DateField(
-        label="Дата документа", required=False, widget=date_widget()
     )
 
 

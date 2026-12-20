@@ -7,15 +7,9 @@ from zoneinfo import ZoneInfo
 from django.test import TestCase
 from django.utils import timezone
 
-from activity.models import (
-    Direction,
-    OperationKind,
-    Organization,
-    Work,
-    WorkEntry,
-    WorkKind,
-    WorkStatus,
-)
+from activity.models import OperationKind, Work, WorkEntry, WorkKind, WorkStatus
+from catalogs.models import Direction, Organization
+
 from .test_workflows import actor, route
 
 

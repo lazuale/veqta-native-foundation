@@ -116,7 +116,7 @@ async function main() {
     await page.waitForFunction(() => new URL(location.href).searchParams.get("focus")==="waiting");
     assert.equal(new URL(page.url()).searchParams.get("scope"),"all");
     assert.equal(new URL(page.url()).searchParams.get("q"),"Путевые");
-    const iconResponse = await page.request.get(root+"/static/activity/vendor/lucide/0.456.0/icons.svg");
+    const iconResponse = await page.request.get(root+"/static/veqta/vendor/lucide/0.456.0/icons.svg");
     assert.equal(iconResponse.status(),200);
     assert.match(await iconResponse.text(), /id="clipboard-list"/);
     await go(`/works/${seed.work}/`);

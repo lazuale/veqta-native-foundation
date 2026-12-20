@@ -1,15 +1,10 @@
 from django.test import TestCase
 
-from activity.models import (
-    Direction,
-    Document,
-    DocumentKind,
-    OperationKind,
-    Work,
-    WorkDocument,
-    WorkEntry,
-)
-from .test_workflows import actor, REGULAR, route
+from activity.models import OperationKind, Work, WorkDocument, WorkEntry
+from catalogs.models import Direction
+from documents.models import Document, DocumentKind
+
+from .test_workflows import REGULAR, actor, route
 
 
 class DocumentPickerTests(TestCase):

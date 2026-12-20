@@ -4,7 +4,6 @@ from . import document_views, views, work_views
 
 app_name = "activity"
 urlpatterns = [
-    path("", views.home, name="home"),
     path("works/", views.work_list, name="work_list"),
     path("works/new/", work_views.work_create, name="work_create"),
     path("works/done/", work_views.work_create, {"completed": True}, name="work_done"),
@@ -64,28 +63,6 @@ urlpatterns = [
         "works/<int:pk>/attachment/<int:link_pk>/correct/",
         document_views.attachment_correct,
         name="attachment_correct",
-    ),
-    path("documents/", views.document_list, name="document_list"),
-    path("documents/new/", document_views.document_create, name="document_create"),
-    path("documents/<int:pk>/", views.document_detail, name="document_detail"),
-    path(
-        "documents/<int:pk>/preview/",
-        document_views.document_download,
-        {"preview": True},
-        name="document_preview",
-    ),
-    path(
-        "documents/<int:pk>/download/",
-        document_views.document_download,
-        name="document_download",
-    ),
-    path(
-        "documents/<int:pk>/edit/", document_views.document_edit, name="document_edit"
-    ),
-    path(
-        "documents/<int:previous_pk>/revision/",
-        document_views.document_create,
-        name="document_revision",
     ),
     path("control/", views.control, name="control"),
 ]

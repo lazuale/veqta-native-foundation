@@ -3,24 +3,21 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, transaction
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_http_methods
 
-from .access import can_manage, can_read_document, require
-from .forms import AttachmentForm, CorrectEntryForm, DocumentForm
-from .models import (
-    Document,
-    DocumentEntry,
-    DocumentKindOfEntry,
-    Purpose,
-    Work,
-    WorkDocument,
-    WorkKind,
-)
-from .originals import log_original_failure, store_original
-from .preview import matches_signature, preview_type
+from documents.access import can_read_document
+from documents.forms import DocumentForm
+from documents.models import DocumentEntry, DocumentKindOfEntry
+from documents.originals import log_original_failure, store_original
+from documents.queries import document_queryset
+from shared.access import require
+
+from .access import can_manage
+from .forms import AttachmentForm, CorrectEntryForm
+from .models import Purpose, Work, WorkDocument, WorkKind
 from .view_helpers import (
     action_shell,
     active,
@@ -28,7 +25,6 @@ from .view_helpers import (
     current_values,
     doc_back,
     doc_for_change,
-    document_queryset,
     document_saved,
     form_page,
     form_submitted,
@@ -42,63 +38,10 @@ from .view_helpers import (
 
 
 @login_required
-@require_GET
-def document_download(request, pk, preview=False):
-    """Выдаёт оригинал после проверки права чтения; inline только для разрешённых форматов."""
-    require(can_read_document(request.user))
-    doc = get_object_or_404(Document, pk=pk)
-    media_type = (
-        preview_type(doc.original_name) if preview else "application/octet-stream"
-    )
-    if media_type is None:
-        return HttpResponse(
-            "Просмотр этого формата не поддерживается.",
-            status=415,
-            content_type="text/plain; charset=utf-8",
-        )
-    try:
-        stream = doc.file.open("rb")
-    except OSError as error:
-        log_original_failure("Open original", error, document_id=doc.pk)
-        return HttpResponse(
-            "Оригинал недоступен. Обратитесь к администратору.", status=503
-        )
-    if preview:
-        try:
-            valid = matches_signature(media_type, stream.read(16))
-            stream.seek(0)
-        except OSError as error:
-            stream.close()
-            log_original_failure("Read original preview", error, document_id=doc.pk)
-            return HttpResponse("Оригинал недоступен.", status=503)
-        if not valid:
-            stream.close()
-            return HttpResponse(
-                "Формат оригинала не подтверждён.",
-                status=415,
-                content_type="text/plain; charset=utf-8",
-            )
-    response = FileResponse(
-        stream,
-        as_attachment=not preview,
-        filename=doc.original_name,
-        content_type=media_type,
-    )
-    response["X-Content-Type-Options"] = "nosniff"
-    if preview:
-        response["Content-Security-Policy"] = (
-            "script-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-        )
-        response["Referrer-Policy"] = "no-referrer"
-    response["Cache-Control"] = "private, no-store"
-    return response
-
-
-@login_required
 @require_http_methods(["GET", "POST"])
 def document_create(request, previous_pk=None, work_pk=None, purpose=None):
     """Самостоятельная регистрация, новая редакция или регистрация с последующей привязкой."""
-    require(request.user.has_perm("activity.add_document"))
+    require(request.user.has_perm("documents.add_document"))
     previous = None
     work = None
     initial = {}
@@ -181,7 +124,7 @@ def document_create(request, previous_pk=None, work_pk=None, purpose=None):
         else (
             doc_back(previous, request)
             if previous
-            else reverse("activity:document_list")
+            else reverse("documents:document_list")
         )
     )
     return form_page(

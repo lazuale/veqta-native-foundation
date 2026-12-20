@@ -4,7 +4,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     initial = True
-    dependencies = [("activity", "0002_organization_external_id")]
+    dependencies = [("catalogs", "0001_initial")]
     operations = [
         migrations.CreateModel(
             name="PersonnelImport",
@@ -30,7 +30,7 @@ class Migration(migrations.Migration):
                 ("full_name", models.CharField("ФИО", max_length=255)),
                 ("position_name", models.CharField("Должность", max_length=255, blank=True)),
                 ("department_name", models.CharField("Подразделение", max_length=255, blank=True)),
-                ("organization", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="activity.organization", verbose_name="Организация")),
+                ("organization", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="catalogs.organization", verbose_name="Организация")),
                 ("last_seen_import", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="personnel.personnelimport", verbose_name="Последняя выгрузка")),
             ],
             options={

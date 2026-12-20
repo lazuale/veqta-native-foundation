@@ -1,6 +1,9 @@
 # Декларативные атрибуты моделей и форм Django предусмотрены штатным API.
 [lint.per-file-ignores]
 "activity/models.py" = ["RUF012"]
+"documents/models.py" = ["RUF012"]
+"documents/forms.py" = ["RUF012"]
+"catalogs/forms.py" = ["RUF012"]
 "activity/forms.py" = ["RUF012"]
 "personnel/models.py" = ["RUF012"]
 "workwear/models.py" = ["RUF012"]

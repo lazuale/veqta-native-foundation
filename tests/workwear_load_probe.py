@@ -13,7 +13,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from activity.models import Organization
+from catalogs.models import Organization
 from personnel import imports
 from personnel.models import Employee
 from workwear.models import WorkwearItem, WorkwearRequest

@@ -1,4 +1,4 @@
-{% extends "activity/base.html" %}
+{% extends "base.html" %}
 {% block title %}История запросов — VEQTA{% endblock %}
 {% block content %}
 <a class="small text-body-secondary" href="{% url 'workwear:registry' %}">← Спецодежда</a>
@@ -14,5 +14,5 @@
     </tr>{% empty %}<tr><td colspan="4" class="text-body-secondary">Запросов нет.</td></tr>{% endfor %}</tbody>
   </table></div>
 </div>
-{% include "activity/pagination.html" with page=page_obj %}
+{% include "components/pagination.html" with page=page_obj %}
 {% endblock %}

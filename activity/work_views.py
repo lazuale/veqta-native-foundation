@@ -6,7 +6,9 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .access import can_manage, require
+from shared.access import require
+
+from .access import can_manage
 from .forms import (
     AnswerForm,
     AssignmentForm,
@@ -65,7 +67,7 @@ def work_create(request, completed=False):
                             request,
                             "Уже выполнено" if completed else "Новая работа",
                             form,
-                            back=reverse("activity:home"),
+                            back=reverse("home"),
                         )
                     work = form.save(commit=False)
                     # Уже выполненная работа создаётся сразу закрытой, без фиктивного перехода.
@@ -110,7 +112,7 @@ def work_create(request, completed=False):
         request,
         "Уже выполнено" if completed else "Новая работа",
         form,
-        back=reverse("activity:home"),
+        back=reverse("home"),
     )
 
 

@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 
-from activity.models import Organization
+from catalogs.models import Organization
 from personnel.models import Employee, PersonnelImport
 from workwear.models import WorkwearItem, WorkwearRequest
 

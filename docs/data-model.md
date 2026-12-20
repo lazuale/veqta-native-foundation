@@ -1,6 +1,7 @@
 # Модель данных
 
-Источник схемы — модели и миграции [activity](../activity/models.py),
+Источник схемы — модели и миграции [activity](../activity/models.py), [catalogs](../catalogs/models.py),
+[documents](../documents/models.py),
 [personnel](../personnel/models.py) и [workwear](../workwear/models.py).
 Названия таблиц следуют стандартному соглашению Django.
 
@@ -50,17 +51,17 @@ erDiagram
 
 | Модель | Физическая таблица | Назначение |
 | --- | --- | --- |
-| Direction | activity_direction | Направление работ и архива |
+| Direction | catalogs_direction | Направление работ и архива |
 | OperationKind | activity_operationkind | Вид операции |
-| DocumentKind | activity_documentkind | Вид документа |
-| Organization | activity_organization | Организация |
-| Site | activity_site | Участок |
+| DocumentKind | documents_documentkind | Вид документа |
+| Organization | catalogs_organization | Организация |
+| Site | catalogs_site | Участок |
 | Work | activity_work | Текущее состояние и реквизиты работы |
 | Request | activity_request | Запрос внешнему адресату и состояние ответа |
-| Document | activity_document | Регистрация закрытого файла и его реквизиты |
+| Document | documents_document | Регистрация закрытого файла и его реквизиты |
 | WorkDocument | activity_workdocument | Текущая связь оригинала и работы с назначением |
 | WorkEntry | activity_workentry | Факт действия, ссылки на оригиналы, уточнения |
-| DocumentEntry | activity_documententry | Регистрация или исправление реквизитов оригинала |
+| DocumentEntry | documents_documententry | Регистрация или исправление реквизитов оригинала |
 
 | PersonnelImport | personnel_personnelimport | Принятая полная кадровая выгрузка |
 | Employee | personnel_employee | Идентичность и текущие кадровые сведения |
@@ -74,8 +75,8 @@ erDiagram
 | --- | --- |
 | activity_work_organizations | Work / Organization |
 | activity_work_sites | Work / Site |
-| activity_document_organizations | Document / Organization |
-| activity_document_sites | Document / Site |
+| documents_document_organizations | Document / Organization |
+| documents_document_sites | Document / Site |
 | activity_workentry_documents | WorkEntry / Document |
 
 21 таблица предметной области и 10 системных, включая accounts_user,

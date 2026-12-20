@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
-from activity.admin import CodedCatalogAdmin
+from catalogs.admin import CodedCatalogAdmin
 
 from .models import WorkwearItem, WorkwearLine, WorkwearRequest
 

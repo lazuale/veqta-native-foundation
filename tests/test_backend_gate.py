@@ -19,16 +19,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from activity.models import (
-    Direction,
-    Document,
-    DocumentEntry,
-    DocumentKind,
     OperationKind,
-    Organization,
     Purpose,
     Request,
     RequestStatus,
-    Site,
     Work,
     WorkDocument,
     WorkEntry,
@@ -36,7 +30,18 @@ from activity.models import (
     WorkStatus,
 )
 from activity.view_helpers import request_anchor
-from .test_workflows import actor, anchor, route, REGULAR
+from catalogs.models import Direction, Organization, Site
+from documents.models import Document, DocumentEntry, DocumentKind
+
+from .test_workflows import REGULAR, actor, anchor, route
+
+
+def department_models(**kwargs):
+    return [
+        model
+        for label in ("catalogs", "documents", "activity")
+        for model in apps.get_app_config(label).get_models(**kwargs)
+    ]
 
 
 def emit(name, **values):
@@ -168,9 +173,7 @@ class BackendGate(TestCase):
     def snapshot(self):
         return {
             m._meta.db_table: list(m.objects.order_by("pk").values())
-            for m in apps.get_app_config("activity").get_models(
-                include_auto_created=True
-            )
+            for m in department_models(include_auto_created=True)
         }
 
     def data(self, **overrides):
@@ -216,9 +219,17 @@ class BackendGate(TestCase):
             ("document_revision", (self.d.pk,), "rev", True),
             ("control", (), "control", False),
         ]
-        from activity.urls import urlpatterns
+        from activity.urls import urlpatterns as work_patterns
+        from config.document_urls import urlpatterns as document_patterns
 
-        self.assertCountEqual([r[0] for r in rows], [p.name for p in urlpatterns])
+        self.assertCountEqual(
+            [r[0] for r in rows],
+            [
+                "home",
+                *(p.name for p in work_patterns),
+                *(p.name for p in document_patterns),
+            ],
+        )
         # Ответственный, коллега, руководитель с базовыми правами, отдельные профили полномочий.
         definitions = [
             ("no-rights", (), False, False),
@@ -654,8 +665,8 @@ class BackendGate(TestCase):
         self.assertFalse(self.w.attachments.filter(document=kept).exists())
         self.assertEqual(kept.file.storage.open(kept.file.name).read(), b"preserve")
         # Искажаем прочитанные байты: запись регистрации в БД не должна появиться.
-        from django.core.files.storage import FileSystemStorage
         from django.core.files.base import ContentFile
+        from django.core.files.storage import FileSystemStorage
 
         old = Document.objects.count()
         with patch.object(FileSystemStorage, "_open", return_value=ContentFile(b"bad")):
@@ -903,20 +914,14 @@ class BackendGate(TestCase):
         self.assertEqual(
             cm.exception.__cause__.diag.constraint_name, "work_document_purpose_unique"
         )
-        expected = {
-            c.name
-            for m in apps.get_app_config("activity").get_models()
-            for c in m._meta.constraints
-        }
+        expected = {c.name for m in department_models() for c in m._meta.constraints}
         self.assertEqual(
             expected, {row[0] for row in cases} | {"work_document_purpose_unique"}
         )
         emit("named-constraints", count=len(expected), names=sorted(expected))
 
     def test_each_physical_fk_and_m2m_uniqueness(self):
-        models = list(
-            apps.get_app_config("activity").get_models(include_auto_created=True)
-        )
+        models = list(department_models(include_auto_created=True))
         tables = {m._meta.db_table for m in models}
         self.assertEqual(len(tables), 16)
         expected = {
@@ -939,19 +944,22 @@ class BackendGate(TestCase):
 
         for constraint, table, column, target in rows:
             with self.subTest(fk=constraint):
-                with self.assertRaises(IntegrityError) as cm, transaction.atomic():
-                    with connection.cursor() as cur:
-                        cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
-                        cur.execute(
-                            sql.SQL(
-                                "UPDATE {} SET {}=%s WHERE id=(SELECT min(id) FROM {})"
-                            ).format(
-                                sql.Identifier(table),
-                                sql.Identifier(column),
-                                sql.Identifier(table),
-                            ),
-                            [-123456],
-                        )
+                with (
+                    self.assertRaises(IntegrityError) as cm,
+                    transaction.atomic(),
+                    connection.cursor() as cur,
+                ):
+                    cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
+                    cur.execute(
+                        sql.SQL(
+                            "UPDATE {} SET {}=%s WHERE id=(SELECT min(id) FROM {})"
+                        ).format(
+                            sql.Identifier(table),
+                            sql.Identifier(column),
+                            sql.Identifier(table),
+                        ),
+                        [-123456],
+                    )
                 self.assertEqual(
                     cm.exception.__cause__.diag.constraint_name, constraint
                 )
@@ -996,9 +1004,12 @@ class BackendGate(TestCase):
             self.r,
             self.fact,
         ):
-            with self.subTest(protect=type(obj).__name__):
-                with self.assertRaises(ProtectedError), transaction.atomic():
-                    obj.delete()
+            with (
+                self.subTest(protect=type(obj).__name__),
+                self.assertRaises(ProtectedError),
+                transaction.atomic(),
+            ):
+                obj.delete()
 
     def test_approved_contact_original_only(self):
         # Обращение допускает текст, оригинал или оба значения.
@@ -1470,7 +1481,9 @@ class ConfigurationAndNativePrimitives(TestCase):
     def test_isolated_settings_guard_paths_and_wsgi(self):
         import os
         import runpy
+
         from django.core.exceptions import ImproperlyConfigured
+
         from config import settings as cfg
 
         env = {
@@ -1501,14 +1514,14 @@ class ConfigurationAndNativePrimitives(TestCase):
             ("DB_PASSWORD", ""),
         ]
         for key, val in cases:
-            with self.subTest(
-                setting=key, value=val if "SECRET" not in key else "<synthetic>"
+            with (
+                self.subTest(
+                    setting=key, value=val if "SECRET" not in key else "<synthetic>"
+                ),
+                patch.dict(os.environ, {**env, key: val}, clear=False),
+                self.assertRaises(ImproperlyConfigured),
             ):
-                with (
-                    patch.dict(os.environ, {**env, key: val}, clear=False),
-                    self.assertRaises(ImproperlyConfigured),
-                ):
-                    runpy.run_path(cfg.__file__)
+                runpy.run_path(cfg.__file__)
         with patch.dict(os.environ, env, clear=False):
             self.assertEqual(
                 runpy.run_path(cfg.__file__)["DATABASES"]["default"]["USER"],

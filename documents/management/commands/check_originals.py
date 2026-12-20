@@ -7,7 +7,7 @@ from stat import S_ISDIR, S_ISREG
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from activity.models import Document
+from documents.models import Document
 
 
 class Command(BaseCommand):
