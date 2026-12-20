@@ -42,9 +42,15 @@ async function main() {
     // Удалить две позиции у одного выбранного сотрудника через HTMX.
     await page.locator("[data-member]").first().check();
     await page.locator("form[data-workwear-remove] input[name=all_items]").check();
-    await page.getByRole("button",{name:"Убрать",exact:true}).click();
-    await page.getByText("Удалено строк: 2", {exact:true}).waitFor();
+    const [removed] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/remove/") && response.request().method() === "POST"),
+      page.getByRole("button",{name:"Убрать",exact:true}).click(),
+    ]);
+    assert.equal(removed.status(), 200);
+    assert.ok((await removed.text()).includes("Удалено строк: 2."), "Сервер не подтвердил удаление двух строк");
+    await page.getByText("Удалено строк: 2.", {exact:true}).waitFor();
     await page.getByText("2 сотрудников · 4 позиций", {exact:false}).waitFor();
+    await page.screenshot({path:path.join(evidence,"workwear-removed-1366.png")});
     await Promise.all([page.waitForNavigation(),page.getByRole("button",{name:"Зарегистрировать заявку"}).click()]);
     await page.getByText("Зарегистрирована",{exact:true}).waitFor();
     assert.equal(await page.locator("[data-workwear-selection]").count(),0);
