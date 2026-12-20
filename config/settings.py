@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "accounts.apps.AccountsConfig",
     "activity.apps.ActivityConfig",
     "personnel.apps.PersonnelConfig",
+    "workwear.apps.WorkwearConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 MIDDLEWARE = [
