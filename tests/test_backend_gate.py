@@ -1420,22 +1420,22 @@ class BackendGate(TestCase):
                 want = 403 if model == "accounts_user" and action == "delete" else 200
                 self.assertEqual(self.client.get(url).status_code, want)
         for model, obj in (
-            ("direction", self.direction),
-            ("operationkind", self.op),
-            ("documentkind", self.dk),
-            ("organization", self.org),
-            ("site", self.site),
+            ("catalogs_direction", self.direction),
+            ("activity_operationkind", self.op),
+            ("documents_documentkind", self.dk),
+            ("catalogs_organization", self.org),
+            ("catalogs_site", self.site),
         ):
             for act, args in (("changelist", []), ("add", []), ("change", [obj.pk])):
                 self.assertEqual(
                     self.client.get(
-                        reverse(f"admin:activity_{model}_{act}", args=args)
+                        reverse(f"admin:{model}_{act}", args=args)
                     ).status_code,
                     200,
                 )
             self.assertEqual(
                 self.client.get(
-                    reverse(f"admin:activity_{model}_delete", args=[obj.pk])
+                    reverse(f"admin:{model}_delete", args=[obj.pk])
                 ).status_code,
                 403,
             )

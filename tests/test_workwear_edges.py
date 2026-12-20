@@ -12,7 +12,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from activity.admin import OrganizationForm
+from catalogs.admin import OrganizationForm
 from personnel import imports
 from personnel.models import PersonnelImport
 from workwear import services
