@@ -2,11 +2,11 @@
 
 from django.core.exceptions import PermissionDenied
 
+from shared.access import can_view_or_change
+
 
 def has_read(user):
-    return user.has_perm("workwear.view_workwearrequest") or user.has_perm(
-        "workwear.change_workwearrequest"
-    )
+    return can_view_or_change(user, "workwear", "workwearrequest")
 
 
 def require_read(user):

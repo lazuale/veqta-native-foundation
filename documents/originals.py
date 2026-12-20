@@ -51,14 +51,28 @@ def prepare_original(form, user, previous=None):
     return doc
 
 
-def register_original(form, doc):
+def discard_unpublished_original(doc):
+    """Удаляет только файл, для которого вызывающий код ещё не начинал регистрацию."""
+    try:
+        doc.file.delete(save=False)
+    except OSError as error:
+        log_original_failure("Discard unpublished original", error)
+
+
+def register_original(form, doc, *, context=None):
     """Публикует документ, связи формы и факт регистрации одной SQL-транзакцией."""
     with transaction.atomic():
+        if context is not None:
+            for name in ("direction", "period_start", "period_end"):
+                setattr(doc, name, context[name])
         doc.save()
         form.save_m2m()
         DocumentEntry.objects.create(
             document=doc, actor=doc.registrar, kind=DocumentKindOfEntry.REGISTERED
         )
+        if context is not None:
+            for name in ("organizations", "sites"):
+                getattr(doc, name).set(context[name])
     return doc
 
 

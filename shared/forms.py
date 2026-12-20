@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
 from django import forms
-from django.core.exceptions import ValidationError
 
 
 class StyledForm:
@@ -34,30 +33,6 @@ def datetime_widget():
     return forms.DateTimeInput(
         format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local", "lang": "ru-RU"}
     )
-
-
-def clean_name_fields(data, form, extra):
-    names = (
-        "direction",
-        "organizations",
-        "sites",
-        "period_start",
-        "period_end",
-        *extra,
-    )
-    cleaned = {}
-    for name in names:
-        field = form.fields[name]
-        value = (
-            data.getlist(name)
-            if isinstance(field, forms.ModelMultipleChoiceField)
-            else data.get(name)
-        )
-        cleaned[name] = field.clean(value)
-    start, end = cleaned["period_start"], cleaned["period_end"]
-    if bool(start) != bool(end) or (start and start > end):
-        raise ValidationError("Неполный период")
-    return cleaned
 
 
 def current_values(obj, names):

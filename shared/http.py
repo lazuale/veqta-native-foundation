@@ -3,6 +3,8 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 
+from .access import can_view_or_change
+
 
 def page_context(request, qs, size=25):
     """Штатная пагинация; ссылки формирует тег querystring в шаблоне."""
@@ -57,14 +59,9 @@ def safe_list_return(request, list_name):
     allowed = reverse(list_name)
     target = request.GET.get("return", "")
     registries = []
-    if any(
-        request.user.has_perm(p) for p in ("activity.view_work", "activity.change_work")
-    ):
+    if can_view_or_change(request.user, "activity", "work"):
         registries.append(reverse("activity:work_list"))
-    if any(
-        request.user.has_perm(p)
-        for p in ("documents.view_document", "documents.change_document")
-    ):
+    if can_view_or_change(request.user, "documents", "document"):
         registries.append(reverse("documents:document_list"))
     return (
         target

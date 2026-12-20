@@ -6,7 +6,7 @@ from django.utils import timezone
 from catalogs.forms import FilterForm, catalog_choices
 from catalogs.models import Direction, OperationKind, Organization, Site
 from documents.access import can_read_document
-from documents.forms import DocumentForm
+from documents.forms import ContextOriginalForm
 from documents.models import Document
 from documents.queries import documents_for_choice
 from shared.access import require
@@ -337,14 +337,6 @@ class RequestControlForm(AttentionForm):
         if data.get("due_date") != self.due_date and not data.get("text"):
             self.add_error("text", "Укажите причину изменения срока.")
         return data
-
-
-class ContextOriginalForm(DocumentForm):
-    """Форма оригинала, контекст которой наследуется от работы."""
-
-    class Meta(DocumentForm.Meta):
-        fields = ["file", "document_kind", "number", "document_date", "context_note"]
-        widgets = {"document_date": date_widget()}
 
 
 def configure_inline_uploads(form, user, slots):

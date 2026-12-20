@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from django.db import DatabaseError, transaction
 
 from documents.originals import (
+    discard_unpublished_original,
     log_original_failure,
     prepare_original,
     register_original,
@@ -34,10 +35,7 @@ def prepared_context_originals(form, user):
         # Перед попыткой регистрации очищаем список подготовленных файлов;
         # при неопределённом исходе SQL удаление запрещено.
         for doc in prepared.values():
-            try:
-                doc.file.delete(save=False)
-            except OSError as error:
-                log_original_failure("Discard unpublished original", error)
+            discard_unpublished_original(doc)
 
 
 def register_context_originals(form, prepared, work=None):
@@ -60,19 +58,15 @@ def register_context_originals(form, prepared, work=None):
             "sites",
         )
     }
+    if work is not None:
+        for name in ("organizations", "sites"):
+            context[name] = context[name].all()
     uploads = list(prepared.items())
     prepared.clear()  # Начинается публикация; автоматическое удаление запрещено.
     try:
         with transaction.atomic():
             for slot, doc in uploads:
-                for name in ("direction", "period_start", "period_end"):
-                    setattr(doc, name, context[name])
-                register_original(form.inline_uploads[slot], doc)
-                for name in ("organizations", "sites"):
-                    selected = context[name]
-                    getattr(doc, name).set(
-                        selected.all() if work is not None else selected
-                    )
+                register_original(form.inline_uploads[slot], doc, context=context)
                 if slot == "basis":
                     values[slot] = doc
                 else:

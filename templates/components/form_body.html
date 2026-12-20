@@ -7,7 +7,7 @@
       hx-include="[name='direction'], [name='operation_kind'], [name='document_kind'], [name='organizations'], [name='sites'], [name='period_start'], [name='period_end'], [name='number'], [name='document_date'], [name='preview_original']"
       hx-sync="this:replace" hx-swap="innerHTML">{% include "components/name_preview.html" %}</div>
     {% endif %}
-    {% include "activity/action_context.html" %}
+    {% if action_context_template %}{% include action_context_template %}{% endif %}
     {% include "components/fields.html" %}
     <div class="form-actions d-flex flex-wrap gap-2">
     <button class="btn {% if danger %}btn-danger{% else %}btn-primary{% endif %}" type="submit" data-save>{% if submit_label %}{{ submit_label }}{% else %}{% include "components/icon.html" with name="check" only %} Сохранить{% endif %}</button>

@@ -2,9 +2,9 @@ from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
-from catalogs.forms import FilterForm, catalog_choices
+from catalogs.forms import FilterForm, catalog_choices, clean_name_fields
 from catalogs.models import Direction, DocumentKind, Organization, Site
-from shared.forms import StyledForm, clean_name_fields, date_widget
+from shared.forms import StyledForm, date_widget
 
 from .models import Document
 from .naming import document_name
@@ -60,6 +60,14 @@ class DocumentForm(StyledForm, forms.ModelForm):
                 params={"size": settings.MAX_ORIGINAL_BYTES},
             )
         return upload
+
+
+class ContextOriginalForm(DocumentForm):
+    """Форма оригинала, контекст которой наследуется от работы."""
+
+    class Meta(DocumentForm.Meta):
+        fields = ["file", "document_kind", "number", "document_date", "context_note"]
+        widgets = {"document_date": date_widget()}
 
 
 class DocumentFilter(FilterForm):

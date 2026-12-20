@@ -1,8 +1,9 @@
+from shared.access import can_view_or_change
+
+
 def can_read_document(user):
     """Право изменения документа тоже даёт доступ к чтению."""
-    return user.has_perm("documents.view_document") or user.has_perm(
-        "documents.change_document"
-    )
+    return can_view_or_change(user, "documents", "document")
 
 
 def can_correct_document(user, document):

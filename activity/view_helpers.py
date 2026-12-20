@@ -13,12 +13,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
+from catalogs.forms import clean_name_fields
 from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
 from documents.forms import document_name_preview
 from documents.models import Document
 from documents.queries import document_match
 from shared.access import require
-from shared.forms import clean_name_fields
 from shared.http import (
     action_shell,
     form_response,
@@ -215,6 +215,7 @@ def form_page(
         danger=danger,
         related_request=related_request,
         entry=entry,
+        action_context_template="activity/action_context.html",
         purpose=purpose,
         purposes=(("basis", "Основание"), ("material", "Материал")),
         attach_mode=attach_mode,

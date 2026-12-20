@@ -2,7 +2,7 @@
 {% for field in form.hidden_fields %}{{ field }}{% if not picker_navigation and field.errors %}<div class="text-danger">{{ field.errors }}</div>{% endif %}{% endfor %}
 <div class="row g-3">
 {% for field in form.visible_fields %}
-{% if field.name == "period_start" and form.period_end %}{% include "activity/period_presets.html" %}{% endif %}
+{% if field.name == "period_start" and form.period_end %}{% include "components/period_presets.html" %}{% endif %}
 {% if field.name != "occurred_on" and field.name != "occurred_at" and field.name != "sent_on" and field.name != "sent_at" %}
 <div class="form-field {% if field.name == 'direction' or field.name == 'operation_kind' or field.name == 'document_kind' or field.name == 'organizations' or field.name == 'sites' or field.name == 'period_start' or field.name == 'period_end' or field.name == 'due_date' or field.name == 'priority' or field.name == 'document_date' or field.name == 'number' %}col-md-6{% else %}col-12{% endif %}">
   {% if field.field.widget.allow_multiple_selected and field.field.widget.input_type == "checkbox" %}<div class="form-label" id="{{ field.auto_id }}_label">{{ field.label }}{% if field.field.required %} *{% endif %}</div>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{% endif %}

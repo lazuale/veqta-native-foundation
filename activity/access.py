@@ -2,10 +2,12 @@
 
 from django.contrib.auth import get_user_model
 
+from shared.access import can_view_or_change
+
 
 def can_read_work(user):
     """Изменение работы подразумевает право читать реестр и карточки."""
-    return user.has_perm("activity.view_work") or user.has_perm("activity.change_work")
+    return can_view_or_change(user, "activity", "work")
 
 
 def can_manage(user, work):
