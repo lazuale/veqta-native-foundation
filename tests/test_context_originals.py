@@ -1,6 +1,7 @@
 """Direct original registration in ordinary work forms and protected preview."""
 from base64 import b64decode
 from hashlib import sha256
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -167,7 +168,7 @@ class ContextOriginals(TestCase):
         work = self.work()
         for number, name, content, media in (
             ("image", "photo.png", PNG, "image/png"),
-            ("pdf", "letter.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf"),
+            ("pdf", "letter.pdf", (Path(__file__).parent / "fixtures/context-original.pdf").read_bytes(), "application/pdf"),
             ("html", "page.html", b"<html>not allowed</html>", None),
             ("svg", "image.svg", b"<svg></svg>", None),
             ("fake", "fake.png", b"<html>fake</html>", None),

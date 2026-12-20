@@ -66,7 +66,7 @@ def document_download(request, pk, preview=False):
     response = FileResponse(stream, as_attachment=not preview, filename=doc.original_name, content_type=media_type)
     response["X-Content-Type-Options"] = "nosniff"
     if preview:
-        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        response["Content-Security-Policy"] = "script-src 'none'; base-uri 'none'; frame-ancestors 'none'"
         response["Referrer-Policy"] = "no-referrer"
     response["Cache-Control"] = "private, no-store"
     return response

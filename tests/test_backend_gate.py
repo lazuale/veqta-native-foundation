@@ -114,6 +114,7 @@ class BackendGate(TestCase):
             ("attachment_correct", (self.w.pk,self.link.pk), "fixlink", True),
             ("document_list", (), "rd", False), ("document_create", (), "ad", True),
             ("document_detail", (self.d.pk,), "rd", False), ("document_download", (self.d.pk,), "rd", False),
+            ("document_preview", (self.d.pk,), "rd", False),
             ("document_edit", (self.d.pk,), "md", True), ("document_revision", (self.d.pk,), "rev", True),
             ("control", (), "control", False),
         ]
@@ -167,6 +168,9 @@ class BackendGate(TestCase):
                     want=405
                 elif action=="home":
                     want=302 if rw or rd or "add_work" in perms or ad else 200
+                elif action=="document_preview":
+                    # The gate fixture is a text original, intentionally not previewable.
+                    want=415 if rd else 403
                 else:
                     want=200 if expected[permission] else 403
                 with self.subTest(profile=name,route=action,method="GET"):

@@ -292,6 +292,34 @@ async function main() {
     await page.screenshot({path:path.join(evidence,"context-saved-1440.png"),animations:"disabled"});
     console.log("PASS direct original in work note, protected inline preview, original work stays open");
 
+    await page.getByRole("link",{name:"Зафиксировать ответ"}).click();
+    await opened();
+    await panel.locator("#id_assessment").selectOption("partial");
+    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
+    await panel.locator("#id_new_documents-number").fill("CI-UI05-PDF");
+    const pdf = fs.readFileSync(path.join(__dirname,"fixtures","context-original.pdf"));
+    await panel.locator("#id_new_documents-file").setInputFiles({name:"ci-context.pdf",mimeType:"application/pdf",buffer:pdf});
+    await panel.getByRole("button",{name:"Сохранить"}).click();
+    await page.locator("#work-card .record-link").filter({hasText:"CI-UI05-PDF"}).first().waitFor();
+    await panel.waitFor({state:"hidden"});
+    const pdfLink=page.getByRole("link",{name:/Просмотреть.*CI-UI05-PDF/}).first();
+    const pdfResponse=await page.request.get(root + await pdfLink.getAttribute("href"));
+    assert.equal(pdfResponse.status(),200);
+    assert.equal(pdfResponse.headers()["content-type"],"application/pdf");
+    assert.deepEqual(await pdfResponse.body(),pdf);
+    const openedPdf=page.context().waitForEvent("page");
+    await pdfLink.click();
+    const pdfPage=await openedPdf;
+    await pdfPage.waitForLoadState("domcontentloaded");
+    assert.match(pdfPage.url(),/\/preview\/$/);
+    await pdfPage.locator("embed[type='application/pdf']").waitFor({state:"attached"});
+    await pdfPage.screenshot({path:path.join(evidence,"native-pdf-1440.png"),animations:"disabled"});
+    await pdfPage.close();
+    assert.equal(page.url(),urlBefore);
+    console.log("PASS direct PDF in response, byte identity and native PDF viewer surface");
+
+
     await go("/documents/new/");
     await page.locator("#id_direction").selectOption(String(seed.direction));
     await page.locator("#id_document_kind").selectOption(String(seed.kind));
