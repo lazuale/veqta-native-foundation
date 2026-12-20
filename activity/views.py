@@ -72,10 +72,10 @@ def work_search(qs, term, include_documents):
     return qs.filter(Q(direct_match=True) | Q(history_match=True))
 
 
-def work_filters(qs, data, user, *, control=False):
+def work_filters(qs, data, user):
     today = timezone.localdate()
     now = timezone.now()
-    if not control and data.get("scope") != "all":
+    if data.get("scope") != "all":
         qs = qs.filter(assignee=user)
     status = data.get("status") or WorkStatus.OPEN
     if status != "all":
@@ -138,7 +138,6 @@ def work_list(request):
         data["focus"] = ""
     if data.get("focus") == "unassigned":
         data["scope"] = "all"
-        data["assignee"] = ""
     form = WorkFilter(data)
     today = timezone.localdate()
     now = timezone.now()

@@ -1,7 +1,7 @@
 name: VEQTA Native Foundation CI
 on:
   push:
-    branches: [main, nf-release, nf-ui]
+    branches: [main, nf-release, nf-ui, nf-production-cleanup]
   workflow_dispatch:
 
 permissions:
@@ -94,18 +94,19 @@ jobs:
           set -euo pipefail
           python -m pip download --only-binary=:all: --no-deps --dest "$RUNNER_TEMP/nf-tools" coverage==7.10.7
           sha256sum "$RUNNER_TEMP"/nf-tools/* | tee "$EVIDENCE/quality-tools-sha256.txt"
+          echo "bb45474711ba385c46a0bfe696c695a929ae69ac636cda8f532be9e8c93d720a  $(find "$RUNNER_TEMP/nf-tools" -type f -name 'coverage-*.whl')" | sha256sum -c
           python -m pip install --no-index --no-deps --find-links "$RUNNER_TEMP/nf-tools" coverage==7.10.7
           python -m pip install --require-hashes -r requirements-dev.lock
           python -m coverage --version | tee "$EVIDENCE/coverage-version.txt"
           ruff --version | tee "$EVIDENCE/ruff-version.txt"
-          ruff check --output-format json activity accounts config manage.py > "$EVIDENCE/ruff.json" || [ "$?" = 1 ]
+          ruff check --output-format json activity accounts config manage.py > "$EVIDENCE/ruff.json"
           python manage.py check --deploy 2>&1 | tee "$EVIDENCE/deploy-check.log"
       - name: Native Django TestCase and TransactionTestCase
         run: |
           set -o pipefail
           python -m coverage run --branch --source=activity,accounts,config --omit='*/migrations/*' manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
           python -m coverage json --pretty-print -o "$EVIDENCE/coverage.json"
-          python -m coverage report -m | tee "$EVIDENCE/coverage.txt"
+          python -m coverage report -m --fail-under=98 | tee "$EVIDENCE/coverage.txt"
       - name: Disposable runtime identity and synthetic fixtures
         id: synthetic_fixtures
         env:
@@ -162,6 +163,14 @@ jobs:
           stop
           start
           node tests/browser_ci.cjs restart | tee -a "$EVIDENCE/browser.log"
+      - name: Runtime role HTTP persistence and denial smoke
+        env:
+          VEQTA_NF_MODE: runtime
+          DB_USER: veqta_nf_runtime
+          DB_PASSWORD: nf-ci-ephemeral-runtime
+        run: |
+          set -o pipefail
+          python manage.py shell < tests/runtime_smoke.py | tee "$EVIDENCE/runtime-smoke.log"
       - name: Synthetic database and original backup restore
         if: ${{ always() && steps.synthetic_fixtures.outcome == 'success' }}
         env:

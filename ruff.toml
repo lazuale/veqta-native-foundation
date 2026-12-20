@@ -1,0 +1,5 @@
+# Django declarative model/form class attributes are intentional.
+[lint.per-file-ignores]
+"activity/models.py" = ["RUF012"]
+"activity/forms.py" = ["RUF012"]
+"**/migrations/*.py" = ["RUF012", "I001"]

@@ -18,7 +18,7 @@ from .models import (
     WorkDocument,
     WorkKind,
 )
-from .originals import store_original
+from .originals import log_original_failure, store_original
 from .preview import matches_signature, preview_type
 from .view_helpers import (
     action_shell,
@@ -50,14 +50,16 @@ def document_download(request, pk, preview=False):
         return HttpResponse("Просмотр этого формата не поддерживается.", status=415, content_type="text/plain; charset=utf-8")
     try:
         stream = doc.file.open("rb")
-    except OSError:
+    except OSError as error:
+        log_original_failure("Open original", error, document_id=doc.pk)
         return HttpResponse("Оригинал недоступен. Обратитесь к администратору.", status=503)
     if preview:
         try:
             valid = matches_signature(media_type, stream.read(16))
             stream.seek(0)
-        except OSError:
+        except OSError as error:
             stream.close()
+            log_original_failure("Read original preview", error, document_id=doc.pk)
             return HttpResponse("Оригинал недоступен.", status=503)
         if not valid:
             stream.close()
@@ -96,7 +98,8 @@ def document_create(request, previous_pk=None, work_pk=None, purpose=None):
     if request.method == "POST" and form.is_valid():
         try:
             doc = store_original(form, request.user, previous)
-        except (OSError, DatabaseError):
+        except (OSError, DatabaseError) as error:
+            log_original_failure("Register original", error, work_id=work_pk)
             # An unknown/failed result is not truthfully a registered original.
             # Do not delete a possibly published file or retry blindly.
             form.add_error(None, "Регистрация не подтверждена. Проверьте архив перед повтором. При недоступности обратитесь к администратору.")
@@ -107,7 +110,8 @@ def document_create(request, previous_pk=None, work_pk=None, purpose=None):
                         work = get_object_or_404(Work.objects.select_for_update(), pk=work_pk)
                         link_originals(work, [doc], purpose)
                         record(work, request.user, WorkKind.ATTACHED, documents=[doc], changes={"purpose": {"before": None, "after": purpose}})
-                except (DatabaseError, Http404):
+                except (DatabaseError, Http404) as error:
+                    log_original_failure("Attach registered original", error, work_id=work_pk, document_id=doc.pk)
                     messages.warning(request, "Оригинал зарегистрирован, связь с работой не подтверждена. Проверьте связь перед повтором.")
                     response = redirect(doc_back(doc, request))
                     if action_shell(request):

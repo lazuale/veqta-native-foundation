@@ -1,13 +1,23 @@
-"""Shared registration using the existing Django FileField."""
+"""Original bytes are prepared with Storage before short database transactions."""
+import logging
+from contextlib import contextmanager
 from hashlib import sha256
 
 from django.db import DatabaseError, transaction
 
 from .models import DocumentEntry, DocumentKindOfEntry
 
+logger = logging.getLogger(__name__)
 
-def store_original(form, user, previous=None):
-    """Local candidate storage only. Network durability/recovery is not admitted."""
+
+def log_original_failure(operation, error, *, work_id=None, document_id=None):
+    # No uploaded contents, original names, SQL values or credentials in logs.
+    logger.error("%s failed: %s errno=%s SQLSTATE=%s work=%s document=%s",
+                 operation, type(error).__name__, getattr(error, "errno", None),
+                 getattr(error.__cause__, "sqlstate", None), work_id, document_id)
+
+
+def prepare_original(form, user, previous=None):
     upload = form.cleaned_data["file"]
     digest = sha256()
     size = 0
@@ -21,7 +31,6 @@ def store_original(form, user, previous=None):
     doc.original_name = upload.name
     doc.sha256 = digest.hexdigest()
     doc.size_bytes = size
-    # FileField delegates the actual name and bytes to Storage. No mutable metadata path.
     doc.file.save(upload.name, upload, save=False)
     copied = sha256()
     copied_size = 0
@@ -31,31 +40,65 @@ def store_original(form, user, previous=None):
             copied_size += len(chunk)
     if copied_size != size or copied.hexdigest() != doc.sha256:
         raise OSError("Stored original differs from upload")
-    with transaction.atomic():
-        doc.save()
-        form.save_m2m()
-        DocumentEntry.objects.create(document=doc, actor=user, kind=DocumentKindOfEntry.REGISTERED)
     return doc
 
 
+def register_original(form, doc):
+    with transaction.atomic():
+        doc.save()
+        form.save_m2m()
+        DocumentEntry.objects.create(document=doc, actor=doc.registrar,
+                                     kind=DocumentKindOfEntry.REGISTERED)
+    return doc
 
-def register_context_originals(form, user, work=None):
-    """Register originals and inherit context within the enclosing work transaction."""
+
+def store_original(form, user, previous=None):
+    return register_original(form, prepare_original(form, user, previous))
+
+
+@contextmanager
+def prepared_context_originals(form, user):
+    """Discard only known new files for which no database publication was attempted."""
+    prepared = {}
+    try:
+        try:
+            for slot, child in form.inline_uploads.items():
+                if child.is_bound:
+                    prepared[slot] = prepare_original(child, user)
+        except OSError as error:
+            log_original_failure("Prepare original", error)
+            form.add_error(None, "Регистрация не подтверждена. Проверьте архив перед повтором и выберите файл повторно.")
+            yield None
+        else:
+            yield prepared
+    finally:
+        # A concurrent state change may reject the action before registration.
+        # Once registration is attempted, the mapping is emptied; never delete
+        # on an unknown SQL outcome.
+        for doc in prepared.values():
+            try:
+                doc.file.delete(save=False)
+            except OSError as error:
+                log_original_failure("Discard unpublished original", error)
+
+
+def register_context_originals(form, prepared, work=None):
     data = form.cleaned_data
     values = {"basis": data.get("basis"),
               "result_documents": list(data.get("result_documents") or ()),
               "documents": list(data.get("documents") or ())}
-    uploads = [(slot, child) for slot, child in form.inline_uploads.items() if child.is_bound]
-    if not uploads:
+    if not prepared:
         return values
     context = {name: getattr(work, name) if work is not None else data[name]
                for name in ("direction", "period_start", "period_end", "organizations", "sites")}
+    uploads = list(prepared.items())
+    prepared.clear()  # Publication is about to be attempted; no automatic deletion.
     try:
         with transaction.atomic():
-            for slot, child in uploads:
+            for slot, doc in uploads:
                 for name in ("direction", "period_start", "period_end"):
-                    setattr(child.instance, name, context[name])
-                doc = store_original(child, user)
+                    setattr(doc, name, context[name])
+                register_original(form.inline_uploads[slot], doc)
                 for name in ("organizations", "sites"):
                     selected = context[name]
                     getattr(doc, name).set(selected.all() if work is not None else selected)
@@ -63,7 +106,8 @@ def register_context_originals(form, user, work=None):
                     values[slot] = doc
                 else:
                     values[slot].append(doc)
-    except (OSError, DatabaseError):
+    except DatabaseError as error:
+        log_original_failure("Register context originals", error, work_id=work.pk if work else None)
         form.add_error(None, "Регистрация не подтверждена. Проверьте архив перед повтором и выберите файл повторно.")
         return None
     return values

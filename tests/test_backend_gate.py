@@ -389,6 +389,25 @@ class BackendGate(TestCase):
         self.assertEqual(self.client.get(route("control"),{"requests":"invalid"}).status_code,404)
         self.assertEqual(self.client.get(route("control"),{"direction":"invalid"}).context["page"].paginator.count,0)
 
+    def test_control_count_links_preserve_filter_intersection(self):
+        self.client.force_login(self.m)
+        filters = ({}, {"assignee": self.a.pk}, {"direction": self.direction.pk},
+                   {"organization": self.org.pk}, {"assignee": self.a.pk,
+                   "direction": self.direction.pk, "organization": self.org.pk})
+        for params in filters:
+            response = self.client.get(route("control"), params)
+            for label, count, query in response.context["counts"]:
+                with self.subTest(params=params, label=label):
+                    target = self.client.get(route("work_list") + query)
+                    self.assertEqual(target.context["page"].paginator.count, count)
+            for label, count, query, _ in response.context["scopes"]:
+                with self.subTest(params=params, request_scope=label):
+                    target = self.client.get(route("control") + query)
+                    self.assertEqual(target.context["page"].paginator.count, count)
+        invalid = self.client.get(route("control"), {"assignee": "invalid"})
+        self.assertNotContains(invalid, route("work_list") + "?scope=all")
+        self.assertNotContains(invalid, "?requests=pending")
+
     def test_all_named_db_constraints(self):
         t=timezone.localdate()
         now=timezone.now()

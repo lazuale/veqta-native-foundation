@@ -90,6 +90,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 # Private storage; no media route. This is isolated local storage, not an SMB admission.
+MAX_ORIGINAL_BYTES = 100 * 1024 * 1024  # Isolated candidate limit; align with the proxy before deployment.
 MEDIA_ROOT = BASE_DIR / "private" / "originals"
 if not MEDIA_ROOT.resolve().is_relative_to(BASE_DIR):
     raise ImproperlyConfigured("Private storage must remain inside NF.")

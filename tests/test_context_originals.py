@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -148,9 +148,11 @@ class ContextOriginals(TestCase):
 
     def test_storage_error_rolls_back_fact_and_registration(self):
         work = self.work()
-        with patch("activity.originals.store_original", side_effect=OSError("synthetic")):
+        with self.assertLogs("activity.originals", level="ERROR") as logged, patch("activity.originals.prepare_original", side_effect=OSError("synthetic-sensitive-filename")):
             response = self.client.post(route("work_complete", work.pk), {"anchor": anchor(work), **self.upload()})
         self.assertContains(response, "Регистрация не подтверждена")
+        self.assertIn("OSError", logged.output[0])
+        self.assertNotIn("synthetic-sensitive-filename", logged.output[0])
         work.refresh_from_db()
         self.assertEqual(work.status, WorkStatus.OPEN)
         self.assertFalse(Document.objects.exists())
@@ -241,3 +243,80 @@ class ContextOriginals(TestCase):
         doc.file.storage.delete(doc.file.name)
         self.assertEqual(self.client.get(route("document_preview", doc.pk)).status_code, 503)
         self.assertEqual(self.client.get(route("document_preview", 999999)).status_code, 404)
+
+    @override_settings(MAX_ORIGINAL_BYTES=8)
+    def test_native_upload_limit_both_paths(self):
+        work = self.work()
+        direct = {"direction": self.direction.pk, "document_kind": self.kind.pk}
+        for size in (0, 9):
+            with self.subTest(size=size):
+                self.assertEqual(self.client.post(route("document_create"), {
+                    **direct, "file": SimpleUploadedFile("file.bin", b"x" * size),
+                }).status_code, 200)
+                self.assertEqual(self.client.post(route("work_note", work.pk), {
+                    "text": "ok", **self.upload(content=b"x" * size),
+                }).status_code, 200)
+        self.assertFalse(Document.objects.exists())
+        self.assertEqual(self.client.post(route("document_create"), {
+            **direct, "file": SimpleUploadedFile("file.bin", b"x" * 8),
+        }).status_code, 302)
+        self.assertEqual(self.client.post(route("work_note", work.pk), {
+            **self.upload(content=b"x" * 8),
+        }).status_code, 302)
+        self.assertEqual(list(Document.objects.values_list("size_bytes", flat=True)), [8, 8])
+
+
+class OriginalLockScope(TransactionTestCase):
+    def setUp(self):
+        self.user = actor("scope-user", *REGULAR)
+        self.direction = Direction.objects.create(code="scope", name="Scope")
+        self.operation = OperationKind.objects.create(code="scope", name="Scope")
+        self.kind = DocumentKind.objects.create(code="scope", name="Scope")
+        self.work = Work.objects.create(direction=self.direction, operation_kind=self.operation,
+                                        creator=self.user, assignee=self.user)
+        self.files = TemporaryDirectory()
+        self.addCleanup(self.files.cleanup)
+        setting = override_settings(MEDIA_ROOT=self.files.name)
+        setting.enable()
+        self.addCleanup(setting.disable)
+        self.client.force_login(self.user)
+
+    def complete(self):
+        return self.client.post(route("work_complete", self.work.pk), {
+            "anchor": anchor(self.work),
+            "new_documents-file": SimpleUploadedFile("file.png", PNG),
+            "new_documents-document_kind": self.kind.pk,
+        })
+
+    def test_file_io_outside_atomic_and_pending_rechecked(self):
+        from activity.originals import prepare_original, register_original
+
+        def prepare(*args, **kwargs):
+            self.assertFalse(connection.in_atomic_block)
+            return prepare_original(*args, **kwargs)
+
+        def register(*args, **kwargs):
+            self.assertTrue(connection.in_atomic_block)
+            return register_original(*args, **kwargs)
+
+        def prepare_with_pending(*args, **kwargs):
+            doc = prepare(*args, **kwargs)
+            Request.objects.create(work=self.work, created_by=self.user, recipient="Отдел",
+                                   subject="Race", due_date=timezone.localdate())
+            return doc
+
+        with patch("activity.originals.prepare_original", side_effect=prepare_with_pending):
+            response = self.complete()
+        self.assertContains(response, "Есть запросы, ожидающие ответа")
+        self.assertFalse(Document.objects.exists())
+        self.assertFalse(any(p.is_file() for p in Path(self.files.name).rglob("*")))
+        self.work.refresh_from_db()
+        self.assertEqual(self.work.status, WorkStatus.OPEN)
+        self.work.requests.update(status=RequestStatus.FULFILLED)
+        with patch("activity.originals.prepare_original", side_effect=prepare), patch(
+            "activity.originals.register_original", side_effect=register
+        ):
+            self.assertEqual(self.complete().status_code, 302)
+        self.assertEqual(Document.objects.count(), 1)
+        self.work.refresh_from_db()
+        self.assertEqual(self.work.status, WorkStatus.COMPLETED)

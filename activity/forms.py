@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
@@ -277,8 +278,9 @@ class DocumentForm(StyledForm, forms.ModelForm):
 
     def clean_file(self):
         upload = self.cleaned_data["file"]
-        if upload.size <= 0:
-            raise ValidationError("Выберите непустой оригинал.")
+        if upload.size > settings.MAX_ORIGINAL_BYTES:
+            raise ValidationError("Размер оригинала превышает допустимый предел (%(size)s байт).",
+                                  params={"size": settings.MAX_ORIGINAL_BYTES})
         return upload
 
 

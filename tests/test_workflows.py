@@ -1,4 +1,4 @@
-"""Planned Django tests; do not execute until an isolated environment is admitted."""
+"""Native Django business workflow tests for disposable CI."""
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 

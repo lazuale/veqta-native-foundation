@@ -1,4 +1,20 @@
-# NF-06 source-only scope
-Approved NF-01, NF-02-R2, NF-03, NF-04 and NF-05 are controlling specifications. Implementation uses native Django User/Group/Permission with 3 additional business permissions, work/requests/history, document/register/link/history, native catalog admin, Django templates and forms. No parallel old OP contracts, reminder/identifier model, universal command receipt, or deployment scripts.
+# Native Foundation verification scope
 
-Planned functional verification: see NF-05. Tests in tests/test_workflows.py and tests/test_concurrency.py are unexecuted. Test identities and binary data are synthetic; no current application or archive data. Any remaining gaps, runtime errors, concurrency behavior, storage and UX must be verified on a separately admitted disposable environment. Ordinary repeated create after unknown result retains NF-03 limitation; last-write for ordinary authorized metadata form remains intentional.
+Approved NF-01–05 define the business model and Native-first implementation.
+CI uses a disposable PostgreSQL instance and local synthetic file storage.
+The workflow is the source of actual test, static-check, browser and restore
+results; see its evidence artifact for the exact revision.
+
+Django tests use the separate migration identity to create and flush test
+databases. Browser and targeted HTTP persistence checks use the non-DDL runtime
+identity on the disposable database. This is not a production ACL admission.
+
+Ordinary repeated create after an unknown result retains the NF-03 limitation;
+last-write for ordinary authorized metadata remains intentional. Inline original
+registration shares native Django FileField persistence with independent archive
+registration, but contextual publication and its work fact are atomic in SQL.
+An unknown SQL result can leave an orphan, so never delete or retry blindly.
+The isolated limit is 100 MiB per file; reverse-proxy and network storage
+admission, HTTPS and operational monitoring remain outside this verification.
+
+No change to the existing environments or deployment is authorized.

@@ -41,9 +41,9 @@ def document_queryset():
     return Document.objects.select_related("registrar", "direction", "document_kind").prefetch_related("organizations", "sites")
 
 
-def work_for_change(request, pk):
+def work_for_change(request, pk, *, lock=True):
     require(request.user.has_perm("activity.change_work"))
-    qs = Work.objects.select_for_update() if request.method == "POST" else Work.objects.all()
+    qs = Work.objects.select_for_update() if lock and request.method == "POST" else Work.objects.all()
     return get_object_or_404(qs, pk=pk)
 
 
@@ -159,7 +159,8 @@ def name_preview(request, form):
 
 
 def form_page(request, title, form, *, back=None, work=None, document=None,
-              status=200, related_request=None, entry=None, purpose=None, attach_mode=None):
+              status=200, related_request=None, entry=None, purpose=None, attach_mode=None,
+              submit_label=None, danger=False):
     if request.method == "GET" and request.GET.get("_preview") == "1" and hx_target(request) == "name-preview":
         if "direction" not in form.fields or not {"operation_kind", "document_kind"}.intersection(form.fields):
             raise Http404
@@ -178,6 +179,7 @@ def form_page(request, title, form, *, back=None, work=None, document=None,
     shell = action_shell(request)
     return variant(render(request, "activity/action_fragment.html" if shell else "activity/form.html", {
         "title": title, "form": form, "back": back, "work": work, "document": document,
+        "submit_label": submit_label, "danger": danger,
         "shell": shell, "related_request": related_request, "entry": entry, "purpose": purpose,
         "purposes": (("basis", "Основание"), ("material", "Материал")),
         "attach_mode": attach_mode, "list_return": safe_list_return(request, "activity:work_list"),
