@@ -372,30 +372,34 @@ class WorkwearTests(TestCase):
         self.client.force_login(self.admin)
         endpoint = reverse("admin:workwear_workwearrequest_change", args=[self.req.pk])
         self.assertEqual(self.client.get(endpoint).status_code, 200)
-        prefix = "lines"
-        data = {
-            "request_date": (timezone.localdate() - timedelta(days=1)).isoformat(),
-            f"{prefix}-TOTAL_FORMS": "1",
-            f"{prefix}-INITIAL_FORMS": "1",
-            f"{prefix}-MIN_NUM_FORMS": "0",
-            f"{prefix}-MAX_NUM_FORMS": "1000",
-            f"{prefix}-0-id": str(line.pk),
-            f"{prefix}-0-request": str(self.req.pk),
-            f"{prefix}-0-employee": str(self.employee.pk),
-            f"{prefix}-0-item": str(self.suit.pk),
-            "_save": "1",
-        }
-        self.assertEqual(self.client.post(endpoint, data).status_code, 302)
+        date = timezone.localdate() - timedelta(days=1)
+        self.assertEqual(
+            self.client.post(
+                endpoint, {"request_date": date.isoformat(), "_save": "1"}
+            ).status_code,
+            302,
+        )
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.request_date, date)
+        edit = reverse("admin:workwear_workwearline_change", args=[line.pk])
+        self.assertEqual(
+            self.client.post(
+                edit, {"employee": self.employee.pk, "item": self.suit.pk, "_save": "1"}
+            ).status_code,
+            302,
+        )
         line.refresh_from_db()
         self.assertEqual(line.item, self.suit)
         self.assertTrue(
             LogEntry.objects.filter(
-                user=self.admin, object_id=str(self.req.pk)
+                user=self.admin,
+                object_id=str(line.pk),
+                content_type__model="workwearline",
             ).exists()
         )
-        data[f"{prefix}-0-DELETE"] = "on"
+        delete = reverse("admin:workwear_workwearline_delete", args=[line.pk])
         self.assertContains(
-            self.client.post(endpoint, data),
+            self.client.post(delete, {"post": "yes"}, follow=True),
             "Зарегистрированная заявка не может быть пустой",
         )
         self.assertEqual(self.req.lines.count(), 1)
@@ -467,6 +471,34 @@ class WorkwearTests(TestCase):
         services.register(self.req.pk, self.user, timezone.localdate())
         self.req.refresh_from_db()
         self.assertTrue(self.req.registered)
+
+        # 12 000 строк остаются в БД, Admin никогда не формирует 12 000 форм.
+        self.client.force_login(self.admin)
+        change = reverse("admin:workwear_workwearrequest_change", args=[self.req.pk])
+        listing = reverse("admin:workwear_workwearline_changelist")
+        response = self.client.get(change)
+        self.assertContains(response, "Открыть строки заявки")
+        self.assertNotContains(response, "lines-TOTAL_FORMS")
+        response = self.client.get(listing, {"request__id__exact": self.req.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["cl"].result_count, 12000)
+        self.assertEqual(len(response.context["cl"].result_list), 100)
+        self.assertEqual(response.context["cl"].paginator.num_pages, 120)
+        line = self.req.lines.order_by("pk").first()
+        edit = reverse("admin:workwear_workwearline_change", args=[line.pk])
+        self.assertEqual(self.client.get(edit).status_code, 200)
+        self.assertEqual(
+            self.client.post(
+                edit, {"employee": line.employee_id, "item": self.item.pk, "_save": "1"}
+            ).status_code,
+            302,
+        )
+        line.refresh_from_db()
+        self.assertEqual(line.item, self.item)
+        self.assertEqual(self.req.lines.count(), 12000)
+        delete = reverse("admin:workwear_workwearline_delete", args=[line.pk])
+        self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 302)
+        self.assertEqual(self.req.lines.count(), 11999)
 
 
 class WorkwearRaces(TransactionTestCase):

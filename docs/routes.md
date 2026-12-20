@@ -98,6 +98,35 @@ GET — чтение или форма, POST — отправка с CSRF. В п
 На work_create/work_done прикрепление существующего оригинала допускается при
 change_work и чтении архива. Право add_work само по себе позволяет зарегистрировать работу.
 
+### Спецодежда
+
+Все URL ниже имеют пространство имён `workwear`; вход обязателен.
+
+| URL | Имя | Метод | Доступ и результат |
+| --- | --- | --- | --- |
+| /workwear/ | registry | GET | Чтение заявок; поиск и пагинация |
+| /workwear/new/ | create | GET/POST | Чтение + add_workwearrequest; черновик |
+| /workwear/<int:pk>/ | detail | GET | Чтение; карточка |
+| /workwear/<int:pk>/employees/ | employee_options | GET | Подбор; до 40 результатов |
+| /workwear/<int:pk>/preview/ | preview | POST | Подбор; проверка и предпросмотр без записи |
+| /workwear/<int:pk>/add/ | add | POST | Подбор; добавление недостающих строк |
+| /workwear/<int:pk>/remove/ | remove | POST | change_workwearrequest; изменение черновика |
+| /workwear/<int:pk>/register/ | register | POST | change_workwearrequest; регистрация непустой заявки |
+| /workwear/<int:pk>/delete/ | delete | POST | Чтение + delete_workwearrequest; только черновик |
+| /workwear/employees/<int:pk>/history/ | employee_history | GET | Чтение + personnel.view_employee; зарегистрированные строки |
+
+Чтение — view_workwearrequest или change_workwearrequest; подбор —
+change_workwearrequest + personnel.view_employee + view_workwearitem.
+Обработчики: [workwear/views.py](../workwear/views.py).
+Ошибки предметной формы возвращаются в карточку, успешная запись — редирект
+(удаление строк через HTMX возвращает обновлённую карточку).
+
+В Admin зарегистрированная заявка открывается по
+`/admin/workwear/workwearrequest/<pk>/change/`. Ссылка «Открыть строки заявки»
+ведёт в штатный changelist `/admin/workwear/workwearline/?request__id__exact=<pk>`.
+Его стандартные add/change/delete обрабатывают одну строку; права и ограничения
+описаны в [спецодежде](workwear.md). Пользовательские маршруты не добавлены.
+
 Служебные маршруты в [config/urls.py](../config/urls.py):
 `/login/` (LoginView), `/logout/` (LogoutView), `/admin/` (AdminSite).
 

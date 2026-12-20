@@ -3,7 +3,8 @@
 Работы отдела, отправленные запросы, архив оригиналов и история действий.
 Сотрудник регистрирует работу, указывает фактический результат и при необходимости
 прикладывает служебную записку, отчёт или другой оригинал. Руководитель видит
-ответственных, сроки и запросы, требующие ответа.
+ответственных, сроки и запросы, требующие ответа. Спецодежда — учёт фактов
+заявок на СИЗ по общему кадровому справочнику, без учёта фактической выдачи.
 
 ## Где искать код
 
@@ -16,6 +17,8 @@
 | Право доступа к объекту | [activity/access.py](activity/access.py) |
 | Управление пользователями, группами, справочниками | [accounts/admin.py](accounts/admin.py), [activity/admin.py](activity/admin.py) |
 | Разметка и оформление | [activity/templates/activity/](activity/templates/activity/), [desktop.css](activity/static/activity/desktop.css) |
+| Кадровый импорт 1С | [personnel/imports.py](personnel/imports.py), [import_personnel](personnel/management/commands/import_personnel.py) |
+| Заявки СИЗ, массовый подбор и коррекция | [workwear/views.py](workwear/views.py), [workwear/services.py](workwear/services.py), [workwear/admin.py](workwear/admin.py) |
 | Динамика интерфейса | [ui.js](activity/static/activity/ui.js) |
 
 Пользователи, группы и разрешения — Django auth. Схему БД определяют модели
@@ -30,6 +33,8 @@
 - [Интерфейс](docs/ui-design.md) — дерево шаблонов, события HTMX, Bootstrap.
 - [Проверка и сопровождение](docs/acceptance.md) — окружение CI, поиск регрессии, разбор отказов.
 
+- [Спецодежда и кадровый справочник](docs/workwear.md) — импорт, подбор, регистрация и административная коррекция.
+
 ## Проверка
 
 Версия Python — [.python-version](.python-version), пакеты —
@@ -43,7 +48,3 @@ Frontend: локальные Bootstrap 5.3.9, HTMX 4.0.2, Tom Select 2.7.0 дл�
 
 Не запускайте миграции или тесты на действующих DEV, PROD, N09 и pg-analytics.
 Этот репозиторий не содержит согласованной конфигурации промышленного развёртывания.
-
-## Спецодежда
-
-[Кадровый справочник, заявки на СИЗ и рабочие операции](docs/workwear.md).

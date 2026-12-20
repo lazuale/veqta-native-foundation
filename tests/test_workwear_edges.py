@@ -166,22 +166,23 @@ class WorkwearEdges(TestCase):
         self.client.force_login(admin)
         endpoint = reverse("admin:workwear_workwearrequest_change", args=[self.req.pk])
         line = self.req.lines.get()
-        data = {
-            "request_date": timezone.localdate().isoformat(),
-            "lines-TOTAL_FORMS": "1",
-            "lines-INITIAL_FORMS": "1",
-            "lines-0-id": line.pk,
-            "lines-0-request": self.req.pk,
-            "lines-0-employee": self.outsider.pk,
-            "lines-0-item": self.item.pk,
-            "_save": "1",
-        }
+        edit = reverse("admin:workwear_workwearline_change", args=[line.pk])
+        data = {"employee": self.outsider.pk, "item": self.item.pk, "_save": "1"}
         self.assertContains(
-            self.client.post(endpoint, data), "Сотрудник должен принадлежать"
+            self.client.post(edit, data), "Сотрудник должен принадлежать"
         )
-        data["lines-0-employee"] = self.employee.pk
-        data["request_date"] = (timezone.localdate() + timedelta(days=1)).isoformat()
-        self.assertContains(self.client.post(endpoint, data), "не позже сегодняшней")
+        self.assertContains(
+            self.client.post(
+                endpoint,
+                {
+                    "request_date": (
+                        timezone.localdate() + timedelta(days=1)
+                    ).isoformat(),
+                    "_save": "1",
+                },
+            ),
+            "не позже сегодняшней",
+        )
         line.refresh_from_db()
         self.assertEqual(line.employee, self.employee)
 

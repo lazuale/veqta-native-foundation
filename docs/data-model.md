@@ -1,8 +1,8 @@
 # Модель данных
 
-Источник схемы — [models.py](../activity/models.py) и начальная
-[миграция](../activity/migrations/0001_initial.py).
-Названия таблиц ниже используют стандартный префикс Django `activity_`.
+Источник схемы — модели и миграции [activity](../activity/models.py),
+[personnel](../personnel/models.py) и [workwear](../workwear/models.py).
+Названия таблиц следуют стандартному соглашению Django.
 
 ## Предметные связи
 
@@ -31,6 +31,14 @@ erDiagram
     Document o|--o{ Document : supersedes
     Document ||--o{ DocumentEntry : document
     User ||--o{ DocumentEntry : actor
+    Organization ||--o{ Employee : organization
+    PersonnelImport ||--o{ Employee : last_seen_import
+    Organization ||--o{ WorkwearRequest : organization
+    User ||--o{ WorkwearRequest : created_by
+    User o|--o{ WorkwearRequest : registered_by
+    WorkwearRequest ||--o{ WorkwearLine : lines
+    Employee ||--o{ WorkwearLine : employee
+    WorkwearItem ||--o{ WorkwearLine : item
 ```
 
 `User` — `accounts.User`, наследник AbstractUser без дополнительных полей.
@@ -54,6 +62,12 @@ erDiagram
 | WorkEntry | activity_workentry | Факт действия, ссылки на оригиналы, уточнения |
 | DocumentEntry | activity_documententry | Регистрация или исправление реквизитов оригинала |
 
+| PersonnelImport | personnel_personnelimport | Принятая полная кадровая выгрузка |
+| Employee | personnel_employee | Идентичность и текущие кадровые сведения |
+| WorkwearItem | workwear_workwearitem | Каталог СИЗ и контрольный интервал |
+| WorkwearRequest | workwear_workwearrequest | Черновик или зарегистрированный факт заявки |
+| WorkwearLine | workwear_workwearline | Позиция СИЗ для сотрудника |
+
 Пять автоматически созданных таблиц M2M:
 
 | Таблица | Левый / правый объект |
@@ -64,8 +78,8 @@ erDiagram
 | activity_document_sites | Document / Site |
 | activity_workentry_documents | WorkEntry / Document |
 
-16 таблиц предметной области и 10 системных, включая accounts_user,
-auth, admin, sessions и migrations. Всего в чистом CI — 26 таблиц public.
+21 таблица предметной области и 10 системных, включая accounts_user,
+auth, admin, sessions и migrations. Всего в чистом CI — 31 таблица public.
 Каждая авто-связь уникальна по паре FK, у WorkDocument уникальна тройка
 (work_id, document_id, purpose).
 
@@ -82,6 +96,7 @@ auth, admin, sessions и migrations. Всего в чистом CI — 26 таб
 
 Direction, OperationKind, DocumentKind: code (unique), name, is_active.
 Organization, Site: name, is_active. Уникальность названия не задана.
+Organization.external_id — необязательный уникальный идентификатор 1С.
 Admin разрешает менять name / is_active, code — только при создании.
 Уже выбранное неактивное значение доступно при редактировании существующего объекта
 (`catalog_choices`), но не как новое значение справочника.
@@ -102,9 +117,15 @@ Admin разрешает менять name / is_active, code — только п
 | Запрос и факт принадлежат одной работе | Поиск через родительский queryset в представлениях |
 | Завершение работы без ожидающих запросов | work_complete, блокировка Work |
 | Содержимое файла соответствует размеру и SHA-256 при регистрации | originals.prepare_original |
+| Непустая выгрузка, табельный номер и ФИО | CHECK personnel_import_nonempty / personnel_employee_required |
+| Один табельный номер в организации | UNIQUE personnel_org_number_unique |
+| Положительный интервал СИЗ | CHECK workwear_interval_positive |
+| Дата, время и автор регистрации заявки заполнены совместно либо все отсутствуют | CHECK workwear_registration_complete |
+| Уникальная строка заявки | UNIQUE workwear_unique_line |
+| Организация сотрудника совпадает с заявкой; регистрация не пуста | services.py и ModelForm/Admin; блокировка WorkwearRequest для изменения состава |
 
-18 объявленных FK используют PROTECT (защита удаления средствами ORM),
-таблицы имеют физические FK. БД не гарантирует полный бизнес-протокол:
+25 объявленных FK используют PROTECT, WorkwearLine.request — CASCADE
+для удаления черновика средствами ORM. Таблицы имеют физические FK. БД не гарантирует полный бизнес-протокол:
 например, она не проверяет совпадение WorkEntry.work с WorkEntry.request.work.
 Прямые записи в SQL обходят эту предметную проверку.
 

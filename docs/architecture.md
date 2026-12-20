@@ -8,6 +8,13 @@ flowchart LR
     M --> U["config/urls.py"]
     U --> A["Django Admin / LoginView"]
     U --> V["activity/urls.py"]
+    U --> PW["workwear/urls.py"]
+    PW --> PV["workwear/views.py"]
+    PV --> PS["workwear/services.py"]
+    PS --> ORM
+    PV --> T
+    A --> ORM
+    IMP["import_personnel / personnel/imports.py"] --> ORM
     V --> R["views.py"]
     V --> W["work_views.py"]
     V --> D["document_views.py"]
@@ -83,20 +90,46 @@ flowchart TD
 | [work_views.py](../activity/work_views.py) | Запись работ, запросов и фактов. Смена состояния явно видна в обработчике. |
 | [document_views.py](../activity/document_views.py) | Архив и привязка. Только этот модуль возвращает FileResponse. |
 
+## Границы приложений
+
+```mermaid
+flowchart LR
+    W["workwear"] -->|"Employee, current_employees"| P["personnel"]
+    W -->|"общие справочники и Admin"| A["activity"]
+    P -->|"Organization из общего каталога"| A
+    W -.->|"AUTH_USER_MODEL"| U["accounts"]
+    A -.->|"AUTH_USER_MODEL"| U
+    W -->|"общий base, icon, pagination"| T["activity/templates"]
+```
+
+Сплошные стрелки между приложениями обозначают зависимости кода, пунктир —
+ссылки ORM. Общий шаблон и справочник организаций не копируются. Activity
+не импортирует предметный Python-код спецодежды; навигация связывает разделы
+через имена URL и штатные права Django.
+
+| Модуль | Ответственность |
+| --- | --- |
+| personnel/models.py | Идентичность сотрудника и последняя принятая выгрузка. |
+| personnel/imports.py | Проверка и атомарный приём полного пакета 1С. |
+| workwear/models.py | Каталог СИЗ, заявка и строка заявки. |
+| workwear/forms.py | Входные формы подбора, регистрации, удаления и фильтров. |
+| workwear/services.py | Подбор, расчёт повторов и пакетная запись под блокировкой заявки. |
+| workwear/views.py | HTTP, права, реестр, карточка и история сотрудника. |
+| workwear/admin.py | Штатный Admin; исправление даты и отдельных зарегистрированных строк. |
+
 ## Числа и их смысл
 
 | Связь | Количество |
 | --- | ---: |
-| Предметные модели activity | 11 |
-| Явные ForeignKey | 18 |
+| Предметные модели activity / personnel / workwear | 11 / 2 / 3 |
+| Явные ForeignKey | 26 |
 | Объявленные ManyToManyField | 6 |
-| Предметные URL | 31 |
-| Внутренние импорты прикладных модулей (включая пакет activity) | 29 |
-| Шаблоны | 30 |
+| Предметные URL (activity и workwear) | 41 |
+| Шаблоны | 37 |
 
-Больше всего входящих импортов у models (7), access (5), forms и view_helpers
-(по 3). Никаких циклических импортных связей в этой карте нет. Это граф
-статических импортов, не измерение количества вызовов во время запроса.
+Статический граф импортов не содержит циклов. Это не измерение количества
+вызовов во время запроса. Количество связей учитывает явные поля моделей,
+а не автоматически созданные связи Django auth.
 
 ## Где менять поведение
 

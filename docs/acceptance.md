@@ -36,9 +36,11 @@ flowchart TD
     E --> F["Django TestCase / TransactionTestCase<br/>coverage --branch, порог 98%"]
     F --> G["Синтетические данные<br/>runtime-роль"]
     G --> H["Playwright<br/>8 экранов на 4 размерах"]
-    H --> I["HTTP smoke"]
+    H --> HB["Playwright: спецодежда"]
+    HB --> I["HTTP smoke"]
     I --> J["pg_dump / pg_restore + файлы"]
-    J --> K["REVISION + SHA256SUMS + артефакт"]
+    J --> L["Сверка оригиналов и обе нагрузочные пробы"]
+    L --> K["REVISION + SHA256SUMS + артефакт"]
 ```
 
 Команды из [native-ci.yml](../.github/workflows/native-ci.yml) выполняются
@@ -50,11 +52,11 @@ python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test tests.test_workflows --noinput
 python manage.py test tests.test_context_originals --noinput
-ruff check activity accounts config manage.py
-ruff format --check activity accounts config tests manage.py --exclude '*/migrations/*'
+ruff check activity accounts config personnel workwear manage.py
+ruff format --check activity accounts config personnel workwear tests manage.py --exclude '*/migrations/*'
 ```
 
-CI использует coverage.py для accounts/activity/config без миграций.
+CI использует coverage.py для accounts/activity/config/personnel/workwear без миграций.
 Порог проверяет совокупное покрытие строк и ветвлений, не процент возможных
 бизнес-состояний. Не добавлять исключения ради процента покрытия.
 
@@ -70,6 +72,8 @@ CI использует coverage.py для accounts/activity/config без ми�
 | Регрессии Admin, группировки, фильтров, прав и пагинации | [test_review.py](../tests/test_review.py) |
 | Имя, предпросмотр, сортировка, возврат | [test_ui_residual.py](../tests/test_ui_residual.py) |
 | Браузер и тестовые данные | [browser_ci.cjs](../tests/browser_ci.cjs), [browser_seed.py](../tests/browser_seed.py) |
+| Кадровый импорт, заявки СИЗ, границы и массовая коррекция Admin | [test_personnel.py](../tests/test_personnel.py), [test_workwear.py](../tests/test_workwear.py), [test_workwear_edges.py](../tests/test_workwear_edges.py), [test_workwear_admin.py](../tests/test_workwear_admin.py) |
+| Браузер спецодежды | [workwear_browser.cjs](../tests/workwear_browser.cjs) |
 | HTTP под runtime-ролью | [runtime_smoke.py](../tests/runtime_smoke.py) |
 
 В артефакте CI сначала сверить REVISION и SHA256SUMS. tests.log содержит
@@ -130,8 +134,8 @@ python manage.py check_originals
 
 ### Нагрузочная проба
 
-Ветка nf-operational-readiness и ручной CI дополнительно измеряют чтение
-после штатной проверки восстановления: 100, 1 000, 10 000 работ и столько же
+Все запускаемые ветки CI, включая main, после успешного восстановления
+выполняют обе синтетические нагрузочные пробы. Первая измеряет чтение: 100, 1 000, 10 000 работ и столько же
 метаданных документов, связи, история и ожидаемые запросы. Четыре независимые
 сессии Django Client, 16 измерений на сценарий и объём (192 запроса суммарно,
 без прогрева). Проверяются HTTP-коды и размер выборок; измеряются
@@ -139,6 +143,8 @@ median/p95/max, число SQL-запросов и объём HTML. p95 при 1
 является наблюдаемой верхней оценкой данного прогона, не эксплуатационным SLA.
 Отчёт load-probe.jsonl не отражает задержку реального HTTPS, Gunicorn, сети,
 файловые нагрузки или рабочее распределение данных.
+Вторая проба (`workwear-load-probe.jsonl`) измеряет массовую работу с кадровым
+справочником и заявками; сценарии заданы в tests/workwear_load_probe.py.
 Проба не создаёт оригиналы и не запускается на рабочих окружениях; после неё
 одноразовая БД уничтожается. Для реального допуска отдельно согласовать
 объёмы работы, частоту запросов, параллельность, допустимую задержку и окружение.

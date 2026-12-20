@@ -1,7 +1,7 @@
 name: VEQTA Native Foundation CI
 on:
   push:
-    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability, nf-tom-select, nf-native-refinement, nf-control-charts, nf-operational-readiness, feature/workwear]
+    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability, nf-tom-select, nf-native-refinement, nf-control-charts, nf-operational-readiness, feature/workwear, nf-platform-closure]
   workflow_dispatch:
 
 permissions:
@@ -231,7 +231,7 @@ jobs:
           set -o pipefail
           python manage.py check_originals 2>&1 | tee "$EVIDENCE/originals-check.log"
       - name: Нагрузочная проба после восстановления (только синтетические данные)
-        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' && (github.ref_name == 'nf-operational-readiness' || github.ref_name == 'feature/workwear' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
@@ -240,7 +240,7 @@ jobs:
           set -o pipefail
           python manage.py shell < tests/load_probe.py | tee "$EVIDENCE/load-probe.jsonl"
       - name: Нагрузочная проба кадрового справочника и заявок СИЗ
-        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' && (github.ref_name == 'feature/workwear' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
