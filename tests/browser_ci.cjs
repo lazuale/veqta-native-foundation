@@ -282,8 +282,7 @@ async function main() {
     const openedPreview=page.context().waitForEvent("page");
     await previewLink.click();
     const previewPage=await openedPreview;
-    await previewPage.waitForLoadState("domcontentloaded");
-    assert.match(previewPage.url(),/\/preview\/$/);
+    await previewPage.waitForURL(/\/preview\/$/, {waitUntil:"domcontentloaded"});
     await previewPage.locator("img").waitFor();
     assert.equal(await previewPage.locator("img").evaluate(img=>img.naturalWidth),640);
     await previewPage.screenshot({path:path.join(evidence,"native-preview-1440.png"),animations:"disabled"});
@@ -311,8 +310,7 @@ async function main() {
     const openedPdf=page.context().waitForEvent("page");
     await pdfLink.click();
     const pdfPage=await openedPdf;
-    await pdfPage.waitForLoadState("domcontentloaded");
-    assert.match(pdfPage.url(),/\/preview\/$/);
+    await pdfPage.waitForURL(/\/preview\/$/, {waitUntil:"domcontentloaded"});
     await pdfPage.locator("embed[type='application/pdf']").waitFor({state:"attached"});
     await pdfPage.screenshot({path:path.join(evidence,"native-pdf-1440.png"),animations:"disabled"});
     await pdfPage.close();
