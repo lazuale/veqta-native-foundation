@@ -143,6 +143,7 @@ def document_create(request, previous_pk=None, work_pk=None, purpose=None):
                 "Регистрация не подтверждена. Проверьте архив перед повтором. При недоступности обратитесь к администратору.",
             )
         else:
+            # Архив уже сохранён: не отменяем регистрацию при неудаче следующей транзакции связи.
             if work is not None:
                 try:
                     with transaction.atomic():
@@ -198,6 +199,7 @@ def document_create(request, previous_pk=None, work_pk=None, purpose=None):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def document_edit(request, pk):
+    """Меняет реквизиты и записывает разницу; оригинал и прежние события не трогает."""
     doc = doc_for_change(request, pk)
     form = DocumentForm(
         request.POST if request.method == "POST" else None, instance=doc
@@ -225,6 +227,7 @@ def document_edit(request, pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def attachment_create(request, pk, purpose):
+    """Задаёт назначение оригинала; для закрытой работы пишет только факт."""
     require(can_read_document(request.user))
     work = work_for_change(request, pk)
     if purpose not in {Purpose.BASIS, Purpose.MATERIAL}:
@@ -232,6 +235,7 @@ def attachment_create(request, pk, purpose):
     form = AttachmentForm(request.POST if request.method == "POST" else None)
     if form_submitted(request, form):
         doc = form.cleaned_data["document"]
+        # Для закрытой работы сохраняем лишь факт; существующий оригинал не меняется.
         if active(work):
             _, created = WorkDocument.objects.get_or_create(
                 work=work, document=doc, purpose=purpose

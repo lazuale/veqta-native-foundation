@@ -6,11 +6,15 @@ from .models import User
 
 
 class AccountCreationForm(AdminUserCreationForm):
+    """Штатная форма создания пользователя для accounts.User."""
+
     class Meta(AdminUserCreationForm.Meta):
         model = User
 
 
 class AccountChangeForm(UserChangeForm):
+    """Штатная форма изменения пользователя для accounts.User."""
+
     class Meta(UserChangeForm.Meta):
         model = User
 

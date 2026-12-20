@@ -44,6 +44,7 @@ from .view_helpers import (
 @login_required
 @require_GET
 def home(request):
+    """Выбирает доступный раздел, а при наличии лишь права добавления — новую форму."""
     if can_read_work(request.user):
         return redirect("activity:work_list")
     if can_read_document(request.user):
@@ -141,6 +142,7 @@ def page_context(request, qs, size=25):
 
 
 def fragment(request):
+    """Обычный GET и восстановление истории браузера возвращают полную страницу."""
     return (
         request.headers.get("HX-Request") == "true"
         and request.headers.get("HX-History-Restore-Request") != "true"
@@ -151,6 +153,7 @@ def fragment(request):
 @require_GET
 @vary_on_headers("HX-Request", "HX-History-Restore-Request")
 def work_list(request):
+    """Реестр работ; невалидный GET-фильтр даёт пустой результат."""
     require(can_read_work(request.user))
     data = request.GET.copy()
     if not data.get("scope"):
@@ -216,6 +219,7 @@ def work_list(request):
 @require_GET
 @vary_on_headers("HX-Request", "HX-Target", "HX-History-Restore-Request")
 def work_detail(request, pk):
+    """Карточка группирует текущие связи по оригиналу и отдельно показывает факты."""
     require(can_read_work(request.user))
     work = get_object_or_404(work_queryset(), pk=pk)
     show_docs = can_read_document(request.user)
@@ -225,6 +229,7 @@ def work_detail(request, pk):
         entries = entries.prefetch_related(
             "documents__organizations", "documents__sites", "documents__document_kind"
         )
+        # Один оригинал может иметь два назначения, но в списке показывается один раз.
         grouped = {}
         attachment_links = (
             work.attachments.select_related("document__document_kind")
@@ -280,6 +285,7 @@ def work_detail(request, pk):
 @require_GET
 @vary_on_headers("HX-Request", "HX-History-Restore-Request")
 def document_list(request):
+    """Архив с фильтрами метаданных и устойчивой сортировкой по ID при равенстве."""
     require(can_read_document(request.user))
     form = DocumentFilter(request.GET)
     qs = document_queryset().order_by("-pk")
@@ -324,6 +330,7 @@ def document_list(request):
 @login_required
 @require_GET
 def document_detail(request, pk):
+    """Обратные ссылки из текущих связей и истории доступны с правом чтения работ."""
     require(can_read_document(request.user))
     doc = get_object_or_404(document_queryset(), pk=pk)
     works = (

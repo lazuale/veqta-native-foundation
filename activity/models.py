@@ -8,6 +8,8 @@ from .naming import document_name, work_name
 
 
 class Direction(models.Model):
+    """Направление классифицирует как работы, так и документы."""
+
     code = models.CharField("Код", max_length=64, unique=True)
     name = models.CharField("Направление", max_length=255)
     is_active = models.BooleanField("Активно", default=True)
@@ -21,6 +23,8 @@ class Direction(models.Model):
 
 
 class OperationKind(models.Model):
+    """Вид операции участвует в названии работы; code не является её названием."""
+
     code = models.CharField("Код", max_length=64, unique=True)
     name = models.CharField("Вид операции", max_length=255)
     is_active = models.BooleanField("Активен", default=True)
@@ -34,6 +38,8 @@ class OperationKind(models.Model):
 
 
 class DocumentKind(models.Model):
+    """Вид оригинала определяет первую часть отображаемого имени."""
+
     code = models.CharField("Код", max_length=64, unique=True)
     name = models.CharField("Вид документа", max_length=255)
     is_active = models.BooleanField("Активен", default=True)
@@ -47,6 +53,8 @@ class DocumentKind(models.Model):
 
 
 class Organization(models.Model):
+    """Справочник организаций, допускающий несколько значений в одном объекте."""
+
     name = models.CharField("Организация", max_length=255)
     is_active = models.BooleanField("Активна", default=True)
 
@@ -59,6 +67,8 @@ class Organization(models.Model):
 
 
 class Site(models.Model):
+    """Справочник участков, общий для работ и архива."""
+
     name = models.CharField("Участок", max_length=255)
     is_active = models.BooleanField("Активен", default=True)
 
@@ -71,30 +81,40 @@ class Site(models.Model):
 
 
 class WorkStatus(models.TextChoices):
+    """Ожидание ответа вычисляется по запросам, отдельного статуса работы нет."""
+
     OPEN = "open", "Открыта"
     COMPLETED = "completed", "Завершена"
     CANCELLED = "cancelled", "Отменена"
 
 
 class Priority(models.TextChoices):
+    """Приоритет работы, независимый от её состояния и срока."""
+
     NORMAL = "normal", "Обычный"
     HIGH = "high", "Высокий"
     CRITICAL = "critical", "Критический"
 
 
 class RequestStatus(models.TextChoices):
+    """Состояние ответа на уже отправленный внешний запрос."""
+
     PENDING = "pending", "Ожидает ответа"
     FULFILLED = "fulfilled", "Ответ получен"
     CANCELLED = "cancelled", "Отменён"
 
 
 class Purpose(models.TextChoices):
+    """Назначение оригинала именно в данной работе, а не свойство файла."""
+
     BASIS = "basis", "Основание"
     MATERIAL = "material", "Материал"
     RESULT = "result", "Результат"
 
 
 class WorkKind(models.TextChoices):
+    """Виды событий хронологии; не все события меняют состояние."""
+
     CREATED = "created", "Регистрация"
     EDITED = "edited", "Изменение сведений"
     ASSIGNED = "assigned", "Назначение"
@@ -115,6 +135,7 @@ class WorkKind(models.TextChoices):
 
 
 def period_constraint(name):
+    """Обе границы периода отсутствуют либо обе заданы в правильном порядке."""
     return models.CheckConstraint(
         name=name,
         condition=Q(period_start__isnull=True, period_end__isnull=True)
@@ -127,6 +148,7 @@ def period_constraint(name):
 
 
 def occurrence_constraint(first, second, name):
+    """Дата и точный момент не задаются одновременно; оба могут быть пустыми."""
     return models.CheckConstraint(
         name=name,
         condition=Q(**{f"{first}__isnull": True}) | Q(**{f"{second}__isnull": True}),
@@ -194,6 +216,7 @@ class Work(models.Model):
 
     @property
     def display_name(self):
+        """Название вычисляется из актуальных реквизитов и не хранится отдельно."""
         return work_name(
             self.operation_kind,
             self.direction,
@@ -257,12 +280,14 @@ class Document(models.Model):
 
     @property
     def preview_type(self):
+        """Предварительный тип по имени; фактическая сигнатура проверяется при выдаче."""
         from .preview import preview_type
 
         return preview_type(self.original_name)
 
     @property
     def display_name(self):
+        """Реквизиты меняют подпись, но не имя и путь сохранённого файла."""
         return document_name(
             self.document_kind,
             self.number,
@@ -369,6 +394,8 @@ class WorkEntry(models.Model):
 
 
 class DocumentKindOfEntry(models.TextChoices):
+    """В архиве фиксируют регистрацию и исправление реквизитов."""
+
     REGISTERED = "registered", "Регистрация"
     CORRECTED = "corrected", "Исправление реквизитов"
 

@@ -9,6 +9,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def required(name):
+    """Не подставляет значения рабочего окружения по умолчанию."""
     value = os.environ.get(name, "").strip()
     if not value:
         raise ImproperlyConfigured(f"Missing setting: {name}")

@@ -16,6 +16,7 @@
     const count = section.querySelectorAll(".picker-options input[type=checkbox]:checked, .picker-options select option:checked:not([value=''])").length;
     counter.textContent = count ? "Выбрано: " + count : "";
   }
+  // Скрытие блока не сбрасывает выбранный файл. Сброс — отдельное действие пользователя.
   function updateUpload(section) {
     const summary = section.closest(".form-field").querySelector("[data-upload-summary]");
     const file = section.querySelector("input[type=file]").files[0];
@@ -89,6 +90,7 @@
     });
     update();
   }
+  // Название рассчитывает Django; браузер передаёт только текущие реквизиты.
   function preview(form) {
     if (!form) return;
     const target = form.querySelector("#name-preview");
@@ -97,6 +99,7 @@
     if (original) original.value = form.querySelector("input[type=file]")?.files[0]?.name || "";
     target.dispatchEvent(new CustomEvent("veqta-name"));
   }
+  // Фрагменты HTMX заменяют DOM; новые поля получают ту же настройку, без повторного оборачивания.
   function initialize(root) {
     root.querySelectorAll(".catalog-picker").forEach(updateChoices);
     root.querySelectorAll("select[data-searchable-select]").forEach(enhanceSelect);
@@ -142,6 +145,7 @@
       toggle?.focus();
       return;
     }
+    // Календарная дата берётся с сервера; UTC используется только для вычисления границ месяца.
     const preset = event.target.closest("[data-period]");
     if (preset) {
       const form = preset.closest("form");
@@ -155,6 +159,7 @@
       end.dispatchEvent(new Event("change", {bubbles:true}));
       return;
     }
+    // Меняем URL формы на выбранное назначение, не пересоздавая поле выбранного файла.
     const link = event.target.closest("[data-purpose-choice]");
     if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const form = link.closest("form");
@@ -178,6 +183,7 @@
     return null;
   };
   let opener = null;
+  // Маркер подтверждённого POST отличаем от результата последующего GET карточки.
   let refreshing = false;
   document.addEventListener("htmx:before:request", event => {
     const ctx = event.detail.ctx;
@@ -227,6 +233,7 @@
     alert.textContent = message;
     location.prepend(alert);
   }
+  // Если POST уже подтверждён, повторять можно только GET карточки.
   function refreshFailed(ctx) {
     if (!refreshing || ctx?.target?.id !== "work-card") return false;
     refreshing = false;

@@ -68,6 +68,7 @@ def work_create(request, completed=False):
                             back=reverse("activity:home"),
                         )
                     work = form.save(commit=False)
+                    # Уже выполненная работа создаётся сразу закрытой, без фиктивного перехода.
                     work.creator = request.user
                     if completed:
                         work.assignee = request.user
@@ -117,6 +118,7 @@ def work_create(request, completed=False):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def work_edit(request, pk):
+    """Исправляет поля формы, не меняя состояние или назначение через этот путь."""
     work = work_for_change(request, pk)
     require(can_manage(request.user, work))
     form = WorkForm(
@@ -147,6 +149,7 @@ def work_edit(request, pk):
 @require_POST
 @transaction.atomic
 def work_claim(request, pk):
+    """Занимает только открытую неназначенную работу под блокировкой строки."""
     work = work_for_change(request, pk)
     if (
         not active(work)
@@ -169,6 +172,7 @@ def work_claim(request, pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def work_assign(request, pk):
+    """Передача открытой работы; снять ответственного вправе руководитель."""
     work = work_for_change(request, pk)
     require(can_manage(request.user, work))
     if not active(work):
@@ -267,6 +271,7 @@ def work_complete(request, pk):
                     with transaction.atomic():
                         work = work_for_change(request, pk)
                         require(can_manage(request.user, work))
+                        # Проверка до файлового ввода-вывода могла устареть; повторяем под блокировкой.
                         if not active(work) or form.cleaned_data[
                             "anchor"
                         ] != lifecycle_anchor(work):
@@ -314,6 +319,7 @@ def work_cancel(request, pk):
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data["anchor"] != lifecycle_anchor(work):
             return conflict(request, work)
+        # Не оставляем ожидающие запросы у отменённой работы.
         for item in work.requests.filter(status=RequestStatus.PENDING):
             item.status = RequestStatus.CANCELLED
             item.next_check_at = None
@@ -345,6 +351,7 @@ def work_cancel(request, pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def work_reopen(request, pk):
+    """Возобновляет саму работу, не открывая отменённые или исполненные запросы."""
     work = work_for_change(request, pk)
     require(can_manage(request.user, work))
     if active(work):
@@ -374,6 +381,7 @@ def work_reopen(request, pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def work_attention(request, pk):
+    """Изменяет следующий контроль открытой работы с фактом только при разнице."""
     work = work_for_change(request, pk)
     require(can_manage(request.user, work))
     if not active(work):
@@ -406,6 +414,7 @@ def work_attention(request, pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def request_create(request, pk):
+    """Создаёт запрос и событие отправки под общей блокировкой его работы."""
     work = work_for_change(request, pk)
     if not active(work):
         return conflict(request, work)
@@ -437,6 +446,7 @@ def request_create(request, pk):
 
 
 def get_work_request(request, pk, request_pk, *, lock=True):
+    """Ищет запрос только среди запросов указанной работы."""
     work = work_for_change(request, pk, lock=lock)
     # Строка Work — общая точка сериализации изменений состояния запросов.
     item = get_object_or_404(work.requests, pk=request_pk)
@@ -464,6 +474,7 @@ def request_answer(request, pk, request_pk):
             if prepared is not None:
                 with transaction.atomic():
                     work, item = get_work_request(request, pk, request_pk)
+                    # Ответ, начатый как обычный, не становится поздним молча в ходе сохранения.
                     if form.cleaned_data["anchor"] != request_anchor(item) or late != (
                         item.status != RequestStatus.PENDING or not active(work)
                     ):
@@ -547,6 +558,7 @@ def request_contact(request, pk, request_pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def request_control(request, pk, request_pk):
+    """Меняет плановый срок и контроль ожидающего запроса открытой работы."""
     work, item = get_work_request(request, pk, request_pk)
     require(can_manage(request.user, work))
     if not active(work) or item.status != RequestStatus.PENDING:
@@ -588,6 +600,7 @@ def request_control(request, pk, request_pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def request_cancel(request, pk, request_pk):
+    """Отменяет ожидающий запрос только в открытой работе."""
     work, item = get_work_request(request, pk, request_pk)
     require(can_manage(request.user, work))
     if not active(work) or item.status != RequestStatus.PENDING:

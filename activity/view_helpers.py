@@ -35,12 +35,14 @@ from .naming import document_name, work_name
 
 
 def work_queryset():
+    """Загружает связи, используемые при отображении названия и ответственного."""
     return Work.objects.select_related(
         "assignee", "creator", "direction", "operation_kind"
     ).prefetch_related("organizations", "sites")
 
 
 def document_queryset():
+    """Загружает реквизиты и связи для списка и карточки оригинала."""
     return Document.objects.select_related(
         "registrar", "direction", "document_kind"
     ).prefetch_related("organizations", "sites")
@@ -75,6 +77,7 @@ def active(work):
 
 
 def document_match(term):
+    """Поиск только по метаданным, без чтения содержимого файла."""
     return (
         Q(number__icontains=term)
         | Q(original_name__icontains=term)
@@ -134,6 +137,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
                 and 0 < int(value) <= 2**63 - 1
             ):
                 ids.add(int(value))
+        # Страница ограничивает HTML, но выбранные ранее разрешённые ID должны остаться в форме.
         documents = {doc.pk: doc for doc in page.object_list}
         missing = ids - documents.keys()
         if missing:
@@ -160,6 +164,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
 
 
 def hx_target(request):
+    """История браузера требует полной страницы, даже при наличии HX-Request."""
     if (
         request.headers.get("HX-Request") != "true"
         or request.headers.get("HX-History-Restore-Request") == "true"
@@ -170,6 +175,7 @@ def hx_target(request):
 
 
 def action_shell(request):
+    """Разрешены только два контейнера действий; произвольный ID не создаёт панель."""
     target = hx_target(request)
     return (
         target.removesuffix("-content")
@@ -179,6 +185,7 @@ def action_shell(request):
 
 
 def variant(response):
+    """Разделяет варианты ответа в HTTP-кешах по заголовкам HTMX."""
     patch_vary_headers(
         response, ("HX-Request", "HX-Target", "HX-History-Restore-Request")
     )
@@ -323,6 +330,7 @@ def safe_list_return(request, list_name):
 
 
 def work_back(work, request):
+    """Ссылка на карточку с адресом исходного разрешённого реестра."""
     path = reverse("activity:work_detail", args=[work.pk])
     return (
         path
@@ -332,6 +340,7 @@ def work_back(work, request):
 
 
 def doc_back(document, request):
+    """Ссылка на оригинал с адресом исходного разрешённого реестра."""
     path = reverse("activity:document_detail", args=[document.pk])
     return (
         path
@@ -341,6 +350,7 @@ def doc_back(document, request):
 
 
 def work_saved(request, work):
+    """Формирует маркер успеха панели либо редирект после успешного действия."""
     messages.success(request, "Сохранено.")
     if action_shell(request):
         if can_read_work(request.user):
@@ -356,6 +366,7 @@ def work_saved(request, work):
 
 
 def document_saved(request, document):
+    """После записи ведёт в разрешённую карточку либо на домашний маршрут."""
     messages.success(request, "Документ зарегистрирован или уточнён.")
     return (
         redirect(doc_back(document, request))
@@ -365,6 +376,7 @@ def document_saved(request, document):
 
 
 def conflict(request, work, text="Работа изменилась. Откройте актуальную карточку."):
+    """HTTP 409 сообщает о смене состояния; не выполняет действие повторно."""
     shell = action_shell(request)
     return variant(
         render(
@@ -405,6 +417,7 @@ def record(
 
 
 def link_originals(work, documents, purpose):
+    """Текущие связи добавляются только для открытой работы."""
     if active(work):
         for document in documents:
             WorkDocument.objects.get_or_create(
@@ -468,6 +481,7 @@ def current_values(obj, names):
 
 
 def changed_values(before, after):
+    """В историю попадают только изменившиеся поля в формате before/after."""
     return {
         name: {"before": before[name], "after": value}
         for name, value in after.items()
@@ -497,6 +511,7 @@ def change_lines(entries, *, show_docs=True):
         "document_date": "Дата документа",
         "purpose": "Назначение",
     }
+    # Кеш локален для одной страницы: показываем актуальные названия по ID из истории.
     cache = {}
 
     def display(field, value):

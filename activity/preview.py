@@ -4,6 +4,7 @@ from pathlib import PurePath
 
 
 def preview_type(filename):
+    """Разрешённые расширения для inline; остальные только скачиваются."""
     return {
         ".pdf": "application/pdf",
         ".png": "image/png",
@@ -15,6 +16,7 @@ def preview_type(filename):
 
 
 def matches_signature(content_type, header):
+    """Сверка начала файла с ожидаемым типом, не полноценный анализ содержимого."""
     if content_type == "image/webp":
         return header[:4] == b"RIFF" and header[8:12] == b"WEBP"
     signatures = {

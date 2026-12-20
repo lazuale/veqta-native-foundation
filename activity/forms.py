@@ -74,6 +74,7 @@ def catalog_choices(form, field, model):
 
 
 def future_occurrence(data, on, at):
+    """Проверка фактического времени, а не планового срока или контроля."""
     if data.get(on) and data.get(at):
         raise ValidationError("Укажите дату или точный момент, не оба значения.")
     if (data.get(on) and data[on] > timezone.localdate()) or (
@@ -83,6 +84,8 @@ def future_occurrence(data, on, at):
 
 
 class OccurrenceForm(StyledForm, forms.Form):
+    """Общая форма фактической даты или момента записываемого действия."""
+
     occurred_on = forms.DateField(
         label="Фактическая дата", required=False, widget=date_widget()
     )
@@ -97,6 +100,8 @@ class OccurrenceForm(StyledForm, forms.Form):
 
 
 class EmployeeChoiceField(forms.ModelChoiceField):
+    """Показывает ФИО сотрудника, сохраняя значение обычного ModelChoiceField."""
+
     def label_from_instance(self, obj):
         return obj.get_full_name() or obj.get_username()
 
@@ -143,6 +148,7 @@ class WorkForm(StyledForm, forms.ModelForm):
             ("sites", Site),
         ):
             catalog_choices(self, name, model)
+        # Назначение изменяет отдельное действие, а не произвольный POST реквизитов.
         if self.instance.pk:
             self.fields.pop("assignee")
             self.fields.pop("basis")
@@ -169,6 +175,7 @@ class WorkForm(StyledForm, forms.ModelForm):
 
 
 def documents_for_choice():
+    """Полный набор допустимых ID для проверки форм; не страница выбора."""
     return (
         Document.objects.select_related("direction", "document_kind")
         .prefetch_related("organizations", "sites")
@@ -216,6 +223,8 @@ class CompletedWorkForm(WorkForm):
 
 
 class AssignmentForm(StyledForm, forms.Form):
+    """Передача работы с прежним anchor и необязательной заметкой о состоянии."""
+
     assignee = EmployeeChoiceField(
         label="Ответственный", queryset=None, required=False, empty_label="Не назначен"
     )
@@ -230,6 +239,8 @@ class AssignmentForm(StyledForm, forms.Form):
 
 
 class NoteForm(OccurrenceForm):
+    """Текст обязателен; оригиналы доступны только при праве чтения архива."""
+
     text = forms.CharField(label="Содержание", widget=forms.Textarea)
     documents = forms.ModelMultipleChoiceField(
         label="Материалы", queryset=Document.objects.none(), required=False
@@ -244,6 +255,8 @@ class NoteForm(OccurrenceForm):
 
 
 class DocumentOrTextForm(NoteForm):
+    """Содержание обязательно хотя бы в одном виде: текст или оригинал."""
+
     text = forms.CharField(label="Содержание", required=False, widget=forms.Textarea)
 
     def clean(self):
@@ -260,16 +273,22 @@ class DocumentOrTextForm(NoteForm):
 
 
 class ResultForm(DocumentOrTextForm):
+    """Результат завершения работы с проверкой актуальности перехода."""
+
     text = forms.CharField(label="Результат", required=False, widget=forms.Textarea)
     anchor = forms.IntegerField(widget=forms.HiddenInput)
 
 
 class ReasonForm(StyledForm, forms.Form):
+    """Обязательная причина перехода состояния и его прежний anchor."""
+
     text = forms.CharField(label="Причина", widget=forms.Textarea)
     anchor = forms.IntegerField(widget=forms.HiddenInput)
 
 
 class RequestForm(StyledForm, forms.ModelForm):
+    """Регистрирует уже отправленный запрос; отправки сообщений здесь нет."""
+
     class Meta:
         model = Request
         fields = [
@@ -294,6 +313,8 @@ class RequestForm(StyledForm, forms.ModelForm):
 
 
 class AnswerForm(OccurrenceForm):
+    """Оценка достаточности доступна только для незакрытого запроса."""
+
     assessment = forms.ChoiceField(
         label="Ответ", choices=[("partial", "Частичный"), ("fulfilled", "Достаточный")]
     )
@@ -326,6 +347,8 @@ class AnswerForm(OccurrenceForm):
 
 
 class AttentionForm(StyledForm, forms.Form):
+    """Первичный контроль без причины; перенос и прекращение требуют причины."""
+
     next_check_at = forms.DateTimeField(
         label="Следующий контроль", required=False, widget=datetime_widget()
     )
@@ -349,6 +372,8 @@ class AttentionForm(StyledForm, forms.Form):
 
 
 class RequestControlForm(AttentionForm):
+    """Изменение срока ответа также требует основания."""
+
     due_date = forms.DateField(label="Срок ответа", widget=date_widget())
 
     def __init__(self, *args, due_date, **kwargs):
@@ -363,6 +388,8 @@ class RequestControlForm(AttentionForm):
 
 
 class DocumentForm(StyledForm, forms.ModelForm):
+    """При исправлении исключает поле файла, сохраняя исходные байты."""
+
     reason = forms.CharField(
         label="Причина исправления", widget=forms.Textarea, required=False
     )
@@ -444,6 +471,7 @@ def configure_inline_uploads(form, user, slots):
             prefix=prefix,
             use_required_attribute=False,
         )
+    # Нельзя молча игнорировать подставленный вручную префикс недоступной формы.
     for key in (*form.files.keys(), *form.data.keys()):
         if key.startswith("new_") and key.partition("-")[0] not in allowed:
             require(False)
@@ -456,6 +484,8 @@ def inline_has_file(form, slot):
 
 
 class AttachmentForm(StyledForm, forms.Form):
+    """Выбор существующей регистрации; право чтения проверяет представление."""
+
     document = forms.ModelChoiceField(
         label="Оригинал", queryset=Document.objects.none()
     )
@@ -466,10 +496,14 @@ class AttachmentForm(StyledForm, forms.Form):
 
 
 class CorrectEntryForm(StyledForm, forms.Form):
+    """Текст уточнения; ссылка на исправляемый объект берётся из URL."""
+
     text = forms.CharField(label="Исправление и причина", widget=forms.Textarea)
 
 
 class FilterForm(StyledForm, forms.Form):
+    """Общие GET-фильтры реестров; новые записи через эту форму не создаются."""
+
     q = forms.CharField(label="Поиск", required=False, max_length=200)
     direction = forms.ModelChoiceField(
         label="Направление", queryset=Direction.objects.order_by("name"), required=False
@@ -491,6 +525,8 @@ class FilterForm(StyledForm, forms.Form):
 
 
 class WorkFilter(FilterForm):
+    """Фильтры списка работ, включая вычисляемые ожидание и контроль."""
+
     sort = forms.ChoiceField(
         label="Сортировка",
         required=False,
@@ -544,6 +580,8 @@ class WorkFilter(FilterForm):
 
 
 class DocumentFilter(FilterForm):
+    """Фильтры реквизитов и даты самого документа, а не момента регистрации."""
+
     sort = forms.ChoiceField(
         label="Сортировка",
         required=False,
@@ -566,6 +604,8 @@ class DocumentFilter(FilterForm):
 
 
 class ControlFilter(StyledForm, forms.Form):
+    """Три общих фильтра для счётчиков работ и ожидающих запросов."""
+
     direction = forms.ModelChoiceField(
         label="Направление", queryset=Direction.objects.order_by("name"), required=False
     )

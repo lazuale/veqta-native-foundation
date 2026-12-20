@@ -1,4 +1,4 @@
-{% if not picker_navigation and form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{# Поля Django остаются источником отправляемых значений, включая выбор нескольких значений и ошибки. #}{% if not picker_navigation and form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
 {% for field in form.hidden_fields %}{{ field }}{% if not picker_navigation and field.errors %}<div class="text-danger">{{ field.errors }}</div>{% endif %}{% endfor %}
 <div class="row g-3">
 {% for field in form.visible_fields %}

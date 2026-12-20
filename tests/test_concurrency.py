@@ -22,6 +22,8 @@ from .test_workflows import REGULAR, actor, route
 
 
 class ConcurrentTransitions(TransactionTestCase):
+    """Проверяем результат конкурирующих переходов, а не их порядок."""
+
     def setUp(self):
         self.a = actor("a", *REGULAR)
         self.b = actor("b", *REGULAR)

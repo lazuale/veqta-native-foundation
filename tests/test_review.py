@@ -28,6 +28,8 @@ from .test_workflows import actor, route, REGULAR, anchor
 
 
 class SupplementaryBusinessChecks(TestCase):
+    """Регрессии прав, архива, карточек и ограниченных выборок."""
+
     @classmethod
     def setUpTestData(cls):
         cls.direction = Direction.objects.create(code="pl", name="Путевые листы")

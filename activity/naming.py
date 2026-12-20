@@ -4,6 +4,7 @@ from calendar import monthrange
 
 
 def context_parts(organizations, sites, start, end):
+    """Общие части названия: первое имя + число остальных, затем период."""
     parts = []
     for values in (organizations, sites):
         names = sorted((item.name for item in values), key=str.casefold)
@@ -23,6 +24,7 @@ def context_parts(organizations, sites, start, end):
 
 
 def work_name(operation, direction, organizations, sites, start, end):
+    """Порядок частей совпадает в сохранённой карточке и предпросмотре."""
     return " — ".join(
         [
             f"{operation.name} {direction.name}",
@@ -34,6 +36,7 @@ def work_name(operation, direction, organizations, sites, start, end):
 def document_name(
     kind, number, document_date, organizations, sites, start, end, original_name
 ):
+    """Если номера нет, исходное имя файла помогает отличать оригиналы."""
     label = kind.name
     if number:
         label += f" № {number}"

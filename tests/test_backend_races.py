@@ -23,6 +23,8 @@ from activity.view_helpers import request_anchor
 
 
 class RepeatedRaces(TransactionTestCase):
+    """Повторяем парные действия с раздельными соединениями БД."""
+
     def setUp(self):
         self.a = actor("race-a", *REGULAR)
         self.b = actor("race-b", *REGULAR)

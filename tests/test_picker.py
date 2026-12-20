@@ -13,6 +13,8 @@ from .test_workflows import actor, REGULAR, route
 
 
 class DocumentPickerTests(TestCase):
+    """Поиск в архиве не является командой прикрепления."""
+
     @classmethod
     def setUpTestData(cls):
         cls.user = actor("picker", *REGULAR)

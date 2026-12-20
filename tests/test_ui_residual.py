@@ -16,6 +16,8 @@ from .test_workflows import REGULAR, actor, route
 
 
 class ResidualUITests(TestCase):
+    """Согласованность имён, сортировки и возврата в реестр."""
+
     @classmethod
     def setUpTestData(cls):
         cls.user = actor("residual", *REGULAR)

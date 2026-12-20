@@ -70,6 +70,8 @@ def anchor(work):
 
 
 class Workflows(TestCase):
+    """Повседневные сценарии отдела через штатный Django Client."""
+
     @classmethod
     def setUpTestData(cls):
         cls.direction = Direction.objects.create(code="pl", name="ПЛ")

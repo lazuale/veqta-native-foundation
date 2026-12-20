@@ -48,6 +48,8 @@ def emit(name, **values):
 
 
 class BackendGate(TestCase):
+    """Независимые матрицы прав и состояний, ограничения БД и предметные регрессии."""
+
     @classmethod
     def setUpTestData(cls):
         cls.a = actor("gate-owner", *REGULAR)
@@ -180,7 +182,7 @@ class BackendGate(TestCase):
         }
 
     def test_route_authorization_and_http_methods(self):
-        # Ожидаемые права выводятся из NF-03, а не из проверяемых функций.
+        # Ожидаемые права задаются независимо от проверяемых функций access.py.
         rows = [
             ("home", (), "home", False),
             ("work_list", (), "rw", False),
@@ -999,7 +1001,7 @@ class BackendGate(TestCase):
                     obj.delete()
 
     def test_approved_contact_original_only(self):
-        # NF-03: содержание обращения и/или оригинал; проверяется нормативный контракт.
+        # Обращение допускает текст, оригинал или оба значения.
         response = self.client.post(
             route("request_contact", self.w.pk, self.r.pk), {"documents": [self.d.pk]}
         )
@@ -1463,6 +1465,8 @@ class BackendGate(TestCase):
 
 
 class ConfigurationAndNativePrimitives(TestCase):
+    """Границы конфигурации и нативных средств Django."""
+
     def test_isolated_settings_guard_paths_and_wsgi(self):
         import os
         import runpy

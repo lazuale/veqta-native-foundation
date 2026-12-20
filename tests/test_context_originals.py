@@ -36,6 +36,8 @@ PNG = b64decode(
 
 
 class ContextOriginals(TestCase):
+    """Регистрация в контексте работы, отказ публикации и проверка выдачи."""
+
     @classmethod
     def setUpTestData(cls):
         cls.user = actor("context-user", *REGULAR)
@@ -619,6 +621,8 @@ class ContextOriginals(TestCase):
 
 
 class OriginalLockScope(TransactionTestCase):
+    """Подготовка файла до блокировки и повторная проверка перед записью."""
+
     def setUp(self):
         self.user = actor("scope-user", *REGULAR)
         self.direction = Direction.objects.create(code="scope", name="Scope")

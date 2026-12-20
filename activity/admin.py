@@ -18,6 +18,8 @@ class CatalogAdmin(admin.ModelAdmin):
 
 
 class CodedCatalogAdmin(CatalogAdmin):
+    """Код задаётся при создании; после сохранения меняют только имя и активность."""
+
     list_display = ("name", "code", "is_active")
     search_fields = ("name", "code")
 
@@ -30,6 +32,8 @@ admin.site.register([Organization, Site], CatalogAdmin)
 
 
 class RestrictedGroupAdmin(GroupAdmin):
+    """Изменять состав полномочий групп может только суперпользователь."""
+
     def has_add_permission(self, request):
         return request.user.is_superuser
 

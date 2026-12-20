@@ -1,4 +1,4 @@
-  <form method="post" enctype="multipart/form-data" class="{% if shell %}action-form{% else %}form-card card p-4{% endif %}" action="{{ request.get_full_path }}"{% if shell %} hx-post="{{ request.get_full_path }}" hx-target="#{{ shell }}-content" hx-swap="innerHTML" hx-encoding="multipart/form-data" hx-sync="this:drop" hx-disable="find [data-save]" hx-status:409="swap:innerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %}>
+{# Общие поля для страницы и панели. 409 заменяет только содержание действия, остальные ошибки оставляют форму. #}  <form method="post" enctype="multipart/form-data" class="{% if shell %}action-form{% else %}form-card card p-4{% endif %}" action="{{ request.get_full_path }}"{% if shell %} hx-post="{{ request.get_full_path }}" hx-target="#{{ shell }}-content" hx-swap="innerHTML" hx-encoding="multipart/form-data" hx-sync="this:drop" hx-disable="find [data-save]" hx-status:409="swap:innerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %}>
     {% csrf_token %}
     {% if form.direction and form.operation_kind or form.direction and form.document_kind %}
     <input type="hidden" name="preview_original" value="">
