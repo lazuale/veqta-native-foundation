@@ -1,0 +1,26 @@
+{% extends "activity/base.html" %}
+{% block title %}Спецодежда — VEQTA{% endblock %}
+{% block content %}
+<header class="page-heading d-flex align-items-center justify-content-between gap-2 mb-3">
+  <h1 class="page-title mb-0">Спецодежда</h1>
+  {% if perms.workwear.add_workwearrequest %}<a class="btn btn-primary" href="{% url 'workwear:create' %}">{% include "activity/icon.html" with name="plus" only %} Новая заявка</a>{% endif %}
+</header>
+<div class="card">
+  <form method="get" class="filter-panel p-3 row g-2 align-items-end">
+    {% for field in filter %}<div class="col"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}
+    <div class="col-auto"><button type="submit" class="btn btn-outline-secondary">Найти</button> <a class="btn btn-link" href="{% url 'workwear:registry' %}">Сбросить</a></div>
+  </form>
+  <div class="border-top p-3 small fw-semibold">Заявок: {{ page_obj.paginator.count }}</div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr><th>Заявка</th><th>Организация</th><th>Дата заявки</th><th>Сотрудники</th><th>Позиции</th><th>Состояние</th></tr></thead>
+      <tbody>{% for req in page_obj %}
+      <tr>
+        <td><a class="record-link" href="{% url 'workwear:detail' req.pk %}">№ {{ req.pk }}</a></td><td>{{ req.organization }}</td><td>{{ req.request_date|date:"d.m.Y"|default:"—" }}</td><td>{{ req.employee_count }}</td><td>{{ req.line_count }}</td>
+        <td>{% if req.registered %}<span class="badge text-bg-success">Зарегистрирована</span>{% else %}<span class="badge text-bg-light">Черновик</span>{% endif %}</td>
+      </tr>{% empty %}<tr><td colspan="6" class="text-body-secondary p-3">Заявок нет.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{% include "activity/pagination.html" with page=page_obj %}
+{% endblock %}

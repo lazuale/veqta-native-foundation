@@ -89,6 +89,10 @@ jobs:
           python manage.py makemigrations --check --dry-run 2>&1 | tee "$EVIDENCE/migration-check.log"
           mkdir -p "$EVIDENCE/activity/migrations"
           cp activity/migrations/*.py "$EVIDENCE/activity/migrations/"
+          for app in personnel workwear; do
+            mkdir -p "$EVIDENCE/$app/migrations"
+            cp "$app"/migrations/*.py "$EVIDENCE/$app/migrations/"
+          done
       - name: Инструменты качества и статические проверки
         run: |
           set -euo pipefail
@@ -99,13 +103,13 @@ jobs:
           python -m pip install --require-hashes -r requirements-dev.lock
           python -m coverage --version | tee "$EVIDENCE/coverage-version.txt"
           ruff --version | tee "$EVIDENCE/ruff-version.txt"
-          ruff check --output-format json activity accounts config manage.py > "$EVIDENCE/ruff.json"
-          ruff format --diff activity accounts config tests manage.py --exclude '*/migrations/*' > "$EVIDENCE/format.diff"
+          ruff check --output-format json activity accounts config personnel workwear manage.py > "$EVIDENCE/ruff.json"
+          ruff format --diff activity accounts config personnel workwear tests manage.py --exclude '*/migrations/*' > "$EVIDENCE/format.diff"
           python manage.py check --deploy 2>&1 | tee "$EVIDENCE/deploy-check.log"
       - name: Штатные тесты Django TestCase и TransactionTestCase
         run: |
           set -o pipefail
-          python -m coverage run --branch --source=activity,accounts,config --omit='*/migrations/*' manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
+          python -m coverage run --branch --source=activity,accounts,config,personnel,workwear --omit='*/migrations/*' manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
           python -m coverage json --pretty-print -o "$EVIDENCE/coverage.json"
           python -m coverage report -m --fail-under=98 | tee "$EVIDENCE/coverage.txt"
       - name: Одноразовая runtime-роль и синтетические данные
@@ -114,6 +118,7 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           python manage.py shell < tests/browser_seed.py
+          python manage.py shell < tests/workwear_browser_seed.py
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_nf <<'SQL'
           GRANT CONNECT ON DATABASE veqta_nf TO veqta_nf_runtime;
           GRANT USAGE ON SCHEMA public TO veqta_nf_runtime;
@@ -161,6 +166,7 @@ jobs:
           }
           start
           node tests/browser_ci.cjs | tee "$EVIDENCE/browser.log"
+          node tests/workwear_browser.cjs | tee "$EVIDENCE/workwear-browser.log"
           stop
           start
           node tests/browser_ci.cjs restart | tee -a "$EVIDENCE/browser.log"

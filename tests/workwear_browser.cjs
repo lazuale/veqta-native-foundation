@@ -1,0 +1,59 @@
+/* Синтетическая приёмка массового подбора и регистрации в GitHub Actions. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const root = "http://127.0.0.1:8766";
+const evidence = process.env.EVIDENCE;
+const seed = JSON.parse(fs.readFileSync(path.join(evidence, "workwear-browser-fixture.json"), "utf8"));
+
+async function main() {
+  const browser = await chromium.launch({executablePath: process.env.CHROME_BIN, headless: true});
+  try {
+    const page = await browser.newPage({viewport: {width: 1366, height: 768}, locale: "ru-RU"});
+    page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(root + "/login/");
+    await page.locator("#id_username").fill("nf-workwear-browser");
+    await page.locator("#id_password").fill("NF-ci-workwear-only-2026!");
+    await Promise.all([page.waitForNavigation(), page.getByRole("button", {name: "Войти"}).click()]);
+    await page.getByRole("link", {name: "Спецодежда", exact: true}).click();
+    await page.getByRole("link", {name: "№ " + seed.request_id, exact: true}).click();
+    await page.waitForFunction(() => !!document.querySelector("#workwear-employees")?.tomselect);
+    // Ввод через штатный компонент, реальный удалённый поиск, выбранное значение.
+    await page.locator("#workwear-employees").evaluate(select => select.tomselect.focus());
+    await page.keyboard.type("SYN001");
+    await page.locator(".ts-dropdown .option").filter({hasText: "Иванов Иван Иванович"}).click();
+    assert.ok(await page.locator("form[data-workwear-selection] input[name=employee_ids]").inputValue());
+    await page.getByText("Вставить список ФИО / табельных из Excel", {exact: false}).click();
+    await page.locator("textarea[name=paste]").fill("SYN002\nSYN003\nSYN002");
+    // Установить значения через публичный API Tom Select, без подмены формы.
+    await page.locator("form[data-workwear-selection] select[name=items]").evaluate(select => {
+      select.tomselect.setValue([...select.options].map(option => option.value));
+    });
+    await page.screenshot({path: path.join(evidence,"workwear-selection-1366.png")});
+    await Promise.all([page.waitForNavigation(),page.getByRole("button",{name:"Проверить и добавить"}).click()]);
+    await page.getByText("Однозначно найдено: 3", {exact:false}).waitFor();
+    await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:"Добавить выбранных"}).click()]);
+    await page.getByText("3 сотрудников · 6 позиций", {exact:false}).waitFor();
+    await page.screenshot({path:path.join(evidence,"workwear-draft-1366.png")});
+    // Удалить две позиции у одного выбранного сотрудника через HTMX.
+    await page.locator("[data-member]").first().check();
+    await page.locator("form[data-workwear-remove] input[name=all_items]").check();
+    await page.getByRole("button",{name:"Убрать",exact:true}).click();
+    await page.getByText("Удалено строк: 2", {exact:true}).waitFor();
+    await page.getByText("2 сотрудников · 4 позиций", {exact:false}).waitFor();
+    await Promise.all([page.waitForNavigation(),page.getByRole("button",{name:"Зарегистрировать заявку"}).click()]);
+    await page.getByText("Зарегистрирована",{exact:true}).waitFor();
+    assert.equal(await page.locator("[data-workwear-selection]").count(),0);
+    for (const width of [1024,1366,1440,1920]) {
+      await page.setViewportSize({width,height:900});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), "Горизонтальный скролл страницы " + width);
+      await page.screenshot({path:path.join(evidence,"workwear-registered-"+width+".png")});
+    }
+    assert.deepEqual(errors,[]);
+    console.log("PASS: удалённый поиск, вставка списка, массовое добавление, HTMX-удаление, регистрация и desktop reflow");
+  } finally { await browser.close(); }
+}
+main().catch(error => {console.error(error); process.exitCode = 1;});

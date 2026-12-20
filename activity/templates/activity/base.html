@@ -34,6 +34,9 @@
     {% elif perms.activity.add_document %}
       <a class="nav-link" href="{% url 'activity:document_create' %}">{% include "activity/icon.html" with name="files" only %} Документ</a>
     {% endif %}
+    {% if perms.workwear.view_workwearrequest or perms.workwear.change_workwearrequest %}
+      <a class="nav-link{% if request.resolver_match.app_name == 'workwear' %} active{% endif %}"{% if request.resolver_match.app_name == 'workwear' %} aria-current="location"{% endif %} href="{% url 'workwear:registry' %}">{% include "activity/icon.html" with name="clipboard-list" only %} Спецодежда</a>
+    {% endif %}
     {% if perms.activity.read_control %}{% if perms.activity.view_work or perms.activity.change_work %}
       <a class="nav-link{% if request.path == "/control/" %} active{% endif %}"{% if request.path == "/control/" %} aria-current="page"{% endif %} href="{% url 'activity:control' %}">{% include "activity/icon.html" with name="chart-no-axes-combined" only %} Контроль</a>
     {% endif %}{% endif %}

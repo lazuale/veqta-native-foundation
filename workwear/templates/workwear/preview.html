@@ -1,0 +1,34 @@
+{% extends "activity/base.html" %}
+{% load static %}
+{% block title %}Подбор сотрудников — VEQTA{% endblock %}
+{% block extra_head %}<script src="{% static 'workwear/selection.js' %}" defer></script>{% endblock %}
+{% block content %}
+<a href="{% url 'workwear:detail' req.pk %}" class="small text-body-secondary">← Заявка № {{ req.pk }}</a>
+<h1 class="page-title my-3">Проверка подбора</h1>
+<div class="card p-3 p-lg-4">
+  <p class="mb-2"><strong>Однозначно найдено: {{ selected_count }}</strong> · Позиций СИЗ: {{ items|length }}</p>
+  <div class="d-flex flex-wrap gap-1 mb-3">{% for item in items %}<span class="badge rounded-pill text-bg-light border">{{ item.name }}</span>{% endfor %}</div>
+  <details class="mb-3"><summary>Просмотреть найденных сотрудников</summary><ul class="mt-2 mb-0">{% for person in known %}<li>{{ person }}</li>{% endfor %}</ul></details>
+  {% if missing %}<div class="alert alert-warning">Не найдено: {{ missing|length }}. Эти строки не будут добавлены.<details><summary>Посмотреть список</summary><ul class="mb-0">{% for line in missing %}<li>{{ line }}</li>{% endfor %}</ul></details></div>{% endif %}
+  <form method="post" action="{% url 'workwear:add' req.pk %}" data-workwear-preview>
+    {% csrf_token %}{{ add }}
+    {% if ambiguous %}
+    <h2 class="h6">Уточнить совпадения: {{ ambiguous|length }}</h2>
+    <p class="small text-body-secondary">Выберите нужного сотрудника или пропустите строку.</p>
+    {% for term, candidates in ambiguous %}
+      <div class="row my-2 align-items-center">
+        <label class="col-md-4 form-label mb-0" for="match-{{ forloop.counter }}">{{ term }}</label>
+        <div class="col-md-8"><select id="match-{{ forloop.counter }}" class="form-select" data-resolved>
+          <option value="">Пропустить</option>
+          {% for person in candidates %}<option value="{{ person.pk }}">{{ person }} · {{ person.position_name }} · {{ person.department_name }}</option>{% endfor %}
+        </select></div>
+      </div>
+    {% endfor %}
+    {% endif %}
+    <div class="d-flex justify-content-end gap-2">
+      <a class="btn btn-outline-secondary" href="{% url 'workwear:detail' req.pk %}">Вернуться</a>
+      <button class="btn btn-primary" type="submit">Добавить выбранных</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,488 @@
+"""Проверки предметного расширения на синтетических данных PostgreSQL CI."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+from uuid import uuid4
+
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, close_old_connections, connections, transaction
+from django.test import Client, TestCase, TransactionTestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from activity.models import Organization
+from personnel.models import Employee, PersonnelImport
+from workwear import services
+from workwear.models import WorkwearItem, WorkwearLine, WorkwearRequest
+
+
+def fixtures():
+    org = Organization.objects.create(name="Тест А", external_id="test-a")
+    other = Organization.objects.create(name="Тест Б", external_id="test-b")
+    latest = PersonnelImport.objects.create(
+        source_date=timezone.localdate(), employee_count=3
+    )
+    employee = Employee.objects.create(
+        organization=org,
+        employee_guid=uuid4(),
+        personnel_number="001",
+        full_name="Тестовое ФИО",
+        position_name="Водитель",
+        department_name="Участок",
+        last_seen_import=latest,
+    )
+    second = Employee.objects.create(
+        organization=org,
+        employee_guid=uuid4(),
+        personnel_number="002",
+        full_name="Тестовое ФИО",
+        position_name="Машинист",
+        department_name="Участок",
+        last_seen_import=latest,
+    )
+    outsider = Employee.objects.create(
+        organization=other,
+        employee_guid=uuid4(),
+        personnel_number="003",
+        full_name="Другой",
+        last_seen_import=latest,
+    )
+    item = WorkwearItem.objects.create(code="HELMET", name="Каска", interval_days=365)
+    suit = WorkwearItem.objects.create(code="SUIT", name="Костюм", interval_days=180)
+    user = get_user_model().objects.create_user("workwear-user")
+    user.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label__in=["workwear", "personnel"]
+        )
+    )
+    req = WorkwearRequest.objects.create(organization=org, created_by=user)
+    return org, other, employee, second, outsider, item, suit, user, req
+
+
+def url(name, pk=None):
+    return reverse("workwear:" + name, args=[] if pk is None else [pk])
+
+
+class WorkwearTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        (
+            cls.org,
+            cls.other,
+            cls.employee,
+            cls.second,
+            cls.outsider,
+            cls.item,
+            cls.suit,
+            cls.user,
+            cls.req,
+        ) = fixtures()
+        cls.reader = get_user_model().objects.create_user("reader")
+        cls.reader.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="workwear", codename="view_workwearrequest"
+            )
+        )
+        cls.admin = get_user_model().objects.create_superuser(
+            "admin-wear", password="synthetic-only"
+        )
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def add(self, req=None, people=None, items=None):
+        return services.add_lines(
+            (req or self.req).pk,
+            people or [self.employee.pk],
+            items or [self.item.pk],
+        )
+
+    def test_create_and_registry(self):
+        self.assertRedirects(self.client.get(reverse("activity:home")), url("registry"))
+        self.assertEqual(self.client.get(url("registry")).status_code, 200)
+        self.assertEqual(self.client.get(url("create")).status_code, 200)
+        response = self.client.post(url("create"), {"organization": self.org.pk})
+        self.assertEqual(response.status_code, 302)
+        created = WorkwearRequest.objects.latest("pk")
+        self.assertEqual(created.created_by, self.user)
+        self.assertFalse(created.registered)
+        self.assertEqual(created.lines.count(), 0)
+        self.assertContains(self.client.get(response.url), "Проверить и добавить")
+
+    def test_cartesian_and_idempotent(self):
+        people = [self.employee.pk, self.second.pk, self.employee.pk]
+        items = [self.item.pk, self.suit.pk]
+        self.assertEqual(self.add(people=people, items=items), 4)
+        self.assertEqual(self.add(people=people, items=items), 0)
+        self.assertEqual(self.req.lines.count(), 4)
+        self.assertEqual(
+            services.remove_lines(self.req.pk, [self.employee.pk], [self.item.pk]), 1
+        )
+        self.assertEqual(self.req.lines.count(), 3)
+        self.assertContains(self.client.get(url("detail", self.req.pk)), "Тестовое ФИО")
+
+    def test_mass_preview_resolves_only_unique(self):
+        response = self.client.post(
+            url("preview", self.req.pk),
+            {
+                "paste": "001\nТестовое ФИО\n001\nНЕИЗВЕСТНЫЙ",
+                "items": [self.item.pk],
+            },
+        )
+        self.assertContains(response, "Однозначно найдено: 1")
+        self.assertContains(response, "Уточнить совпадения: 1")
+        self.assertContains(response, "Не найдено: 1")
+        self.assertEqual(self.req.lines.count(), 0)
+        response = self.client.post(
+            url("add", self.req.pk),
+            {
+                "employee_ids": str(self.employee.pk),
+                "resolved_ids": str(self.second.pk),
+                "items": [self.item.pk],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.req.lines.count(), 2)
+
+    def test_group_selection(self):
+        response = self.client.post(
+            url("preview", self.req.pk),
+            {
+                "group": "on",
+                "position": "Водитель",
+                "department": "Участок",
+                "items": [self.item.pk],
+            },
+        )
+        self.assertContains(response, "Однозначно найдено: 1")
+        self.assertNotContains(response, "Другой")
+        response = self.client.post(
+            url("preview", self.req.pk), {"group": "on", "items": [self.item.pk]}
+        )
+        self.assertContains(response, "Однозначно найдено: 2")
+
+    def test_search_is_scoped(self):
+        result = self.client.get(
+            url("employee_options", self.req.pk), {"q": "00"}
+        ).json()["results"]
+        self.assertEqual(
+            {row["value"] for row in result},
+            {str(self.employee.pk), str(self.second.pk)},
+        )
+        self.assertEqual(
+            self.client.get(url("employee_options", self.req.pk), {"q": "0"}).json(),
+            {"results": []},
+        )
+
+    def test_outsider_or_inactive_item_rejected_atomically(self):
+        with self.assertRaises(ValidationError):
+            self.add(people=[self.employee.pk, self.outsider.pk])
+        self.assertFalse(self.req.lines.exists())
+        self.suit.is_active = False
+        self.suit.save(update_fields=["is_active"])
+        with self.assertRaises(ValidationError):
+            self.add(items=[self.item.pk, self.suit.pk])
+        self.assertFalse(self.req.lines.exists())
+
+    def test_new_import_does_not_remove_previous_composition(self):
+        self.add()
+        PersonnelImport.objects.create(
+            source_date=timezone.localdate(), employee_count=1
+        )
+        with self.assertRaises(ValidationError):
+            self.add(people=[self.second.pk])
+        self.assertEqual(self.req.lines.count(), 1)
+        services.register(self.req.pk, self.user, timezone.localdate())
+        self.req.refresh_from_db()
+        self.assertTrue(self.req.registered)
+
+    def test_registration_constraints_and_immutability(self):
+        with self.assertRaises(ValidationError):
+            services.register(self.req.pk, self.user, timezone.localdate())
+        self.add()
+        when = timezone.localdate()
+        with self.assertRaises(ValidationError):
+            services.register(self.req.pk, self.user, when + timedelta(days=1))
+        self.assertEqual(
+            self.client.post(
+                url("register", self.req.pk), {"request_date": when.isoformat()}
+            ).status_code,
+            302,
+        )
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.request_date, when)
+        self.assertEqual(self.req.registered_by, self.user)
+        for action in (
+            lambda: self.add(),
+            lambda: services.remove_lines(
+                self.req.pk, [], [], all_employees=True, all_items=True
+            ),
+            lambda: services.delete_draft(self.req.pk),
+            lambda: services.register(self.req.pk, self.user, when),
+        ):
+            with self.assertRaises(ValidationError):
+                action()
+        self.assertNotContains(
+            self.client.get(url("detail", self.req.pk)), "Проверить и добавить"
+        )
+
+    def test_registered_only_for_repeat_warning(self):
+        now = timezone.localdate()
+        earlier = WorkwearRequest.objects.create(
+            organization=self.org, created_by=self.user
+        )
+        self.add(earlier)
+        self.add()
+        self.assertEqual(
+            services.repeat_dates(self.req, [self.employee.pk], [self.item.pk]), {}
+        )
+        services.register(earlier.pk, self.user, now - timedelta(days=120))
+        assert services.repeat_dates(self.req, [self.employee.pk], [self.item.pk])[
+            (self.employee.pk, self.item.pk)
+        ] == now - timedelta(days=120)
+        response = self.client.get(url("detail", self.req.pk), {"repeat": "1"})
+        self.assertContains(response, "повтор, 245 дн.")
+        self.assertEqual(response.context["repeat_count"], 1)
+        history = self.client.get(url("employee_history", self.employee.pk))
+        self.assertEqual(history.context["page_obj"].paginator.count, 1)
+        self.assertEqual(
+            self.client.get(url("employee_history", self.second.pk))
+            .context["page_obj"]
+            .paginator.count,
+            0,
+        )
+        # На границе интервала предупреждение исчезает, в историю запись всё равно входит.
+        earlier.request_date = now - timedelta(days=365)
+        earlier.save(update_fields=["request_date"])
+        self.assertEqual(
+            self.client.get(url("detail", self.req.pk), {"repeat": "1"}).context[
+                "repeat_count"
+            ],
+            0,
+        )
+
+    def test_same_day_prior_registered_and_self_excluded(self):
+        day = timezone.localdate()
+        self.add()
+        services.register(self.req.pk, self.user, day)
+        self.req.refresh_from_db()
+        next_req = WorkwearRequest.objects.create(
+            organization=self.org, created_by=self.user
+        )
+        self.add(next_req)
+        services.register(next_req.pk, self.user, day)
+        next_req.refresh_from_db()
+        self.assertEqual(
+            services.repeat_dates(self.req, [self.employee.pk], [self.item.pk]), {}
+        )
+        self.assertEqual(
+            services.repeat_dates(next_req, [self.employee.pk], [self.item.pk])[
+                (self.employee.pk, self.item.pk)
+            ],
+            day,
+        )
+
+    def test_remove_all_and_htmx_fragment(self):
+        self.add(
+            people=[self.employee.pk, self.second.pk],
+            items=[self.item.pk, self.suit.pk],
+        )
+        response = self.client.post(
+            url("remove", self.req.pk),
+            {
+                "all_employees": "on",
+                "items": [self.item.pk],
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertContains(response, "Удалено строк: 2")
+        self.assertTemplateUsed(response, "workwear/card.html")
+        self.assertEqual(self.req.lines.count(), 2)
+        self.assertEqual(self.client.post(url("delete", self.req.pk)).status_code, 302)
+        self.assertFalse(WorkwearRequest.objects.filter(pk=self.req.pk).exists())
+
+    def test_permission_and_method_boundaries(self):
+        self.client.force_login(self.reader)
+        self.assertEqual(self.client.get(url("detail", self.req.pk)).status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                url("employee_options", self.req.pk), {"q": "00"}
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(url("employee_history", self.employee.pk)).status_code, 403
+        )
+        for action in ("preview", "add", "remove", "register", "delete"):
+            self.assertEqual(
+                self.client.post(url(action, self.req.pk), {}).status_code, 403
+            )
+        self.assertEqual(self.client.get(url("create")).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get(url("registry")).status_code, 302)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url("delete", self.req.pk)).status_code, 405)
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.user)
+        self.assertEqual(csrf.post(url("delete", self.req.pk)).status_code, 403)
+
+    def test_malformed_selection_and_empty_register(self):
+        self.assertContains(
+            self.client.post(url("preview", self.req.pk), {"items": [self.item.pk]}),
+            "Выберите сотрудников",
+        )
+        self.assertContains(
+            self.client.post(
+                url("add", self.req.pk), {"employee_ids": "x", "items": [self.item.pk]}
+            ),
+            "Некорректный выбор",
+        )
+        self.assertContains(
+            self.client.post(
+                url("register", self.req.pk),
+                {"request_date": timezone.localdate().isoformat()},
+            ),
+            "Нельзя зарегистрировать пустую",
+        )
+
+    def test_unique_and_check_physical(self):
+        self.add()
+        for action in (
+            lambda: WorkwearLine.objects.create(
+                request=self.req, employee=self.employee, item=self.item
+            ),
+            lambda: WorkwearItem.objects.create(
+                code="BAD", name="Ошибка", interval_days=0
+            ),
+            lambda: WorkwearRequest.objects.filter(pk=self.req.pk).update(
+                request_date=timezone.localdate()
+            ),
+        ):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                action()
+
+    def test_admin_corrects_and_preserves_nonempty(self):
+        self.add()
+        services.register(self.req.pk, self.user, timezone.localdate())
+        line = self.req.lines.get()
+        self.client.force_login(self.admin)
+        endpoint = reverse("admin:workwear_workwearrequest_change", args=[self.req.pk])
+        self.assertEqual(self.client.get(endpoint).status_code, 200)
+        prefix = "lines"
+        data = {
+            "request_date": (timezone.localdate() - timedelta(days=1)).isoformat(),
+            f"{prefix}-TOTAL_FORMS": "1",
+            f"{prefix}-INITIAL_FORMS": "1",
+            f"{prefix}-MIN_NUM_FORMS": "0",
+            f"{prefix}-MAX_NUM_FORMS": "1000",
+            f"{prefix}-0-id": str(line.pk),
+            f"{prefix}-0-request": str(self.req.pk),
+            f"{prefix}-0-employee": str(self.employee.pk),
+            f"{prefix}-0-item": str(self.suit.pk),
+            "_save": "1",
+        }
+        self.assertEqual(self.client.post(endpoint, data).status_code, 302)
+        line.refresh_from_db()
+        self.assertEqual(line.item, self.suit)
+        self.assertTrue(
+            LogEntry.objects.filter(
+                user=self.admin, object_id=str(self.req.pk)
+            ).exists()
+        )
+        data[f"{prefix}-0-DELETE"] = "on"
+        self.assertContains(
+            self.client.post(endpoint, data),
+            "Зарегистрированная заявка не может быть пустой",
+        )
+        self.assertEqual(self.req.lines.count(), 1)
+
+    def test_representative_batch_800_by_4(self):
+        batch = self.employee.last_seen_import
+        people = [
+            Employee(
+                organization=self.org,
+                employee_guid=uuid4(),
+                personnel_number=f"SYN{i:04}",
+                full_name=f"Сотрудник {i}",
+                last_seen_import=batch,
+            )
+            for i in range(800)
+        ]
+        Employee.objects.bulk_create(people, batch_size=500)
+        items = [
+            self.item,
+            self.suit,
+            WorkwearItem.objects.create(code="B", name="Ботинки", interval_days=365),
+            WorkwearItem.objects.create(code="V", name="Жилет", interval_days=365),
+        ]
+        ids = [person.pk for person in people]
+        data = {
+            "employee_ids": ",".join(map(str, ids)),
+            "items": [item.pk for item in items],
+        }
+        self.assertEqual(
+            self.client.post(url("add", self.req.pk), data).status_code, 302
+        )
+        self.assertEqual(self.req.lines.count(), 3200)
+        self.assertEqual(
+            self.client.post(url("add", self.req.pk), data).status_code, 302
+        )
+        self.assertEqual(self.req.lines.count(), 3200)
+        response = self.client.get(url("detail", self.req.pk))
+        self.assertEqual(response.context["page_obj"].paginator.count, 800)
+        self.assertEqual(len(response.context["rows"]), 50)
+
+    def test_batch_1000_by_12(self):
+        batch = self.employee.last_seen_import
+        people = Employee.objects.bulk_create(
+            [
+                Employee(
+                    organization=self.org,
+                    employee_guid=uuid4(),
+                    personnel_number=f"LOAD{i:04}",
+                    full_name=f"Сотрудник {i}",
+                    last_seen_import=batch,
+                )
+                for i in range(1000)
+            ],
+            batch_size=500,
+        )
+        items = WorkwearItem.objects.bulk_create(
+            [
+                WorkwearItem(code=f"LOAD{k}", name=f"Позиция {k}", interval_days=365)
+                for k in range(12)
+            ]
+        )
+        self.assertEqual(
+            self.add(people=[p.pk for p in people], items=[i.pk for i in items]), 12000
+        )
+        self.assertEqual(self.req.lines.count(), 12000)
+        self.assertEqual(
+            self.client.get(url("detail", self.req.pk)).context["employee_count"], 1000
+        )
+        services.register(self.req.pk, self.user, timezone.localdate())
+        self.req.refresh_from_db()
+        self.assertTrue(self.req.registered)
+
+
+class WorkwearRaces(TransactionTestCase):
+    def test_overlapping_batched_adds(self):
+        _org, _other, employee, second, _outsider, item, suit, _user, req = fixtures()
+        barrier = Barrier(2)
+
+        def add(ids):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                return services.add_lines(req.pk, ids, [item.pk, suit.pk])
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            result = list(pool.map(add, [[employee.pk], [employee.pk, second.pk]]))
+        self.assertEqual(sum(result), 4)
+        self.assertEqual(req.lines.count(), 4)

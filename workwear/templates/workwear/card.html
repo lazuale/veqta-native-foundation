@@ -1,0 +1,98 @@
+<section id="workwear-card" class="mt-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h1 class="page-title mb-1">Заявка № {{ req.pk }} — {{ req.organization }}</h1>
+      <div class="text-body-secondary small">
+        {{ employee_count }} сотрудников · {{ line_count }} позиций
+        {% if req.registered %} · Дата заявки: {{ req.request_date|date:"d.m.Y" }}{% endif %}
+      </div>
+      {% if latest %}<div class="text-body-secondary small">Кадровая выгрузка: {{ latest.source_date|date:"d.m.Y" }}</div>{% else %}<div class="text-warning-emphasis small">Кадровая выгрузка не принята.</div>{% endif %}
+    </div>
+    {% if req.registered %}<span class="badge text-bg-success">Зарегистрирована</span>{% else %}<span class="badge text-bg-light">Черновик</span>{% endif %}
+  </div>
+  {% if notice %}<div class="alert alert-success" role="status">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  {% if select %}
+  <div class="card mb-3">
+    <form method="post" action="{% url 'workwear:preview' req.pk %}" class="card-body" data-workwear-selection>
+      {% csrf_token %}{{ selection.employee_ids }}{{ selection.errors }}
+      <h2 class="h6 mb-3">Добавить сотрудников и позиции</h2>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label for="workwear-employees" class="form-label">Подбор сотрудников</label>
+          <select id="workwear-employees" class="form-select" multiple data-employee-search="{% url 'workwear:employee_options' req.pk %}">
+          {% for person in selected_objects %}<option selected value="{{ person.pk }}">{{ person.full_name }} · {{ person.personnel_number }} · {{ person.position_name }}</option>{% endfor %}
+          </select><div data-search-error class="small text-danger" aria-live="polite"></div>
+          <details class="mt-2" {% if selection.paste.value %}open{% endif %}>
+            <summary>{% include "activity/icon.html" with name="clipboard-list" only %} Вставить список ФИО / табельных из Excel</summary>
+            <div class="mt-2">{{ selection.paste }}<div class="form-text">Одно ФИО или один табельный номер на строку.</div></div>
+          </details>
+          <details class="mt-2" {% if selection.group.value %}open{% endif %}>
+            <summary>Подбор по должности или подразделению</summary>
+            <div class="form-check my-2">{{ selection.group }} <label for="{{ selection.group.id_for_label }}">Включить групповой подбор (без фильтров — вся организация)</label></div>
+            <label class="form-label" for="{{ selection.position.id_for_label }}">{{ selection.position.label }}</label>{{ selection.position }}
+            <label class="form-label mt-2" for="{{ selection.department.id_for_label }}">{{ selection.department.label }}</label>{{ selection.department }}
+          </details>
+        </div>
+        <div class="col-md-6">
+          <label for="{{ selection.items.id_for_label }}" class="form-label">{{ selection.items.label }}</label>
+          {{ selection.items }}
+          <div class="d-flex justify-content-end mt-3"><button class="btn btn-primary" type="submit">Проверить и добавить</button></div>
+        </div>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-body pb-2 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+      <h2 class="h6 mb-0">Состав заявки</h2>
+      <span class="text-body-secondary small">Контроль повторов на {{ as_of|date:"d.m.Y" }} · <a href="?{% if repeat_only %}repeat=0{% else %}repeat=1{% endif %}">{% if repeat_only %}Показать весь состав{% else %}Повторы: {{ repeat_count }}{% endif %}</a></span>
+    </div>
+    {% if edit %}
+    <form class="card-body pt-1 pb-2 border-bottom" data-workwear-remove id="workwear-remove" method="post" action="{% url 'workwear:remove' req.pk %}" hx-post="{% url 'workwear:remove' req.pk %}" hx-target="#workwear-card" hx-swap="outerHTML" hx-sync="#workwear-card:drop">
+      {% csrf_token %}{{ remove.employee_ids }}{{ remove.errors }}
+      <div class="row g-2 align-items-end">
+        <div class="col-md-6"><label class="form-label small" for="{{ remove.items.id_for_label }}">{{ remove.items.label }}</label>{{ remove.items }}</div>
+        <div class="col-md-4">
+          <div class="form-check">{{ remove.all_employees }} <label for="{{ remove.all_employees.id_for_label }}">Все сотрудники заявки</label></div>
+          <div class="form-check">{{ remove.all_items }} <label for="{{ remove.all_items.id_for_label }}">Убрать все позиции</label></div>
+        </div>
+        <div class="col-md-2 d-flex justify-content-end"><button type="submit" class="btn btn-outline-danger">Убрать</button></div>
+      </div>
+    </form>
+    {% endif %}
+    {% if select %}<div class="px-3 py-2"><button type="button" class="btn btn-outline-secondary btn-sm" data-add-checked disabled>Добавить позиции выбранным</button></div>{% endif %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr>{% if edit %}<th><input type="checkbox" class="form-check-input" data-select-page aria-label="Выбрать сотрудников на странице"></th>{% endif %}<th>Сотрудник</th><th>Запрошенные позиции</th></tr></thead>
+        <tbody>
+          {% for employee, lines in rows %}
+          <tr>
+            {% if edit %}<td><input type="checkbox" class="form-check-input" data-member value="{{ employee.pk }}" data-label="{{ employee.full_name }} · {{ employee.personnel_number }} · {{ employee.position_name }}" aria-label="Выбрать {{ employee.full_name }}"></td>{% endif %}
+            <td>
+              {% if perms.personnel.view_employee %}<a class="record-link" href="{% url 'workwear:employee_history' employee.pk %}">{{ employee.full_name }}</a>{% else %}{{ employee.full_name }}{% endif %}
+              <div class="text-body-secondary small">{{ employee.personnel_number }} · {{ employee.position_name }}{% if employee.department_name %} · {{ employee.department_name }}{% endif %}</div>
+            </td>
+            <td><div class="d-flex gap-1 flex-wrap">
+              {% for line in lines %}
+              <span class="badge rounded-pill fw-normal {% if line.remaining_days %}text-bg-warning{% else %}text-bg-light border{% endif %}" {% if line.previous_date %}title="Предыдущий запрос {{ line.previous_date|date:'d.m.Y' }}"{% endif %}>
+                {{ line.item.name }}{% if line.remaining_days %} · повтор, {{ line.remaining_days }} дн.{% endif %}</span>
+              {% endfor %}
+            </div></td>
+          </tr>{% empty %}<tr><td colspan="3" class="text-body-secondary p-3">{% if repeat_only %}Повторных запросов нет.{% else %}В заявке пока нет позиций.{% endif %}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="px-3">{% include "activity/pagination.html" with page=page_obj %}</div>
+  </div>
+  {% if edit %}
+  <div class="d-flex flex-wrap gap-3 align-items-end justify-content-between">
+    {% if can_delete %}<form action="{% url 'workwear:delete' req.pk %}" method="post" data-confirm="Удалить черновик и весь его состав?">{% csrf_token %}<button class="btn btn-outline-danger" type="submit">Удалить черновик</button></form>{% endif %}
+    <form class="d-flex gap-2 align-items-end ms-auto" method="post" action="{% url 'workwear:register' req.pk %}">
+      {% csrf_token %}<div><label class="form-label" for="{{ registration.request_date.id_for_label }}">{{ registration.request_date.label }}</label>{{ registration.request_date }}{{ registration.errors }}</div>
+      <button class="btn btn-primary" type="submit">Зарегистрировать заявку</button>
+    </form>
+  </div>
+  {% endif %}
+</section>

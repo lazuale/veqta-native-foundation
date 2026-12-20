@@ -1,0 +1,18 @@
+{% extends "activity/base.html" %}
+{% block title %}История запросов — VEQTA{% endblock %}
+{% block content %}
+<a class="small text-body-secondary" href="{% url 'workwear:registry' %}">← Спецодежда</a>
+<h1 class="page-title mt-3 mb-1">{{ employee.full_name }}</h1>
+<p class="text-body-secondary">{{ employee.personnel_number }} · {{ employee.organization }} · {{ employee.position_name }}</p>
+<div class="card">
+  <div class="card-body"><h2 class="h6 mb-0">История зарегистрированных запросов</h2></div>
+  <div class="table-responsive"><table class="table mb-0">
+    <thead><tr><th>Дата заявки</th><th>СИЗ</th><th>Организация</th><th>Заявка</th></tr></thead>
+    <tbody>{% for line in page_obj %}<tr>
+      <td>{{ line.request.request_date|date:"d.m.Y" }}</td><td>{{ line.item.name }}</td><td>{{ line.request.organization }}</td>
+      <td><a href="{% url 'workwear:detail' line.request_id %}">№ {{ line.request_id }}</a></td>
+    </tr>{% empty %}<tr><td colspan="4" class="text-body-secondary">Запросов нет.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% include "activity/pagination.html" with page=page_obj %}
+{% endblock %}

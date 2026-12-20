@@ -1,0 +1,8 @@
+{% extends "activity/base.html" %}
+{% load static %}
+{% block title %}Заявка № {{ req.pk }} — VEQTA{% endblock %}
+{% block extra_head %}<script src="{% static 'workwear/selection.js' %}" defer></script>{% endblock %}
+{% block content %}
+<a class="small text-body-secondary" href="{% url 'workwear:registry' %}">← Спецодежда</a>
+{% include "workwear/card.html" %}
+{% endblock %}

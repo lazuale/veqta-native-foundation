@@ -61,6 +61,10 @@ def home(request):
         return redirect("activity:work_list")
     if can_read_document(request.user):
         return redirect("activity:document_list")
+    if request.user.has_perm("workwear.view_workwearrequest") or request.user.has_perm(
+        "workwear.change_workwearrequest"
+    ):
+        return redirect("workwear:registry")
     if request.user.has_perm("activity.add_work"):
         return redirect("activity:work_create")
     if request.user.has_perm("activity.add_document"):

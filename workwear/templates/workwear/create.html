@@ -1,0 +1,17 @@
+{% extends "activity/base.html" %}
+{% block title %}Новая заявка — VEQTA{% endblock %}
+{% block content %}
+<div class="mx-auto" style="max-width: 720px">
+  <a class="text-body-secondary small" href="{% url 'workwear:registry' %}">← Спецодежда</a>
+  <h1 class="page-title my-3">Новая заявка на СИЗ</h1>
+  <form method="post" class="card p-3 p-lg-4">
+    {% csrf_token %}{{ form.non_field_errors }}
+    <label class="form-label" for="{{ form.organization.id_for_label }}">Организация</label>
+    {{ form.organization }}{{ form.organization.errors }}
+    <div class="d-flex justify-content-end gap-2 mt-3">
+      <a href="{% url 'workwear:registry' %}" class="btn btn-outline-secondary">Отмена</a>
+      <button type="submit" class="btn btn-primary">Создать черновик</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
