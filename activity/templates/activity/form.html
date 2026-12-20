@@ -2,7 +2,7 @@
 {% block title %}{{ title }} — VEQTA{% endblock %}
 {% block content %}
 <div class="form-page">
-  {% if back %}<a href="{{ back }}" class="btn btn-link btn-sm ps-0">{% include "activity/icon.html" with name="arrow-left" only %} Назад</a>{% endif %}
+  <a href="{{ back }}" class="btn btn-link btn-sm ps-0">{% include "activity/icon.html" with name="arrow-left" only %} Назад</a>
   <h1 class="page-title my-3">{{ title }}</h1>
   {% if work %}<p class="text-body-secondary">{{ work.display_name }}</p>{% endif %}
   {% if document %}<p class="text-body-secondary">{{ document.display_name }}</p>{% endif %}

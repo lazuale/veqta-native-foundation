@@ -18,6 +18,7 @@ class AccountChangeForm(UserChangeForm):
 @admin.register(User)
 class AccountAdmin(UserAdmin):
     """Штатное управление учётными записями только техническим суперпользователем."""
+
     form = AccountChangeForm
     add_form = AccountCreationForm
 

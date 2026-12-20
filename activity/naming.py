@@ -1,4 +1,5 @@
 """Единое формирование отображаемых названий объектов и предпросмотра в формах."""
+
 from calendar import monthrange
 
 
@@ -7,9 +8,14 @@ def context_parts(organizations, sites, start, end):
     for values in (organizations, sites):
         names = sorted((item.name for item in values), key=str.casefold)
         if names:
-            parts.append(names[0] + (f" +{len(names)-1}" if len(names) > 1 else ""))
+            parts.append(names[0] + (f" +{len(names) - 1}" if len(names) > 1 else ""))
     if start and end:
-        if start.year == end.year and start.month == end.month and start.day == 1 and end.day == monthrange(end.year, end.month)[1]:
+        if (
+            start.year == end.year
+            and start.month == end.month
+            and start.day == 1
+            and end.day == monthrange(end.year, end.month)[1]
+        ):
             parts.append(start.strftime("%m.%Y"))
         else:
             parts.append(f"{start:%d.%m.%Y}–{end:%d.%m.%Y}")
@@ -17,10 +23,17 @@ def context_parts(organizations, sites, start, end):
 
 
 def work_name(operation, direction, organizations, sites, start, end):
-    return " — ".join([f"{operation.name} {direction.name}", *context_parts(organizations, sites, start, end)])
+    return " — ".join(
+        [
+            f"{operation.name} {direction.name}",
+            *context_parts(organizations, sites, start, end),
+        ]
+    )
 
 
-def document_name(kind, number, document_date, organizations, sites, start, end, original_name):
+def document_name(
+    kind, number, document_date, organizations, sites, start, end, original_name
+):
     label = kind.name
     if number:
         label += f" № {number}"

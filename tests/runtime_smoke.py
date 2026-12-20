@@ -1,9 +1,18 @@
 """HTTP-проверка сохранения данных под runtime-ролью CI без DDL."""
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
 
-from activity.models import Direction, Document, DocumentKind, OperationKind, RequestStatus, Work, WorkStatus
+from activity.models import (
+    Direction,
+    Document,
+    DocumentKind,
+    OperationKind,
+    RequestStatus,
+    Work,
+    WorkStatus,
+)
 from activity.view_helpers import request_anchor
 from tests.test_workflows import REGULAR, actor, anchor, route
 
@@ -24,20 +33,39 @@ def post(name, *args, status=302, **data):
 
 
 def original(number):
-    return {"new_documents-file": SimpleUploadedFile("runtime.txt", b"runtime smoke"),
-            "new_documents-document_kind": kind.pk, "new_documents-number": number}
+    return {
+        "new_documents-file": SimpleUploadedFile("runtime.txt", b"runtime smoke"),
+        "new_documents-document_kind": kind.pk,
+        "new_documents-number": number,
+    }
 
 
-post("work_create", direction=direction.pk, operation_kind=operation.pk,
-     assignee=user.pk, priority="normal")
+post(
+    "work_create",
+    direction=direction.pk,
+    operation_kind=operation.pk,
+    assignee=user.pk,
+    priority="normal",
+)
 work = Work.objects.get(creator=user)
 post("work_note", work.pk, text="Runtime note", **original("runtime-note"))
-post("request_create", work.pk, recipient="Runtime", subject="Proof",
-     due_date=str(timezone.localdate()))
+post(
+    "request_create",
+    work.pk,
+    recipient="Runtime",
+    subject="Proof",
+    due_date=str(timezone.localdate()),
+)
 item = work.requests.get()
 post("request_contact", work.pk, item.pk, text="Runtime contact")
-post("request_answer", work.pk, item.pk, anchor=request_anchor(item),
-     assessment="fulfilled", **original("runtime-answer"))
+post(
+    "request_answer",
+    work.pk,
+    item.pk,
+    anchor=request_anchor(item),
+    assessment="fulfilled",
+    **original("runtime-answer"),
+)
 item.refresh_from_db()
 assert item.status == RequestStatus.FULFILLED
 post("work_complete", work.pk, anchor=anchor(work), **original("runtime-result"))
@@ -46,14 +74,22 @@ assert work.status == WorkStatus.COMPLETED
 post("work_reopen", work.pk, anchor=anchor(work), text="Runtime reopen")
 work.refresh_from_db()
 assert work.status == WorkStatus.OPEN
-post("document_create", direction=direction.pk, document_kind=kind.pk,
-     number="runtime-independent", file=SimpleUploadedFile("runtime.txt", b"runtime independent"))
+post(
+    "document_create",
+    direction=direction.pk,
+    document_kind=kind.pk,
+    number="runtime-independent",
+    file=SimpleUploadedFile("runtime.txt", b"runtime independent"),
+)
 doc = Document.objects.get(number="runtime-independent")
 post("attachment_create", work.pk, "basis", document=doc.pk)
 assert work.attachments.filter(document=doc).exists()
 assert Document.objects.filter(registrar=user).count() == 4
 response = client.get(route("document_download", doc.pk))
-assert response.status_code == 200 and b"".join(response.streaming_content) == b"runtime independent"
+assert (
+    response.status_code == 200
+    and b"".join(response.streaming_content) == b"runtime independent"
+)
 response.close()
 checks.append(("document_download", 200))
 assert client.get(route("control")).status_code == 200

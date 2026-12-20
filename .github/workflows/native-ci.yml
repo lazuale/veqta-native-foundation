@@ -100,7 +100,7 @@ jobs:
           python -m coverage --version | tee "$EVIDENCE/coverage-version.txt"
           ruff --version | tee "$EVIDENCE/ruff-version.txt"
           ruff check --output-format json activity accounts config manage.py > "$EVIDENCE/ruff.json"
-          ruff format --diff activity accounts config tests manage.py --exclude '*/migrations/*' > "$EVIDENCE/format.diff" || [ "$?" = 1 ]
+          ruff format --diff activity accounts config tests manage.py --exclude '*/migrations/*' > "$EVIDENCE/format.diff"
           python manage.py check --deploy 2>&1 | tee "$EVIDENCE/deploy-check.log"
       - name: Штатные тесты Django TestCase и TransactionTestCase
         run: |

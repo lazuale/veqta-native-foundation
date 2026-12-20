@@ -1,4 +1,5 @@
 """Только одноразовая БД CI; запуск через Django shell после миграций."""
+
 import json
 import os
 from datetime import timedelta
@@ -8,33 +9,73 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.utils import timezone
-from activity.models import Direction, Document, DocumentKind, OperationKind, Organization, Request, Site, Work, WorkEntry, WorkDocument
+from activity.models import (
+    Direction,
+    Document,
+    DocumentKind,
+    OperationKind,
+    Organization,
+    Request,
+    Site,
+    Work,
+    WorkEntry,
+    WorkDocument,
+)
 
-user = get_user_model().objects.create_user("nf-browser", password="NF-ci-browser-only-2026!", first_name="Иван", last_name="Орлов")
-user.user_permissions.add(*Permission.objects.filter(
-    content_type__app_label="activity",
-    codename__in=["view_work", "change_work", "add_work", "view_document", "add_document",
-                  "change_document", "read_control"],
-))
+user = get_user_model().objects.create_user(
+    "nf-browser",
+    password="NF-ci-browser-only-2026!",
+    first_name="Иван",
+    last_name="Орлов",
+)
+user.user_permissions.add(
+    *Permission.objects.filter(
+        content_type__app_label="activity",
+        codename__in=[
+            "view_work",
+            "change_work",
+            "add_work",
+            "view_document",
+            "add_document",
+            "change_document",
+            "read_control",
+        ],
+    )
+)
 d = Direction.objects.create(code="ci-pl", name="Путевые листы")
 op = OperationKind.objects.create(code="ci-fix", name="Исправление")
 k = DocumentKind.objects.create(code="ci-sz", name="Служебная записка")
-work = Work.objects.create(direction=d, operation_kind=op, creator=user, assignee=user, description="Синтетическая работа")
+work = Work.objects.create(
+    direction=d,
+    operation_kind=op,
+    creator=user,
+    assignee=user,
+    description="Синтетическая работа",
+)
 # Синтетические строки для проверки настольных экранов.
 today = timezone.localdate()
-for i, (direction, operation, organization, priority, delta) in enumerate([
-    ("ГСМ", "Сверка", "Организация А", "critical", -2),
-    ("Табель", "Исправление", "Организация Б", "high", 0),
-    ("Питание", "Сверка", "Организация А", "normal", 1),
-    ("Путевые листы", "Подготовка отчёта", "Организация В", "normal", 3),
-    ("Эксплуатация техники", "Проверка", "Организация Б", "high", 5),
-    ("Персонал", "Подготовка сведений", "Организация В", "normal", 7),
-]):
-    direction_obj, _ = Direction.objects.get_or_create(name=direction, defaults={"code": f"ui-dir-{i}"})
-    operation_obj, _ = OperationKind.objects.get_or_create(name=operation, defaults={"code": f"ui-op-{i}"})
+for i, (direction, operation, organization, priority, delta) in enumerate(
+    [
+        ("ГСМ", "Сверка", "Организация А", "critical", -2),
+        ("Табель", "Исправление", "Организация Б", "high", 0),
+        ("Питание", "Сверка", "Организация А", "normal", 1),
+        ("Путевые листы", "Подготовка отчёта", "Организация В", "normal", 3),
+        ("Эксплуатация техники", "Проверка", "Организация Б", "high", 5),
+        ("Персонал", "Подготовка сведений", "Организация В", "normal", 7),
+    ]
+):
+    direction_obj, _ = Direction.objects.get_or_create(
+        name=direction, defaults={"code": f"ui-dir-{i}"}
+    )
+    operation_obj, _ = OperationKind.objects.get_or_create(
+        name=operation, defaults={"code": f"ui-op-{i}"}
+    )
     row = Work.objects.create(
-        direction=direction_obj, operation_kind=operation_obj,
-        creator=user, assignee=user if i != 3 else None, priority=priority,
+        direction=direction_obj,
+        operation_kind=operation_obj,
+        creator=user,
+        assignee=user if i != 3 else None,
+        priority=priority,
         due_date=today + timedelta(days=delta),
     )
     org, _ = Organization.objects.get_or_create(name=organization)
@@ -46,29 +87,67 @@ work.description = "Проверить путевые листы за отчёт
 work.due_date = today + timedelta(days=2)
 work.save(update_fields=["description", "due_date"])
 request = Request.objects.create(
-    work=work, created_by=user, recipient="Бухгалтерия",
+    work=work,
+    created_by=user,
+    recipient="Бухгалтерия",
     subject="Подтверждение исправлений в 1С",
-    sent_on=today - timedelta(days=1), due_date=today,
+    sent_on=today - timedelta(days=1),
+    due_date=today,
 )
-WorkEntry.objects.create(work=work, actor=user, kind="created", text="Работа принята в обработку.")
-WorkEntry.objects.create(work=work, actor=user, kind="requested", request=request, text="Направлен запрос на уточнение сведений.")
+WorkEntry.objects.create(
+    work=work, actor=user, kind="created", text="Работа принята в обработку."
+)
+WorkEntry.objects.create(
+    work=work,
+    actor=user,
+    kind="requested",
+    request=request,
+    text="Направлен запрос на уточнение сведений.",
+)
 # Длинный синтетический справочник для проверки поиска Bootstrap.
-for i, label in enumerate(["Согласование", "Регистрация", "Анализ", "Актирование",
-                           "Корректировка", "Контроль", "Обработка", "Верификация"]):
+for i, label in enumerate(
+    [
+        "Согласование",
+        "Регистрация",
+        "Анализ",
+        "Актирование",
+        "Корректировка",
+        "Контроль",
+        "Обработка",
+        "Верификация",
+    ]
+):
     OperationKind.objects.create(code=f"ui04-long-{i}", name=label)
 fixture_pdf = Path("tests/fixtures/context-original.pdf").read_bytes()
-docs = Document.objects.bulk_create([
-    Document(direction=d, document_kind=k, registrar=user, number=f"CI-{i:03}",
-             original_name=f"original-{i:03}.pdf", file=f"synthetic/{i}.pdf",
-             size_bytes=len(fixture_pdf), sha256=sha256(fixture_pdf).hexdigest())
-    for i in range(61)
-])
+docs = Document.objects.bulk_create(
+    [
+        Document(
+            direction=d,
+            document_kind=k,
+            registrar=user,
+            number=f"CI-{i:03}",
+            original_name=f"original-{i:03}.pdf",
+            file=f"synthetic/{i}.pdf",
+            size_bytes=len(fixture_pdf),
+            sha256=sha256(fixture_pdf).hexdigest(),
+        )
+        for i in range(61)
+    ]
+)
 for doc in docs:
     file = Path(settings.MEDIA_ROOT, doc.file.name)
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_bytes(fixture_pdf)
 WorkDocument.objects.create(work=work, document=docs[1], purpose="material")
-Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(json.dumps(
-    {"work": work.pk, "direction": d.pk, "kind": k.pk, "operation": op.pk, "old": docs[0].pk,
-     "latest": docs[-1].pk}
-))
+Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(
+    json.dumps(
+        {
+            "work": work.pk,
+            "direction": d.pk,
+            "kind": k.pk,
+            "operation": op.pk,
+            "old": docs[0].pk,
+            "latest": docs[-1].pk,
+        }
+    )
+)

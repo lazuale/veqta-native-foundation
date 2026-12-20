@@ -1,5 +1,6 @@
 from django import forms
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
@@ -29,11 +30,15 @@ class StyledForm:
                 field.widget = forms.CheckboxSelectMultiple(choices=field.choices)
             if isinstance(field.widget, forms.HiddenInput):
                 continue
-            if isinstance(field.widget, (forms.CheckboxInput, forms.CheckboxSelectMultiple)):
+            if isinstance(
+                field.widget, (forms.CheckboxInput, forms.CheckboxSelectMultiple)
+            ):
                 field.widget.attrs.setdefault("class", "form-check-input")
             elif isinstance(field.widget, forms.Select):
                 field.widget.attrs.setdefault("class", "form-select")
-                if isinstance(field, forms.ModelChoiceField) and (field.queryset is None or field.queryset.model is not Document):
+                if isinstance(field, forms.ModelChoiceField) and (
+                    field.queryset is None or field.queryset.model is not Document
+                ):
                     field.widget.attrs["data-searchable-select"] = "true"
             else:
                 field.widget.attrs.setdefault("class", "form-control")
@@ -46,7 +51,9 @@ def date_widget():
 
 
 def datetime_widget():
-    return forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local", "lang": "ru-RU"})
+    return forms.DateTimeInput(
+        format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local", "lang": "ru-RU"}
+    )
 
 
 def catalog_choices(form, field, model):
@@ -56,20 +63,32 @@ def catalog_choices(form, field, model):
     current = []
     if form.instance.pk:
         value = getattr(form.instance, field)
-        current = list(value.values_list("pk", flat=True)) if hasattr(value, "all") else [value.pk]
-    form.fields[field].queryset = model.objects.filter(Q(is_active=True) | Q(pk__in=current)).order_by("name", "pk")
+        current = (
+            list(value.values_list("pk", flat=True))
+            if hasattr(value, "all")
+            else [value.pk]
+        )
+    form.fields[field].queryset = model.objects.filter(
+        Q(is_active=True) | Q(pk__in=current)
+    ).order_by("name", "pk")
 
 
 def future_occurrence(data, on, at):
     if data.get(on) and data.get(at):
         raise ValidationError("Укажите дату или точный момент, не оба значения.")
-    if (data.get(on) and data[on] > timezone.localdate()) or (data.get(at) and data[at] > timezone.now()):
+    if (data.get(on) and data[on] > timezone.localdate()) or (
+        data.get(at) and data[at] > timezone.now()
+    ):
         raise ValidationError("Фактическое действие не может быть в будущем.")
 
 
 class OccurrenceForm(StyledForm, forms.Form):
-    occurred_on = forms.DateField(label="Фактическая дата", required=False, widget=date_widget())
-    occurred_at = forms.DateTimeField(label="Фактический момент", required=False, widget=datetime_widget())
+    occurred_on = forms.DateField(
+        label="Фактическая дата", required=False, widget=date_widget()
+    )
+    occurred_at = forms.DateTimeField(
+        label="Фактический момент", required=False, widget=datetime_widget()
+    )
 
     def clean(self):
         data = super().clean()
@@ -84,20 +103,45 @@ class EmployeeChoiceField(forms.ModelChoiceField):
 
 class WorkForm(StyledForm, forms.ModelForm):
     """Обычная ModelForm: создание и редактирование имеют разные допустимые поля."""
-    assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False, empty_label="Не назначен")
-    basis = forms.ModelChoiceField(label="Основание из архива", queryset=Document.objects.none(), required=False)
-    reason = forms.CharField(label="Причина исправления", widget=forms.Textarea, required=False)
+
+    assignee = EmployeeChoiceField(
+        label="Ответственный", queryset=None, required=False, empty_label="Не назначен"
+    )
+    basis = forms.ModelChoiceField(
+        label="Основание из архива", queryset=Document.objects.none(), required=False
+    )
+    reason = forms.CharField(
+        label="Причина исправления", widget=forms.Textarea, required=False
+    )
 
     class Meta:
         model = Work
-        fields = ["direction", "operation_kind", "organizations", "sites", "period_start",
-                  "period_end", "description", "due_date", "priority", "assignee"]
-        widgets = {"period_start": date_widget(), "period_end": date_widget(), "due_date": date_widget()}
+        fields = [
+            "direction",
+            "operation_kind",
+            "organizations",
+            "sites",
+            "period_start",
+            "period_end",
+            "description",
+            "due_date",
+            "priority",
+            "assignee",
+        ]
+        widgets = {
+            "period_start": date_widget(),
+            "period_end": date_widget(),
+            "due_date": date_widget(),
+        }
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        for name, model in (("direction", Direction), ("operation_kind", OperationKind),
-                            ("organizations", Organization), ("sites", Site)):
+        for name, model in (
+            ("direction", Direction),
+            ("operation_kind", OperationKind),
+            ("organizations", Organization),
+            ("sites", Site),
+        ):
             catalog_choices(self, name, model)
         if self.instance.pk:
             self.fields.pop("assignee")
@@ -114,7 +158,9 @@ class WorkForm(StyledForm, forms.ModelForm):
             if not user.has_perm("activity.manage_work"):
                 allowed = allowed.filter(pk=user.pk)
             self.fields["assignee"].queryset = allowed
-            self.fields["assignee"].initial = user.pk if user.has_perm("activity.change_work") else None
+            self.fields["assignee"].initial = (
+                user.pk if user.has_perm("activity.change_work") else None
+            )
             self.initial["assignee"] = self.fields["assignee"].initial
             if can_read_document(user) and user.has_perm("activity.change_work"):
                 self.fields["basis"].queryset = documents_for_choice()
@@ -123,16 +169,27 @@ class WorkForm(StyledForm, forms.ModelForm):
 
 
 def documents_for_choice():
-    return Document.objects.select_related("direction", "document_kind").prefetch_related("organizations", "sites").order_by("-pk")
+    return (
+        Document.objects.select_related("direction", "document_kind")
+        .prefetch_related("organizations", "sites")
+        .order_by("-pk")
+    )
 
 
 class CompletedWorkForm(WorkForm):
     """Регистрация уже выполненного действия без искусственной стадии открытия."""
+
     result = forms.CharField(label="Результат", required=False, widget=forms.Textarea)
-    occurred_on = forms.DateField(label="Фактическая дата", required=False, widget=date_widget())
-    occurred_at = forms.DateTimeField(label="Фактический момент", required=False, widget=datetime_widget())
+    occurred_on = forms.DateField(
+        label="Фактическая дата", required=False, widget=date_widget()
+    )
+    occurred_at = forms.DateTimeField(
+        label="Фактический момент", required=False, widget=datetime_widget()
+    )
     result_documents = forms.ModelMultipleChoiceField(
-        label="Подтверждённые оригиналы", queryset=Document.objects.none(), required=False,
+        label="Подтверждённые оригиналы",
+        queryset=Document.objects.none(),
+        required=False,
     )
 
     def __init__(self, *args, user, **kwargs):
@@ -147,14 +204,24 @@ class CompletedWorkForm(WorkForm):
     def clean(self):
         data = super().clean()
         future_occurrence(data, "occurred_on", "occurred_at")
-        if not data.get("result") and not data.get("result_documents") and not inline_has_file(self, "result_documents"):
-            raise ValidationError("Укажите результат или выберите подтверждённые оригиналы.")
+        if (
+            not data.get("result")
+            and not data.get("result_documents")
+            and not inline_has_file(self, "result_documents")
+        ):
+            raise ValidationError(
+                "Укажите результат или выберите подтверждённые оригиналы."
+            )
         return data
 
 
 class AssignmentForm(StyledForm, forms.Form):
-    assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False, empty_label="Не назначен")
-    text = forms.CharField(label="Что сделано / осталось", required=False, widget=forms.Textarea)
+    assignee = EmployeeChoiceField(
+        label="Ответственный", queryset=None, required=False, empty_label="Не назначен"
+    )
+    text = forms.CharField(
+        label="Что сделано / осталось", required=False, widget=forms.Textarea
+    )
     anchor = forms.IntegerField(widget=forms.HiddenInput)
 
     def __init__(self, *args, **kwargs):
@@ -164,7 +231,9 @@ class AssignmentForm(StyledForm, forms.Form):
 
 class NoteForm(OccurrenceForm):
     text = forms.CharField(label="Содержание", widget=forms.Textarea)
-    documents = forms.ModelMultipleChoiceField(label="Материалы", queryset=Document.objects.none(), required=False)
+    documents = forms.ModelMultipleChoiceField(
+        label="Материалы", queryset=Document.objects.none(), required=False
+    )
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -179,8 +248,14 @@ class DocumentOrTextForm(NoteForm):
 
     def clean(self):
         data = super().clean()
-        if not data.get("text") and not data.get("documents") and not inline_has_file(self, "documents"):
-            raise ValidationError("Укажите содержание или выберите подтверждённые оригиналы.")
+        if (
+            not data.get("text")
+            and not data.get("documents")
+            and not inline_has_file(self, "documents")
+        ):
+            raise ValidationError(
+                "Укажите содержание или выберите подтверждённые оригиналы."
+            )
         return data
 
 
@@ -197,9 +272,20 @@ class ReasonForm(StyledForm, forms.Form):
 class RequestForm(StyledForm, forms.ModelForm):
     class Meta:
         model = Request
-        fields = ["recipient", "subject", "sent_on", "sent_at", "due_date", "next_check_at"]
-        widgets = {"sent_on": date_widget(), "sent_at": datetime_widget(),
-                   "due_date": date_widget(), "next_check_at": datetime_widget()}
+        fields = [
+            "recipient",
+            "subject",
+            "sent_on",
+            "sent_at",
+            "due_date",
+            "next_check_at",
+        ]
+        widgets = {
+            "sent_on": date_widget(),
+            "sent_at": datetime_widget(),
+            "due_date": date_widget(),
+            "next_check_at": datetime_widget(),
+        }
 
     def clean(self):
         data = super().clean()
@@ -208,9 +294,13 @@ class RequestForm(StyledForm, forms.ModelForm):
 
 
 class AnswerForm(OccurrenceForm):
-    assessment = forms.ChoiceField(label="Ответ", choices=[("partial", "Частичный"), ("fulfilled", "Достаточный")])
+    assessment = forms.ChoiceField(
+        label="Ответ", choices=[("partial", "Частичный"), ("fulfilled", "Достаточный")]
+    )
     text = forms.CharField(label="Содержание", required=False, widget=forms.Textarea)
-    documents = forms.ModelMultipleChoiceField(label="Оригиналы", queryset=Document.objects.none(), required=False)
+    documents = forms.ModelMultipleChoiceField(
+        label="Оригиналы", queryset=Document.objects.none(), required=False
+    )
     anchor = forms.IntegerField(widget=forms.HiddenInput)
 
     def __init__(self, *args, user, late=False, **kwargs):
@@ -224,14 +314,24 @@ class AnswerForm(OccurrenceForm):
 
     def clean(self):
         data = super().clean()
-        if not data.get("text") and not data.get("documents") and not inline_has_file(self, "documents"):
-            raise ValidationError("Укажите содержание ответа или подтверждённый оригинал.")
+        if (
+            not data.get("text")
+            and not data.get("documents")
+            and not inline_has_file(self, "documents")
+        ):
+            raise ValidationError(
+                "Укажите содержание ответа или подтверждённый оригинал."
+            )
         return data
 
 
 class AttentionForm(StyledForm, forms.Form):
-    next_check_at = forms.DateTimeField(label="Следующий контроль", required=False, widget=datetime_widget())
-    text = forms.CharField(label="Причина изменения", widget=forms.Textarea, required=False)
+    next_check_at = forms.DateTimeField(
+        label="Следующий контроль", required=False, widget=datetime_widget()
+    )
+    text = forms.CharField(
+        label="Причина изменения", widget=forms.Textarea, required=False
+    )
 
     def __init__(self, *args, current=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -239,7 +339,11 @@ class AttentionForm(StyledForm, forms.Form):
 
     def clean(self):
         data = super().clean()
-        if self.current and data.get("next_check_at") != self.current and not data.get("text"):
+        if (
+            self.current
+            and data.get("next_check_at") != self.current
+            and not data.get("text")
+        ):
             self.add_error("text", "Укажите причину переноса или прекращения контроля.")
         return data
 
@@ -259,18 +363,38 @@ class RequestControlForm(AttentionForm):
 
 
 class DocumentForm(StyledForm, forms.ModelForm):
-    reason = forms.CharField(label="Причина исправления", widget=forms.Textarea, required=False)
+    reason = forms.CharField(
+        label="Причина исправления", widget=forms.Textarea, required=False
+    )
 
     class Meta:
         model = Document
-        fields = ["file", "direction", "document_kind", "number", "document_date",
-                  "organizations", "sites", "period_start", "period_end", "context_note"]
-        widgets = {"document_date": date_widget(), "period_start": date_widget(), "period_end": date_widget()}
+        fields = [
+            "file",
+            "direction",
+            "document_kind",
+            "number",
+            "document_date",
+            "organizations",
+            "sites",
+            "period_start",
+            "period_end",
+            "context_note",
+        ]
+        widgets = {
+            "document_date": date_widget(),
+            "period_start": date_widget(),
+            "period_end": date_widget(),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for name, model in (("direction", Direction), ("document_kind", DocumentKind),
-                            ("organizations", Organization), ("sites", Site)):
+        for name, model in (
+            ("direction", Direction),
+            ("document_kind", DocumentKind),
+            ("organizations", Organization),
+            ("sites", Site),
+        ):
             catalog_choices(self, name, model)
         if self.instance.pk:
             self.fields.pop("file")
@@ -281,10 +405,11 @@ class DocumentForm(StyledForm, forms.ModelForm):
     def clean_file(self):
         upload = self.cleaned_data["file"]
         if upload.size > settings.MAX_ORIGINAL_BYTES:
-            raise ValidationError("Размер оригинала превышает допустимый предел (%(size)s байт).",
-                                  params={"size": settings.MAX_ORIGINAL_BYTES})
+            raise ValidationError(
+                "Размер оригинала превышает допустимый предел (%(size)s байт).",
+                params={"size": settings.MAX_ORIGINAL_BYTES},
+            )
         return upload
-
 
 
 class ContextOriginalForm(DocumentForm):
@@ -308,12 +433,16 @@ def configure_inline_uploads(form, user, slots):
             form.fields[slot].label = "Основание"
         selected = form.is_bound and (
             form.files.get(f"{prefix}-file") is not None
-            or any(form.data.get(f"{prefix}-{name}") for name in
-                   ("document_kind", "number", "document_date", "context_note"))
+            or any(
+                form.data.get(f"{prefix}-{name}")
+                for name in ("document_kind", "number", "document_date", "context_note")
+            )
         )
         form.inline_uploads[slot] = ContextOriginalForm(
-            form.data if selected else None, form.files if selected else None,
-            prefix=prefix, use_required_attribute=False,
+            form.data if selected else None,
+            form.files if selected else None,
+            prefix=prefix,
+            use_required_attribute=False,
         )
     for key in (*form.files.keys(), *form.data.keys()):
         if key.startswith("new_") and key.partition("-")[0] not in allowed:
@@ -327,7 +456,9 @@ def inline_has_file(form, slot):
 
 
 class AttachmentForm(StyledForm, forms.Form):
-    document = forms.ModelChoiceField(label="Оригинал", queryset=Document.objects.none())
+    document = forms.ModelChoiceField(
+        label="Оригинал", queryset=Document.objects.none()
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -340,45 +471,111 @@ class CorrectEntryForm(StyledForm, forms.Form):
 
 class FilterForm(StyledForm, forms.Form):
     q = forms.CharField(label="Поиск", required=False, max_length=200)
-    direction = forms.ModelChoiceField(label="Направление", queryset=Direction.objects.order_by("name"), required=False)
-    organization = forms.ModelChoiceField(label="Организация", queryset=Organization.objects.order_by("name"), required=False)
-    site = forms.ModelChoiceField(label="Участок", queryset=Site.objects.order_by("name"), required=False)
-    period_start = forms.DateField(label="Период с", required=False, widget=date_widget())
-    period_end = forms.DateField(label="Период по", required=False, widget=date_widget())
+    direction = forms.ModelChoiceField(
+        label="Направление", queryset=Direction.objects.order_by("name"), required=False
+    )
+    organization = forms.ModelChoiceField(
+        label="Организация",
+        queryset=Organization.objects.order_by("name"),
+        required=False,
+    )
+    site = forms.ModelChoiceField(
+        label="Участок", queryset=Site.objects.order_by("name"), required=False
+    )
+    period_start = forms.DateField(
+        label="Период с", required=False, widget=date_widget()
+    )
+    period_end = forms.DateField(
+        label="Период по", required=False, widget=date_widget()
+    )
 
 
 class WorkFilter(FilterForm):
-    sort = forms.ChoiceField(label="Сортировка", required=False,
-        choices=[("", "Важность и срок"), ("due", "Срок: ближайшие"), ("recent", "Новые сначала"),
-                 ("old", "Старые сначала"), ("priority", "Приоритет")])
-    scope = forms.ChoiceField(label="Работы", choices=[("mine", "Мои"), ("all", "Все")], required=False)
-    status = forms.ChoiceField(label="Состояние", choices=[("open", "Открытые"), ("completed", "Завершённые"), ("cancelled", "Отменённые"), ("all", "Все состояния")], required=False)
-    operation_kind = forms.ModelChoiceField(label="Вид операции", queryset=OperationKind.objects.order_by("name"), required=False)
-    assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False)
-    priority = forms.ChoiceField(label="Приоритет", choices=[("", "Все"), *Priority.choices], required=False)
-    focus = forms.ChoiceField(label="Контроль", choices=[("", "Все"), ("unassigned", "Неназначенные"), ("overdue", "Просроченные"), ("today", "Срок сегодня"), ("waiting", "Ожидают ответ"), ("attention", "Требуют внимания"), ("no_due", "Без срока")], required=False)
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        from django.contrib.auth import get_user_model
-        self.fields["assignee"].queryset = get_user_model().objects.order_by("username")
+    sort = forms.ChoiceField(
+        label="Сортировка",
+        required=False,
+        choices=[
+            ("", "Важность и срок"),
+            ("due", "Срок: ближайшие"),
+            ("recent", "Новые сначала"),
+            ("old", "Старые сначала"),
+            ("priority", "Приоритет"),
+        ],
+    )
+    scope = forms.ChoiceField(
+        label="Работы", choices=[("mine", "Мои"), ("all", "Все")], required=False
+    )
+    status = forms.ChoiceField(
+        label="Состояние",
+        choices=[
+            ("open", "Открытые"),
+            ("completed", "Завершённые"),
+            ("cancelled", "Отменённые"),
+            ("all", "Все состояния"),
+        ],
+        required=False,
+    )
+    operation_kind = forms.ModelChoiceField(
+        label="Вид операции",
+        queryset=OperationKind.objects.order_by("name"),
+        required=False,
+    )
+    assignee = EmployeeChoiceField(
+        label="Ответственный",
+        queryset=get_user_model().objects.order_by("username"),
+        required=False,
+    )
+    priority = forms.ChoiceField(
+        label="Приоритет", choices=[("", "Все"), *Priority.choices], required=False
+    )
+    focus = forms.ChoiceField(
+        label="Контроль",
+        choices=[
+            ("", "Все"),
+            ("unassigned", "Неназначенные"),
+            ("overdue", "Просроченные"),
+            ("today", "Срок сегодня"),
+            ("waiting", "Ожидают ответ"),
+            ("attention", "Требуют внимания"),
+            ("no_due", "Без срока"),
+        ],
+        required=False,
+    )
 
 
 class DocumentFilter(FilterForm):
-    sort = forms.ChoiceField(label="Сортировка", required=False,
-        choices=[("", "Новые регистрации"), ("old", "Старые регистрации"),
-                 ("date_desc", "Дата оригинала: новые"), ("date_asc", "Дата оригинала: старые")])
-    document_kind = forms.ModelChoiceField(label="Вид документа", queryset=DocumentKind.objects.order_by("name"), required=False)
+    sort = forms.ChoiceField(
+        label="Сортировка",
+        required=False,
+        choices=[
+            ("", "Новые регистрации"),
+            ("old", "Старые регистрации"),
+            ("date_desc", "Дата оригинала: новые"),
+            ("date_asc", "Дата оригинала: старые"),
+        ],
+    )
+    document_kind = forms.ModelChoiceField(
+        label="Вид документа",
+        queryset=DocumentKind.objects.order_by("name"),
+        required=False,
+    )
     number = forms.CharField(label="Номер", required=False, max_length=255)
-    document_date = forms.DateField(label="Дата документа", required=False, widget=date_widget())
+    document_date = forms.DateField(
+        label="Дата документа", required=False, widget=date_widget()
+    )
 
 
 class ControlFilter(StyledForm, forms.Form):
-    direction = forms.ModelChoiceField(label="Направление", queryset=Direction.objects.order_by("name"), required=False)
-    organization = forms.ModelChoiceField(label="Организация", queryset=Organization.objects.order_by("name"), required=False)
-    assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False)
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        from django.contrib.auth import get_user_model
-        self.fields["assignee"].queryset = get_user_model().objects.order_by("username")
+    direction = forms.ModelChoiceField(
+        label="Направление", queryset=Direction.objects.order_by("name"), required=False
+    )
+    organization = forms.ModelChoiceField(
+        label="Организация",
+        queryset=Organization.objects.order_by("name"),
+        required=False,
+    )
+    assignee = EmployeeChoiceField(
+        label="Ответственный",
+        queryset=get_user_model().objects.order_by("username"),
+        required=False,
+    )

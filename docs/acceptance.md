@@ -20,7 +20,8 @@ CREATEROLE/SUPERUSER. Это не допуск производственног�
 
 1. Установка закреплённых зависимостей и `pip check`.
 2. `manage.py check`, `migrate`, `makemigrations --check --dry-run`.
-3. Обязательный Ruff; исключения для декларативных атрибутов Django и
+3. Обязательный Ruff для прикладного Python-кода и единый формат Ruff
+   для прикладного и тестового Python-кода (пустой format.diff); исключения для декларативных атрибутов Django и
    сгенерированных миграций зафиксированы в ruff.toml.
 4. Штатные Django TestCase и TransactionTestCase с coverage.py (`--branch`);
    минимальное совокупное покрытие 98%.
@@ -30,7 +31,7 @@ CREATEROLE/SUPERUSER. Это не допуск производственног�
 7. pg_dump/pg_restore и копирование оригиналов, сравнение строк таблиц,
    путей, размеров и SHA-256. Проверка выполняется отдельно от результата браузера.
 
-Артефакт содержит REVISION, SHA256SUMS, tests.log, coverage.json, ruff.json,
+Артефакт содержит REVISION, SHA256SUMS, tests.log, coverage.json, ruff.json, format.diff,
 migration-check.log, runtime-identity.txt, runtime-smoke.log, browser.log,
 restore.log, скриншоты. Принимать результат только для совпадающего SHA ревизии.
 Успешный CI — проверка кандидата, но не сертификат отсутствия дефектов.
@@ -50,7 +51,9 @@ restore.log, скриншоты. Принимать результат толь�
 
 Локальные/CI команды воспроизводятся только в испытательном окружении:
 `python manage.py check`, `python manage.py test tests --noinput`,
-`ruff check activity accounts config manage.py`. На действующих БД тесты,
+`ruff check activity accounts config manage.py`,
+`ruff format --check activity accounts config tests manage.py --exclude '*/migrations/*'`.
+На действующих БД тесты,
 миграции и восстановление запускать запрещено.
 
 ## Сопровождение без усложнения

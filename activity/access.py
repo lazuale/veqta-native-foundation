@@ -1,4 +1,5 @@
 """Штатные полномочия Django и две предметные связи с объектом: ответственный и регистратор."""
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 
@@ -8,7 +9,9 @@ def can_read_work(user):
 
 
 def can_read_document(user):
-    return user.has_perm("activity.view_document") or user.has_perm("activity.change_document")
+    return user.has_perm("activity.view_document") or user.has_perm(
+        "activity.change_document"
+    )
 
 
 def can_manage(user, work):
@@ -29,4 +32,8 @@ def require(allowed):
 
 
 def eligible_assignees():
-    return get_user_model().objects.with_perm("activity.change_work", is_active=True).order_by("username")
+    return (
+        get_user_model()
+        .objects.with_perm("activity.change_work", is_active=True)
+        .order_by("username")
+    )

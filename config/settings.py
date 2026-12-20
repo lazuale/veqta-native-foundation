@@ -1,4 +1,5 @@
 """Настройки изолированного контура NF, требующего отдельного допуска."""
+
 import os
 from pathlib import Path
 
@@ -15,7 +16,9 @@ def required(name):
 
 
 if required("VEQTA_NF_ENV") != "isolated":
-    raise ImproperlyConfigured("Only an explicitly admitted isolated NF target is supported.")
+    raise ImproperlyConfigured(
+        "Only an explicitly admitted isolated NF target is supported."
+    )
 SECRET_KEY = required("DJANGO_SECRET_KEY")
 if len(SECRET_KEY) < 50 or SECRET_KEY.startswith("django-insecure-"):
     raise ImproperlyConfigured("A unique random secret is required.")
@@ -32,7 +35,9 @@ if (
     or not 1024 <= int(DB_PORT) <= 65535
     or int(DB_PORT) in {5432, 55439}
 ):
-    raise ImproperlyConfigured("A separate NF PostgreSQL instance and identity are required.")
+    raise ImproperlyConfigured(
+        "A separate NF PostgreSQL instance and identity are required."
+    )
 
 DATABASES = {
     "default": {
@@ -49,9 +54,14 @@ DATABASES = {
 DEBUG = False
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
 INSTALLED_APPS = [
-    "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
-    "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
-    "accounts.apps.AccountsConfig", "activity.apps.ActivityConfig",
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "accounts.apps.AccountsConfig",
+    "activity.apps.ActivityConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 MIDDLEWARE = [
@@ -64,22 +74,28 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 ROOT_URLCONF = "config.urls"
-TEMPLATES = [{
-    "BACKEND": "django.template.backends.django.DjangoTemplates",
-    "DIRS": [],
-    "APP_DIRS": True,
-    "OPTIONS": {"context_processors": [
-        "django.template.context_processors.request",
-        "django.contrib.auth.context_processors.auth",
-        "django.contrib.messages.context_processors.messages",
-    ]},
-}]
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ]
+        },
+    }
+]
 WSGI_APPLICATION = "config.wsgi.application"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"django.contrib.auth.password_validation.{name}"}
     for name in (
-        "UserAttributeSimilarityValidator", "MinimumLengthValidator",
-        "CommonPasswordValidator", "NumericPasswordValidator",
+        "UserAttributeSimilarityValidator",
+        "MinimumLengthValidator",
+        "CommonPasswordValidator",
+        "NumericPasswordValidator",
     )
 ]
 LANGUAGE_CODE = "ru"
@@ -90,7 +106,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 # Закрытое локальное хранилище без публичного MEDIA; не допуск сетевого SMB.
-MAX_ORIGINAL_BYTES = 100 * 1024 * 1024  # Лимит кандидата; перед развёртыванием согласовать с прокси.
+MAX_ORIGINAL_BYTES = (
+    100 * 1024 * 1024
+)  # Лимит кандидата; перед развёртыванием согласовать с прокси.
 MEDIA_ROOT = BASE_DIR / "private" / "originals"
 if not MEDIA_ROOT.resolve().is_relative_to(BASE_DIR):
     raise ImproperlyConfigured("Private storage must remain inside NF.")
