@@ -83,7 +83,7 @@ flowchart TD
     C -->|"4xx / 5xx / обрыв"| F["Сохранить DOM<br/>показать ошибку"]
     C -->|"data-action-saved"| G["Закрыть панель"]
     C -->|"HX-Redirect"| H["Перейти по адресу"]
-    G --> I["veqta-work-saved<br/>GET work-card"]
+    G --> I["veqta-card-saved<br/>GET current card"]
     I --> J{"GET успешен?"}
     J -->|"Да"| K["Обновить карточку и фокус"]
     J -->|"Нет"| L["Уведомление<br/>обновить GET, не повторять POST"]

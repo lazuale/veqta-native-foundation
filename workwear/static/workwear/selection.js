@@ -1,5 +1,47 @@
 /* Работа с выбором, без клиентской модели заявки и без синхронизации её состава. */
 (() => {
+  // Предпросмотр — только чтение на сервере. Итог устаревает при изменении выбора.
+  function schedulePreview(form) {
+    if (!form) return;
+    const target = document.querySelector("#workwear-preview");
+    if (!target) return;
+    target.replaceChildren();
+    const hasPeople = form.elements.employee_ids.value || form.elements.paste.value.trim() || form.elements.group.checked;
+    if (hasPeople && form.elements.items.selectedOptions.length) {
+      form.dispatchEvent(new CustomEvent("workwear-preview"));
+    }
+  }
+  document.addEventListener("htmx:before:request", event => {
+    const form = event.detail.ctx?.sourceElement?.closest("form[data-workwear-selection]");
+    if (form) {
+      form.inert = true;
+      document.querySelector("#workwear-preview")?.replaceChildren();
+    }
+  });
+  document.addEventListener("htmx:finally:request", event => {
+    const form = event.detail.ctx?.sourceElement?.closest("form[data-workwear-selection]");
+    if (form) form.inert = false;
+  });
+  for (const name of ["htmx:error", "htmx:response:error"]) {
+    document.addEventListener(name, event => {
+      if (event.detail.ctx?.target?.id !== "workwear-preview") return;
+      const target = document.querySelector("#workwear-preview");
+      if (!target) return;
+      const alert = document.createElement("div");
+      alert.className = "alert alert-danger mt-2 mb-0";
+      alert.setAttribute("role", "alert");
+      alert.textContent = "Проверка не выполнена. Повторите подбор.";
+      target.replaceChildren(alert);
+    });
+  }
+  document.addEventListener("change", event => {
+    const form = event.target.closest("form[data-workwear-selection]");
+    if (form && ["items", "group", "position", "department"].includes(event.target.name)) schedulePreview(form);
+  });
+  // При редактировании вставленного списка нельзя подтвердить старый результат.
+  document.addEventListener("input", event => {
+    if (event.target.matches("form[data-workwear-selection] textarea[name=paste]")) schedulePreview(event.target.form);
+  });
   function mount(root) {
     for (const select of root.querySelectorAll("select[data-employee-search]")) {
       if (!window.TomSelect || select.tomselect) continue;
@@ -12,7 +54,7 @@
         labelField: "text",
         searchField: ["text"],
         hideSelected: true,
-        closeAfterSelect: true,
+        closeAfterSelect: false,
         maxOptions: 40,
         placeholder: "ФИО или табельный номер",
         plugins: ["remove_button", "dropdown_input"],
@@ -25,7 +67,7 @@
             .then(data => { if (error) error.textContent = ""; callback(data.results); })
             .catch(() => { if (error) error.textContent = "Поиск недоступен. Повторите запрос."; callback(); });
         },
-        onChange: sync,
+        onChange: () => { sync(); schedulePreview(select.form); },
         render: {
           option: (item, escape) => '<div>' + escape(item.text) + '<div class="small text-body-secondary">' + escape(item.department || "") + '</div></div>',
           no_results: () => '<div class="no-results">Ничего не найдено</div>',
@@ -42,6 +84,8 @@
     const all = card.querySelector("[data-select-page]");
     const boxes = [...card.querySelectorAll("[data-member]")];
     const count = boxes.filter(box => box.checked).length;
+    const summary = card.querySelector("[data-selected-count]");
+    if (summary) summary.textContent = "Выбрано: " + count;
     const add = card.querySelector("[data-add-checked]");
     if (add) add.disabled = count === 0;
     if (all) {
@@ -60,18 +104,6 @@
       preview.elements.resolved_ids.value = [...preview.querySelectorAll("[data-resolved]")]
         .map(select => select.value).filter(Boolean).join(",");
     }
-  });
-  document.addEventListener("click", event => {
-    const button = event.target.closest("[data-add-checked]");
-    if (!button) return;
-    const card = button.closest("#workwear-card");
-    const picker = card.querySelector("select[data-employee-search]")?.tomselect;
-    if (!picker) return;
-    for (const input of card.querySelectorAll("[data-member]:checked")) {
-      picker.addOption({value: input.value, text: input.dataset.label});
-      picker.addItem(input.value);
-    }
-    card.querySelector("form[data-workwear-selection] select[name=items]")?.tomselect?.focus();
   });
   document.addEventListener("submit", event => {
     if (event.target.matches("form[data-confirm]") && !window.confirm(event.target.dataset.confirm)) event.preventDefault();

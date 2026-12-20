@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -15,7 +15,14 @@ from django.views.decorators.vary import vary_on_headers
 
 from catalogs.models import Employee, PersonnelImport
 from shared.access import require
-from shared.http import fragment, page_context
+from shared.http import (
+    action_shell,
+    form_response,
+    fragment,
+    hx_target,
+    page_context,
+    variant,
+)
 
 from . import services
 from .access import can_read_workwear, can_select
@@ -89,22 +96,23 @@ def create(request):
         req = form.save(commit=False)
         req.created_by = request.user
         req.save()
+        if action_shell(request):
+            return variant(
+                HttpResponse(
+                    headers={"HX-Redirect": reverse("workwear:detail", args=[req.pk])}
+                )
+            )
         return redirect("workwear:detail", pk=req.pk)
-    return render(
+    return form_response(
         request,
-        "components/form.html",
-        {
-            "title": "Новая заявка на СИЗ",
-            "form": form,
-            "back": reverse("workwear:registry"),
-            "submit_label": "Создать черновик",
-        },
+        "Новая заявка на СИЗ",
+        form,
+        back=reverse("workwear:registry"),
+        submit_label="Создать черновик",
     )
 
 
-def card_context(
-    request, req, *, selection=None, remove=None, registration=None, notice="", error=""
-):
+def card_context(request, req, *, remove=None, notice="", error=""):
     people = (
         Employee.objects.filter(workwearline__request=req)
         .distinct()
@@ -114,14 +122,7 @@ def card_context(
         req.lines.values_list("employee_id", "item_id", "item__interval_days")
     )
     as_of = req.request_date or timezone.localdate()
-    previous = services.repeat_dates(
-        req, {e for e, _, _ in all_pairs}, {i for _, i, _ in all_pairs}
-    )
-    warnings = {
-        (e, i): interval - (as_of - previous[(e, i)]).days
-        for e, i, interval in all_pairs
-        if (e, i) in previous and (as_of - previous[(e, i)]).days < interval
-    }
+    previous, warnings = services.repeat_warnings(req, all_pairs, as_of)
     repeat_only = request.GET.get("repeat") == "1"
     if repeat_only:
         people = people.filter(pk__in={e for e, _ in warnings})
@@ -142,24 +143,6 @@ def card_context(
         "workwear.change_workwearrequest"
     )
     select = edit and can_select(request.user)
-    selection = (
-        (
-            selection
-            if selection is not None
-            else SelectionForm(req=req, auto_id="pick_%s")
-        )
-        if select
-        else None
-    )
-    selected_objects = []
-    if selection is not None and selection.is_bound:
-        try:
-            selected = IdListField(required=False, max_length=200000).clean(
-                selection.data.get("employee_ids")
-            )
-        except ValidationError:
-            selected = set()
-        selected_objects = services.eligible(req).filter(pk__in=selected)
     return {
         "req": req,
         "rows": [(employee, grouped[employee.pk]) for employee in members],
@@ -170,17 +153,8 @@ def card_context(
         "employee_count": len({e for e, _, _ in all_pairs}),
         "edit": edit,
         "select": select,
-        "selection": selection,
-        "selected_objects": selected_objects,
         "remove": (
             remove if remove is not None else RemoveForm(req=req, auto_id="remove_%s")
-        )
-        if edit
-        else None,
-        "registration": (
-            registration
-            if registration is not None
-            else RegistrationForm(initial={"request_date": timezone.localdate()})
         )
         if edit
         else None,
@@ -228,21 +202,92 @@ def employee_options(request, pk):
     )
 
 
+def selection_response(request, req, form, *, error="", mode="people"):
+    """Одна форма для полной страницы и общего Bootstrap Modal."""
+    shell = action_shell(request)
+    raw_ids = (
+        form.data.get("employee_ids")
+        if form.is_bound
+        else form.initial.get("employee_ids")
+    )
+    try:
+        selected = IdListField(required=False, max_length=200000).clean(raw_ids)
+    except ValidationError as exc:
+        selected = set()
+        error = error or " ".join(exc.messages)
+    selected_objects = list(services.eligible(req).filter(pk__in=selected))
+    if len(selected_objects) != len(selected):
+        error = error or "В выборе есть недоступные сотрудники. Проверьте подбор."
+    if not form.is_bound:
+        form.initial["employee_ids"] = ",".join(
+            str(person.pk) for person in selected_objects
+        )
+    elif form.data.get("paste"):
+        mode = "paste"
+    elif form.data.get("group"):
+        mode = "group"
+    return variant(
+        render(
+            request,
+            "workwear/selection_modal.html"
+            if shell == "action-modal"
+            else "workwear/selection_page.html",
+            {
+                "req": req,
+                "selection": form,
+                "selected_objects": selected_objects,
+                "mode": mode,
+                "shell": shell,
+                "error": error,
+            },
+        )
+    )
+
+
 @login_required
-@require_POST
+@require_http_methods(["GET", "POST"])
+@vary_on_headers("HX-Request", "HX-Target", "HX-History-Restore-Request")
 def preview(request, pk):
     require(can_select(request.user))
     req = request_object(pk)
+    partial = fragment(request)
     if req.registered:
-        return render_card(request, req, error="Заявка уже зарегистрирована.")
+        error = "Заявка уже зарегистрирована. Обновите карточку."
+        if partial and not action_shell(request):
+            return render(request, "workwear/preview_result.html", {"error": error})
+        return selection_response(
+            request, req, SelectionForm(req=req, auto_id="pick_%s"), error=error
+        )
+    if request.method == "GET":
+        mode = request.GET.get("mode", "people")
+        if mode not in {"people", "paste", "group"}:
+            mode = "people"
+        return selection_response(
+            request,
+            req,
+            SelectionForm(
+                req=req,
+                auto_id="pick_%s",
+                initial={"employee_ids": request.GET.get("employee_ids", "")},
+            ),
+            mode=mode,
+        )
     form = SelectionForm(request.POST, req=req, auto_id="pick_%s")
-    if not form.is_valid():
-        return render_card(request, req, selection=form)
-    try:
-        selected, ambiguous, missing = resolve(req, form.cleaned_data)
-    except ValidationError as exc:
-        form.add_error(None, exc)
-        return render_card(request, req, selection=form)
+    if form.is_valid():
+        try:
+            selected, ambiguous, missing, duplicate_inputs = resolve(
+                req, form.cleaned_data
+            )
+        except ValidationError as exc:
+            form.add_error(None, exc)
+    if form.errors:
+        if partial:
+            return render(
+                request,
+                "workwear/preview_result.html",
+                {"selection_errors": form.errors},
+            )
+        return selection_response(request, req, form)
     items = list(form.cleaned_data["items"])
     add = AddForm(
         initial={
@@ -250,18 +295,31 @@ def preview(request, pk):
             "items": [item.pk for item in items],
         }
     )
-    known = services.eligible(req).filter(pk__in=selected)
+    known = list(services.eligible(req).filter(pk__in=selected))
+    candidates = {person.pk: person for _, matches in ambiguous for person in matches}
+    candidates.update({person.pk: person for person in known})
+    checks = services.inspect_selection(req, candidates.values(), items)
+    known_checks = [checks[person.pk] for person in known]
     return render(
         request,
-        "workwear/preview.html",
+        "workwear/preview_result.html" if partial else "workwear/preview.html",
         {
             "req": req,
+            "partial": partial,
             "add": add,
-            "known": known,
-            "selected_count": len(selected),
+            "known": known_checks,
+            "selected_count": len(known),
             "items": items,
-            "ambiguous": ambiguous,
+            "ambiguous": [
+                (term, [checks[person.pk] for person in matches])
+                for term, matches in ambiguous
+            ],
             "missing": missing,
+            "duplicate_inputs": duplicate_inputs,
+            "existing_count": sum(len(check["existing"]) for check in known_checks),
+            "new_count": sum(check["new_count"] for check in known_checks),
+            "repeat_count": sum(len(check["repeated"]) for check in known_checks),
+            "as_of": timezone.localdate(),
         },
     )
 
@@ -272,21 +330,31 @@ def add(request, pk):
     require(can_select(request.user))
     req = request_object(pk)
     form = AddForm(request.POST)
+    error = ""
     if not form.is_valid():
-        return render_card(
+        error = "Некорректный выбор. Подберите сотрудников и позиции заново."
+    else:
+        try:
+            count = services.add_lines(
+                pk,
+                form.cleaned_data["employee_ids"] | form.cleaned_data["resolved_ids"],
+                [item.pk for item in form.cleaned_data["items"]],
+            )
+        except ValidationError as exc:
+            error = " ".join(exc.messages)
+    if error:
+        return selection_response(
             request,
-            req,
-            error="Некорректный выбор. Подберите сотрудников и позиции заново.",
+            request_object(pk),
+            SelectionForm(req=req, auto_id="pick_%s"),
+            error=error,
         )
-    try:
-        count = services.add_lines(
-            pk,
-            form.cleaned_data["employee_ids"] | form.cleaned_data["resolved_ids"],
-            [item.pk for item in form.cleaned_data["items"]],
+    message = f"Добавлено строк: {count}."
+    if action_shell(request):
+        return variant(
+            render(request, "components/action_saved.html", {"message": message})
         )
-    except ValidationError as exc:
-        return render_card(request, request_object(pk), error=" ".join(exc.messages))
-    messages.success(request, f"Добавлено строк: {count}.")
+    messages.success(request, message)
     return redirect("workwear:detail", pk=pk)
 
 
@@ -319,19 +387,77 @@ def remove(request, pk):
     return redirect("workwear:detail", pk=pk)
 
 
+def registration_response(request, req, form, *, error=""):
+    shell = action_shell(request)
+    summary_only = hx_target(request) == "workwear-registration-summary"
+    if form.is_bound:
+        day = form.cleaned_data["request_date"] if form.is_valid() else None
+    else:
+        day = form.initial.get("request_date")
+    pairs = list(req.lines.values_list("employee_id", "item_id", "item__interval_days"))
+    warnings = services.repeat_warnings(req, pairs, day)[1] if day else {}
+    if req.registered:
+        error = "Заявка уже зарегистрирована."
+    if shell:
+        form.fields["request_date"].widget.attrs.update(
+            {
+                "hx-get": reverse("workwear:register", args=[req.pk]),
+                "hx-trigger": "change",
+                "hx-target": "#workwear-registration-summary",
+                "hx-swap": "innerHTML",
+                "hx-sync": "this:replace",
+                "hx-disable": "#workwear-registration-submit",
+            }
+        )
+    context = {
+        "req": req,
+        "registration": form,
+        "shell": shell,
+        "error": error,
+        "day": day,
+        "employee_count": len({employee for employee, _, _ in pairs}),
+        "line_count": len(pairs),
+        "repeat_count": len(warnings),
+    }
+    template = (
+        "workwear/registration_summary.html"
+        if summary_only
+        else (
+            "workwear/registration_modal.html"
+            if shell
+            else "workwear/registration_page.html"
+        )
+    )
+    return variant(render(request, template, context))
+
+
 @login_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def register(request, pk):
     require(request.user.has_perm("workwear.change_workwearrequest"))
     req = request_object(pk)
+    if request.method == "GET":
+        summary_only = hx_target(request) == "workwear-registration-summary"
+        form = RegistrationForm(
+            request.GET if "request_date" in request.GET or summary_only else None,
+            initial={"request_date": timezone.localdate()},
+        )
+        return registration_response(request, req, form)
     form = RegistrationForm(request.POST)
     if not form.is_valid():
-        return render_card(request, req, registration=form)
+        return registration_response(request, req, form)
     try:
         services.register(pk, request.user, form.cleaned_data["request_date"])
     except ValidationError as exc:
-        return render_card(request, request_object(pk), error=" ".join(exc.messages))
-    messages.success(request, "Факт заявки зарегистрирован.")
+        return registration_response(
+            request, request_object(pk), form, error=" ".join(exc.messages)
+        )
+    message = "Факт заявки зарегистрирован."
+    if action_shell(request):
+        return variant(
+            render(request, "components/action_saved.html", {"message": message})
+        )
+    messages.success(request, message)
     return redirect("workwear:detail", pk=pk)
 
 
@@ -351,6 +477,7 @@ def delete(request, pk):
 
 @login_required
 @require_GET
+@vary_on_headers("HX-Request", "HX-Target", "HX-History-Restore-Request")
 def employee_history(request, pk):
     require(can_read_workwear(request.user))
     require(request.user.has_perm("catalogs.view_employee"))
@@ -364,9 +491,17 @@ def employee_history(request, pk):
     )
     return render(
         request,
-        "workwear/history.html",
+        "workwear/history_panel.html"
+        if action_shell(request) == "action-panel"
+        else "workwear/history.html",
         {
             "employee": employee,
+            "history_target": "#action-panel-content"
+            if action_shell(request) == "action-panel"
+            else "",
+            "pagination_path": request.path
+            if action_shell(request) == "action-panel"
+            else "",
             **page_context(request, lines, 50),
         },
     )

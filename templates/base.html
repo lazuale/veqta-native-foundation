@@ -63,6 +63,7 @@
 {% if user.is_authenticated %}
 <div class="offcanvas offcanvas-end action-panel" tabindex="-1" id="action-panel" data-bs-backdrop="static" aria-label="Действие"><div id="action-panel-content"></div></div>
 <div class="modal fade" tabindex="-1" id="action-modal" data-bs-backdrop="static" aria-label="Подтверждение"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content" id="action-modal-content"></div></div></div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="polite" aria-atomic="true"><div class="toast align-items-center text-bg-success border-0" id="action-toast" role="status" data-bs-delay="4000"><div class="d-flex"><div class="toast-body"></div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Закрыть"></button></div></div></div>
 {% endif %}
 </body>
 </html>

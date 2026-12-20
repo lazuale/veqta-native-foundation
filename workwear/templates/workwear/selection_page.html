@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Назначение СИЗ — VEQTA{% endblock %}
+{% block extra_head %}<script src="{% static 'workwear/selection.js' %}" defer></script>{% endblock %}
+{% block content %}
+<a href="{% url 'workwear:detail' req.pk %}" class="btn btn-link btn-sm ps-0">{% include "components/icon.html" with name="arrow-left" only %} Заявка № {{ req.pk }}</a>
+<h1 class="page-title my-3">Назначение СИЗ — {{ req.organization }}</h1>
+<div class="card p-3">{% include "workwear/selection_body.html" %}</div>
+{% endblock %}

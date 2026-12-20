@@ -141,7 +141,7 @@
   };
   let opener = null;
   // Маркер подтверждённого POST отличаем от результата последующего GET карточки.
-  let refreshing = false;
+  let refreshing = null;
   document.addEventListener("htmx:before:request", event => {
     const ctx = event.detail.ctx;
     if (overlay(ctx?.target) && ctx.request.method === "GET" && !ctx.target.closest(".show")) {
@@ -153,21 +153,34 @@
     const target = event.detail.ctx?.target;
     const current = overlay(target);
     if (!current) {
-      if (refreshing && document.querySelector("#work-card") && target?.id === "work-card") {
-        refreshing = false;
+      if (refreshing && target?.id === refreshing) {
+        const heading = document.getElementById(refreshing)?.querySelector("h1");
+        refreshing = null;
         document.querySelector("[data-refresh-error]")?.remove();
-        document.querySelector("#work-card h1")?.setAttribute("tabindex", "-1");
-        document.querySelector("#work-card h1")?.focus({preventScroll:true});
+        heading?.setAttribute("tabindex", "-1");
+        heading?.focus({preventScroll:true});
       }
       return;
     }
     const [element, Component] = current;
     const instance = Component.getOrCreateInstance(element);
-    if (target.querySelector("[data-action-saved]")) {
-      refreshing = true;
+    const saved = target.querySelector("[data-action-saved]");
+    if (saved) {
+      refreshing = document.querySelector("[data-action-refresh]")?.id || null;
       instance.hide();
-      document.body.dispatchEvent(new CustomEvent("veqta-work-saved", {bubbles:true}));
+      const toast = document.querySelector("#action-toast");
+      if (toast) {
+        toast.querySelector(".toast-body").textContent = saved.textContent.trim();
+        bootstrap.Toast.getOrCreateInstance(toast).show();
+      }
+      document.body.dispatchEvent(new CustomEvent("veqta-card-saved", {bubbles:true}));
     } else {
+      if (element.matches(".modal")) {
+        const size = target.querySelector("[data-modal-size]")?.dataset.modalSize;
+        for (const value of ["sm", "lg", "xl"]) {
+          element.querySelector(".modal-dialog").classList.toggle("modal-" + value, size === value);
+        }
+      }
       instance.show();
     }
   });
@@ -194,8 +207,8 @@
   }
   // Если POST уже подтверждён, повторять можно только GET карточки.
   function refreshFailed(ctx) {
-    if (!refreshing || ctx?.target?.id !== "work-card") return false;
-    refreshing = false;
+    if (!refreshing || ctx?.target?.id !== refreshing) return false;
+    refreshing = null;
     const location = document.querySelector("#messages");
     location.querySelector("[data-refresh-error]")?.remove();
     const alert = document.createElement("div");

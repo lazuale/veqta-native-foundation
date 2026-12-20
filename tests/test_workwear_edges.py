@@ -108,6 +108,70 @@ class WorkwearEdges(TestCase):
         )
         self.assertEqual(WorkwearRequest.objects.count(), before)
 
+    def test_modal_selection_and_history_use_shared_shell(self):
+        modal = {"HX-Request": "true", "HX-Target": "#action-modal-content"}
+        endpoint = url("preview", self.req.pk)
+        response = self.client.get(endpoint, {"mode": "paste"}, headers=modal)
+        self.assertTemplateUsed(response, "workwear/selection_modal.html")
+        self.assertEqual(response.context["mode"], "paste")
+        self.assertContains(response, 'data-bs-toggle="pill"')
+        response = self.client.get(
+            endpoint,
+            {"employee_ids": f"{self.employee.pk},{self.outsider.pk}"},
+            headers=modal,
+        )
+        self.assertEqual(response.context["selected_objects"], [self.employee])
+        self.assertContains(response, "недоступные сотрудники")
+        self.assertTemplateUsed(
+            self.client.get(endpoint), "workwear/selection_page.html"
+        )
+        self.assertFalse(self.req.lines.exists())
+        services.add_lines(self.req.pk, [self.employee.pk], [self.item.pk])
+        services.register(self.req.pk, self.user, timezone.localdate())
+        response = self.client.get(endpoint, headers=modal)
+        self.assertContains(response, "уже зарегистрирована")
+        self.assertNotContains(response, "data-workwear-selection")
+        history = self.client.get(
+            url("employee_history", self.employee.pk),
+            headers={"HX-Request": "true", "HX-Target": "#action-panel-content"},
+        )
+        self.assertTemplateUsed(history, "workwear/history_panel.html")
+        self.assertTemplateUsed(history, "workwear/history_table.html")
+        self.assertContains(history, self.item.name)
+
+    def test_date_preview_is_read_only_and_registration_returns_marker(self):
+        day = timezone.localdate()
+        previous = WorkwearRequest.objects.create(
+            organization=self.org, created_by=self.user
+        )
+        for req in (previous, self.req):
+            services.add_lines(req.pk, [self.employee.pk], [self.item.pk])
+        services.register(previous.pk, self.user, day)
+        endpoint = url("register", self.req.pk)
+        modal = {"HX-Request": "true", "HX-Target": "#action-modal-content"}
+        summary = {"HX-Request": "true", "HX-Target": "#workwear-registration-summary"}
+        response = self.client.get(endpoint, headers=modal)
+        self.assertTemplateUsed(response, "workwear/registration_modal.html")
+        self.assertEqual(response.context["repeat_count"], 1)
+        date = day - timedelta(days=1)
+        response = self.client.get(
+            endpoint, {"request_date": date.isoformat()}, headers=summary
+        )
+        self.assertTemplateUsed(response, "workwear/registration_summary.html")
+        self.assertEqual(response.context["repeat_count"], 0)
+        self.assertEqual(response.context["day"], date)
+        response = self.client.get(endpoint, {"request_date": "bad"}, headers=summary)
+        self.assertContains(response, "Укажите допустимую дату")
+        self.req.refresh_from_db()
+        self.assertFalse(self.req.registered)
+        response = self.client.post(
+            endpoint, {"request_date": date.isoformat()}, headers=modal
+        )
+        self.assertTemplateUsed(response, "components/action_saved.html")
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.request_date, date)
+        self.assertTrue(self.req.registered)
+
     def test_selection_rejects_bad_ids_and_redisplays_valid_selection(self):
         response = self.client.post(
             url("preview", self.req.pk),
@@ -201,7 +265,7 @@ class WorkwearEdges(TestCase):
             self.client.get(url("detail", self.req.pk)), "Зарегистрировать заявку"
         )
         self.assertNotContains(
-            self.client.get(url("detail", self.req.pk)), "Проверить и добавить"
+            self.client.get(url("detail", self.req.pk)), "Добавить сотрудников"
         )
 
     def test_native_admin_cross_org_and_date_refusal(self):

@@ -1,0 +1,6 @@
+{% if req.registered %}<div class="alert alert-warning py-2" role="alert">Заявка уже зарегистрирована. Обновите карточку.</div>
+{% elif not day %}<div class="alert alert-danger py-2" role="alert">Укажите допустимую дату заявки. {{ registration.request_date.errors }}</div>
+{% else %}
+<dl class="row small mb-3"><dt class="col-8 fw-normal text-body-secondary">Организация</dt><dd class="col-4 text-end">{{ req.organization }}</dd><dt class="col-8 fw-normal text-body-secondary">Сотрудников</dt><dd class="col-4 text-end">{{ employee_count }}</dd><dt class="col-8 fw-normal text-body-secondary">Позиций СИЗ</dt><dd class="col-4 text-end">{{ line_count }}</dd><dt class="col-8 fw-normal text-body-secondary">Повторных запросов на {{ day|date:"d.m.Y" }}</dt><dd class="col-4 text-end{% if repeat_count %} text-warning-emphasis fw-semibold{% endif %}">{{ repeat_count }}</dd></dl>
+{% if repeat_count %}<div class="alert alert-warning py-2 small" role="status">У {{ repeat_count }} позиций не истёк контрольный интервал. Регистрация разрешена.</div>{% endif %}
+{% endif %}

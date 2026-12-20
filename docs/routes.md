@@ -113,10 +113,10 @@ change_work и чтении архива. Право add_work само по се
 | /workwear/new/ | create | GET/POST | Чтение + add_workwearrequest; черновик |
 | /workwear/<int:pk>/ | detail | GET | Чтение; карточка |
 | /workwear/<int:pk>/employees/ | employee_options | GET | Подбор; до 40 результатов |
-| /workwear/<int:pk>/preview/ | preview | POST | Подбор; проверка и предпросмотр без записи |
+| /workwear/<int:pk>/preview/ | preview | GET, POST | Форма подбора и предпросмотр без записи |
 | /workwear/<int:pk>/add/ | add | POST | Подбор; добавление недостающих строк |
 | /workwear/<int:pk>/remove/ | remove | POST | change_workwearrequest; изменение черновика |
-| /workwear/<int:pk>/register/ | register | POST | change_workwearrequest; регистрация непустой заявки |
+| /workwear/<int:pk>/register/ | register | GET, POST | change_workwearrequest; проверка даты, регистрация непустой заявки |
 | /workwear/<int:pk>/delete/ | delete | POST | Чтение + delete_workwearrequest; только черновик |
 | /workwear/employees/<int:pk>/history/ | employee_history | GET | Чтение + catalogs.view_employee; зарегистрированные строки |
 

@@ -130,7 +130,7 @@ class WorkwearTests(TestCase):
         self.assertEqual(created.created_by, self.user)
         self.assertFalse(created.registered)
         self.assertEqual(created.lines.count(), 0)
-        self.assertContains(self.client.get(response.url), "Проверить и добавить")
+        self.assertContains(self.client.get(response.url), "Добавить сотрудников")
 
     def test_cartesian_and_idempotent(self):
         people = [self.employee.pk, self.second.pk, self.employee.pk]
@@ -166,6 +166,60 @@ class WorkwearTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.req.lines.count(), 2)
+
+    def test_inline_preview_distinguishes_existing_and_historical_pairs(self):
+        historical = WorkwearRequest.objects.create(
+            organization=self.org, created_by=self.user
+        )
+        self.add(req=historical, items=[self.suit.pk])
+        services.register(
+            historical.pk, self.user, timezone.localdate() - timedelta(days=1)
+        )
+        self.add()
+        headers = {"HX-Request": "true"}
+        data = {
+            "paste": "001\n002\n001",
+            "items": [self.item.pk, self.suit.pk],
+        }
+        response = self.client.post(url("preview", self.req.pk), data, headers=headers)
+        self.assertTemplateUsed(response, "workwear/preview_result.html")
+        self.assertTemplateNotUsed(response, "workwear/preview.html")
+        self.assertEqual(response.context["existing_count"], 1)
+        self.assertEqual(response.context["new_count"], 3)
+        self.assertEqual(response.context["repeat_count"], 1)
+        self.assertEqual(response.context["duplicate_inputs"], 1)
+        self.assertContains(response, "Уже в заявке")
+        self.assertContains(response, "ещё 179 дн.")
+        self.assertEqual(self.req.lines.count(), 1)
+        result = self.client.post(
+            url("add", self.req.pk),
+            {
+                "employee_ids": f"{self.employee.pk},{self.second.pk}",
+                "items": [self.item.pk, self.suit.pk],
+            },
+            headers={**headers, "HX-Target": "#action-modal-content"},
+        )
+        self.assertTemplateUsed(result, "components/action_saved.html")
+        self.assertContains(result, "Добавлено строк: 3.")
+        self.assertEqual(self.req.lines.count(), 4)
+        response = self.client.post(url("preview", self.req.pk), data, headers=headers)
+        self.assertEqual(response.context["new_count"], 0)
+        self.assertEqual(response.context["existing_count"], 4)
+        self.assertEqual(response.context["repeat_count"], 0)
+        self.assertContains(response, 'type="submit" disabled')
+
+    def test_inline_preview_rejects_invalid_and_registered_requests(self):
+        headers = {"HX-Request": "true"}
+        response = self.client.post(url("preview", self.req.pk), {}, headers=headers)
+        self.assertTemplateUsed(response, "workwear/preview_result.html")
+        self.assertContains(response, 'role="alert"')
+        self.assertFalse(self.req.lines.exists())
+        self.add()
+        services.register(self.req.pk, self.user, timezone.localdate())
+        response = self.client.post(url("preview", self.req.pk), {}, headers=headers)
+        self.assertContains(response, "Заявка уже зарегистрирована")
+        self.assertTemplateNotUsed(response, "workwear/card.html")
+        self.assertEqual(self.req.lines.count(), 1)
 
     def test_group_selection(self):
         response = self.client.post(
@@ -246,7 +300,7 @@ class WorkwearTests(TestCase):
             with self.assertRaises(ValidationError):
                 action()
         self.assertNotContains(
-            self.client.get(url("detail", self.req.pk)), "Проверить и добавить"
+            self.client.get(url("detail", self.req.pk)), "Добавить сотрудников"
         )
 
     def test_registered_only_for_repeat_warning(self):

@@ -38,11 +38,10 @@ def resolve(req, data):
         if data["department"]:
             group = group.filter(department_name=data["department"])
         selected.update(group.values_list("pk", flat=True))
-    lines = list(
-        dict.fromkeys(
-            normalized(line) for line in data["paste"].splitlines() if line.strip()
-        )
-    )
+    raw_lines = [
+        normalized(line) for line in data["paste"].splitlines() if line.strip()
+    ]
+    lines = list(dict.fromkeys(raw_lines))
     ambiguous, missing = [], []
     if lines:
         lookup = defaultdict(dict)
@@ -60,4 +59,4 @@ def resolve(req, data):
                 ambiguous.append((line, matches))
             else:
                 missing.append(line)
-    return selected, ambiguous, missing
+    return selected, ambiguous, missing, len(raw_lines) - len(lines)

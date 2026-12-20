@@ -1,0 +1,40 @@
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+{% if not req.registered %}
+<div class="row g-3 align-items-start workwear-selection">
+  <div class="col-xl-5">
+    <form method="post" action="{% url 'workwear:preview' req.pk %}" {% if shell %}hx-post="{% url 'workwear:preview' req.pk %}" hx-target="#workwear-preview" hx-swap="innerHTML" hx-trigger="submit, workwear-preview delay:500ms" hx-sync="#workwear-preview:replace" hx-indicator="#workwear-preview-loading" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %} data-workwear-selection>
+      {% csrf_token %}{{ selection.employee_ids }}{{ selection.errors }}
+      <nav class="nav nav-pills nav-fill small mb-3 gap-1" role="tablist" aria-label="Способы подбора">
+        <button type="button" id="pick-people-tab" class="nav-link{% if mode == 'people' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#pick-people" role="tab" aria-controls="pick-people" aria-selected="{% if mode == 'people' %}true{% else %}false{% endif %}">Поиск</button>
+        <button type="button" id="pick-paste-tab" class="nav-link{% if mode == 'paste' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#pick-paste" role="tab" aria-controls="pick-paste" aria-selected="{% if mode == 'paste' %}true{% else %}false{% endif %}">Из Excel</button>
+        <button type="button" id="pick-group-tab" class="nav-link{% if mode == 'group' %} active{% endif %}" data-bs-toggle="pill" data-bs-target="#pick-group" role="tab" aria-controls="pick-group" aria-selected="{% if mode == 'group' %}true{% else %}false{% endif %}">По группе</button>
+      </nav>
+      <div class="tab-content mb-3">
+        <div class="tab-pane{% if mode == 'people' %} active{% endif %}" id="pick-people" role="tabpanel" aria-labelledby="pick-people-tab" tabindex="0">
+          <label for="workwear-employees" class="form-label">Сотрудники</label>
+          <select id="workwear-employees" class="form-select" multiple data-employee-search="{% url 'workwear:employee_options' req.pk %}">
+          {% for person in selected_objects %}<option selected value="{{ person.pk }}">{{ person.full_name }} · {{ person.personnel_number }} · {{ person.position_name }}</option>{% endfor %}
+          </select><div data-search-error class="small text-danger" aria-live="polite"></div>
+        </div>
+        <div class="tab-pane{% if mode == 'paste' %} active{% endif %}" id="pick-paste" role="tabpanel" aria-labelledby="pick-paste-tab" tabindex="0">
+          <label class="form-label" for="{{ selection.paste.id_for_label }}">{{ selection.paste.label }}</label>{{ selection.paste }}
+          <div class="form-text">Одно ФИО или один табельный номер на строку.</div>
+        </div>
+        <div class="tab-pane{% if mode == 'group' %} active{% endif %}" id="pick-group" role="tabpanel" aria-labelledby="pick-group-tab" tabindex="0">
+          <div class="form-check mb-3">{{ selection.group }} <label for="{{ selection.group.id_for_label }}">Включить сотрудников по выбранным фильтрам</label></div>
+          <label class="form-label" for="{{ selection.position.id_for_label }}">{{ selection.position.label }}</label>{{ selection.position }}
+          <label class="form-label mt-2" for="{{ selection.department.id_for_label }}">{{ selection.department.label }}</label>{{ selection.department }}
+          <div class="form-text">При включённом подборе без фильтров выбирается вся организация.</div>
+        </div>
+      </div>
+      <div class="small text-body-secondary border-bottom pb-3 mb-3">Способы подбора можно сочетать: результат объединяет выбранных сотрудников.</div>
+      <label for="{{ selection.items.id_for_label }}" class="form-label">{{ selection.items.label }}</label>{{ selection.items }}
+      <div class="d-flex align-items-center justify-content-end gap-2 mt-3">
+        <span id="workwear-preview-loading" class="htmx-indicator small text-body-secondary" role="status"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Проверяем…</span>
+        <button class="btn btn-outline-primary" type="submit">Проверить подбор</button>
+      </div>
+    </form>
+  </div>
+  {% if shell %}<div class="col-xl-7 border-start-xl"><div id="workwear-preview" aria-live="polite"><div class="rounded-3 bg-body-tertiary p-4 text-body-secondary small">Выберите сотрудников и позиции СИЗ. Здесь появятся новые позиции, дубли и повторные запросы.</div></div></div>{% endif %}
+</div>
+{% endif %}

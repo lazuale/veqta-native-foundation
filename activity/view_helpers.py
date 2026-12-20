@@ -237,13 +237,16 @@ def work_back(work, request):
 
 def work_saved(request, work):
     """Формирует маркер успеха панели либо редирект после успешного действия."""
-    messages.success(request, "Сохранено.")
     if action_shell(request):
         if can_read_work(request.user):
             return variant(
-                HttpResponse('<div data-action-saved role="status">Сохранено.</div>')
+                render(
+                    request, "components/action_saved.html", {"message": "Сохранено."}
+                )
             )
+        messages.success(request, "Сохранено.")
         return variant(HttpResponse(headers={"HX-Redirect": reverse("home")}))
+    messages.success(request, "Сохранено.")
     return (
         redirect(work_back(work, request))
         if can_read_work(request.user)
