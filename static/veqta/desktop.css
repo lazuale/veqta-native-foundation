@@ -60,6 +60,13 @@
   --bs-btn-disabled-bg: var(--veqta-primary); --bs-btn-disabled-border-color: var(--veqta-primary);
   --bs-btn-focus-shadow-rgb: 61,121,187;
 }
+.btn-outline-primary {
+  --bs-btn-color: var(--veqta-primary); --bs-btn-border-color: var(--veqta-primary);
+  --bs-btn-hover-bg: var(--veqta-primary); --bs-btn-hover-border-color: var(--veqta-primary);
+  --bs-btn-active-bg: #194887; --bs-btn-active-border-color: #194887;
+  --bs-btn-disabled-color: var(--veqta-primary); --bs-btn-disabled-border-color: var(--veqta-primary);
+  --bs-btn-focus-shadow-rgb: 61,121,187;
+}
 .btn-outline-secondary { --bs-btn-color: var(--bs-body-color); --bs-btn-border-color: var(--bs-border-color); --bs-btn-hover-color: var(--bs-body-color); --bs-btn-hover-bg: var(--bs-secondary-bg); --bs-btn-hover-border-color: var(--bs-border-color); --bs-btn-active-color: var(--bs-body-color); --bs-btn-active-bg: var(--bs-secondary-bg); --bs-btn-active-border-color: var(--bs-border-color); }
 .btn-link { --bs-btn-color: var(--bs-secondary-color); --bs-btn-hover-color: var(--bs-body-color); text-decoration: none; }
 .btn-link:hover { text-decoration: underline; }
@@ -159,3 +166,5 @@ summary { cursor: pointer; }
 @media (min-width:992px) { .border-start-lg { border-left:1px solid var(--bs-border-color); } }
 .workwear-preview-table { max-height:16rem; }
 .workwear-preview-list { max-height:12rem; }
+.workwear-check-column { width:3rem; }
+.workwear-person-column { width:35%; }

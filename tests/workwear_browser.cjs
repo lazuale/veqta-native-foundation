@@ -87,6 +87,8 @@ async function main() {
     await page.getByRole("button",{name:"Добавить выбранных"}).click();
     await page.getByText("3 сотрудников · 6 позиций", {exact:false}).waitFor();
     await page.locator("#action-modal").waitFor({state:"hidden"});
+    await page.locator(".modal-backdrop").waitFor({state:"detached"});
+    assert.ok(await page.locator("#workwear-card th").first().evaluate(th => th.getBoundingClientRect().width <= 52));
     await page.screenshot({path:path.join(evidence,"workwear-draft-1366.png")});
     await page.getByRole("link", {name:"Иванов Иван Иванович", exact:true}).click();
     await page.locator("#action-panel.show").waitFor();
@@ -126,6 +128,7 @@ async function main() {
     await page.screenshot({path:path.join(evidence,"workwear-register-1366.png")});
     await page.getByRole("button",{name:"Зарегистрировать",exact:true}).click();
     await page.locator("#action-modal").waitFor({state:"hidden"});
+    await page.locator(".modal-backdrop").waitFor({state:"detached"});
     await page.getByText("Зарегистрирована",{exact:true}).waitFor();
     assert.equal(await page.locator("[data-workwear-selection]").count(),0);
     for (const width of [1024,1366,1440,1920]) {
