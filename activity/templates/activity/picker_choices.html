@@ -1,0 +1,11 @@
+<div class="picker-options" {% if field.field.widget.allow_multiple_selected %}role="group" aria-labelledby="{{ field.auto_id }}_label"{% endif %}>
+{% if field.field.widget.allow_multiple_selected %}{% include "activity/checkboxes.html" %}{% else %}{{ field }}{% endif %}
+</div>
+{% with picker=field.field.document_picker %}
+<input type="hidden" name="{{ field.name }}_page" value="{{ picker.page.number }}">
+<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+{% if picker.page.has_previous %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:{{ picker.page.previous_page_number }}" formnovalidate hx-get="{{ request.path }}?_picker={{ field.name }}&amp;{{ field.name }}_page={{ picker.page.previous_page_number }}" hx-include="[name='{{ field.name }}_q'], #{{ field.auto_id }}_choices .picker-options" hx-target="#{{ field.auto_id }}_choices" hx-sync="#{{ field.auto_id }}_choices:replace" hx-swap="innerHTML">←</button>{% endif %}
+<span class="small text-body-secondary" role="status">{{ picker.page.number }} / {{ picker.page.paginator.num_pages }} · Найдено {{ picker.page.paginator.count }}</span>
+{% if picker.page.has_next %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:{{ picker.page.next_page_number }}" formnovalidate hx-get="{{ request.path }}?_picker={{ field.name }}&amp;{{ field.name }}_page={{ picker.page.next_page_number }}" hx-include="[name='{{ field.name }}_q'], #{{ field.auto_id }}_choices .picker-options" hx-target="#{{ field.auto_id }}_choices" hx-sync="#{{ field.auto_id }}_choices:replace" hx-swap="innerHTML">→</button>{% endif %}
+</div>
+{% endwith %}

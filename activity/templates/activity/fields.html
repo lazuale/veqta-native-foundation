@@ -3,24 +3,23 @@
 <div class="row g-3">
 {% for field in form.visible_fields %}
 <div class="form-field {% if field.name == 'direction' or field.name == 'operation_kind' or field.name == 'document_kind' or field.name == 'organizations' or field.name == 'sites' or field.name == 'period_start' or field.name == 'period_end' or field.name == 'due_date' or field.name == 'priority' or field.name == 'document_date' or field.name == 'number' or field.name == 'occurred_at' or field.name == 'occurred_on' %}col-md-6{% else %}col-12{% endif %}">
-  <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+  {% if field.field.widget.allow_multiple_selected %}<div class="form-label" id="{{ field.auto_id }}_label">{{ field.label }}{% if field.field.required %} *{% endif %}</div>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{% endif %}
   {% with picker=field.field.document_picker %}
   {% if picker %}
   <div class="input-group input-group-sm mb-2">
-    <input type="search" class="form-control" name="{{ field.name }}_q" maxlength="200" value="{{ picker.query }}" aria-label="Поиск: {{ field.label }}" placeholder="Номер, имя файла, организация…">
-    <button class="btn btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:1" formnovalidate>{% include "activity/icon.html" with name="search" only %} Найти</button>
+    <input type="search" class="form-control" name="{{ field.name }}_q" maxlength="200" value="{{ picker.query }}" aria-label="Поиск: {{ field.label }}" placeholder="Номер, имя файла, организация…" hx-get="{{ request.path }}?_picker={{ field.name }}" hx-trigger="input changed delay:350ms" hx-include="#{{ field.auto_id }}_choices .picker-options" hx-target="#{{ field.auto_id }}_choices" hx-sync="#{{ field.auto_id }}_choices:replace" hx-swap="innerHTML">
+    <button class="btn btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:1" formnovalidate hx-get="{{ request.path }}?_picker={{ field.name }}" hx-include="[name='{{ field.name }}_q'], #{{ field.auto_id }}_choices .picker-options" hx-target="#{{ field.auto_id }}_choices" hx-sync="#{{ field.auto_id }}_choices:replace" hx-swap="innerHTML">{% include "activity/icon.html" with name="search" only %} Найти</button>
   </div>
-  <input type="hidden" name="{{ field.name }}_page" value="{{ picker.page.number }}">
-  {% endif %}
-  {{ field }}
-  {% if field.field.widget.allow_multiple_selected %}<div class="form-text">Несколько значений: Ctrl или Shift.</div>{% endif %}
-  {% if picker %}
-  <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
-    {% if picker.page.has_previous %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:{{ picker.page.previous_page_number }}" formnovalidate>←</button>{% endif %}
-    <span class="small text-body-secondary">Страница {{ picker.page.number }} из {{ picker.page.paginator.num_pages }} · Найдено {{ picker.page.paginator.count }} · Выбрано {{ picker.selected }}</span>
-    {% if picker.page.has_next %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="_document_picker" value="{{ field.name }}:{{ picker.page.next_page_number }}" formnovalidate>→</button>{% endif %}
+  <div id="{{ field.auto_id }}_choices">{% include "activity/picker_choices.html" %}</div>
+  {% elif field.field.widget.allow_multiple_selected %}
+  <div class="dropdown catalog-picker">
+    <button class="btn form-select text-start" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-labelledby="{{ field.auto_id }}_label {{ field.auto_id }}_summary"><span id="{{ field.auto_id }}_summary" data-choice-summary>Выберите значения</span></button>
+    <div class="dropdown-menu w-100 p-2" role="group" aria-labelledby="{{ field.auto_id }}_label">
+      <input type="search" class="form-control form-control-sm mb-2" data-choice-filter aria-label="Поиск: {{ field.label }}" placeholder="Поиск…">
+      <div class="catalog-options">{% include "activity/checkboxes.html" %}</div>
+    </div>
   </div>
-  {% endif %}
+  {% else %}{{ field }}{% endif %}
   {% endwith %}
   {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
   {% if not picker_navigation and field.errors %}<div class="text-danger small" role="alert">{{ field.errors }}</div>{% endif %}

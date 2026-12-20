@@ -281,7 +281,7 @@ def request_answer(request, pk, request_pk):
             link_originals(work, docs, Purpose.MATERIAL)
         record(work, request.user, kind, text=form.cleaned_data["text"], data=form.cleaned_data, related_request=item, documents=docs)
         return work_saved(request, work)
-    return form_page(request, "Поздний ответ" if late else "Зафиксировать ответ", form, work=work, back=work_back(work, request))
+    return form_page(request, "Поздний ответ" if late else "Зафиксировать ответ", form, work=work, back=work_back(work, request), related_request=item)
 
 
 @login_required
@@ -296,7 +296,7 @@ def request_contact(request, pk, request_pk):
             link_originals(work, docs, Purpose.MATERIAL)
         record(work, request.user, WorkKind.CONTACT, text=form.cleaned_data["text"], data=form.cleaned_data, documents=docs, related_request=item)
         return work_saved(request, work)
-    return form_page(request, "Зафиксировать обращение", form, work=work, back=work_back(work, request))
+    return form_page(request, "Зафиксировать обращение", form, work=work, back=work_back(work, request), related_request=item)
 
 
 @login_required
@@ -318,7 +318,7 @@ def request_control(request, pk, request_pk):
         if changes:
             record(work, request.user, WorkKind.CONTROL, text=form.cleaned_data["text"], related_request=item, changes=changes)
         return work_saved(request, work)
-    return form_page(request, "Срок и контроль запроса", form, work=work, back=work_back(work, request))
+    return form_page(request, "Срок и контроль запроса", form, work=work, back=work_back(work, request), related_request=item)
 
 
 @login_required
@@ -338,7 +338,7 @@ def request_cancel(request, pk, request_pk):
         item.save(update_fields=["status", "next_check_at"])
         record(work, request.user, WorkKind.REQUEST_CANCELLED, text=form.cleaned_data["text"], related_request=item)
         return work_saved(request, work)
-    return form_page(request, "Отменить запрос", form, work=work, back=work_back(work, request))
+    return form_page(request, "Отменить запрос", form, work=work, back=work_back(work, request), related_request=item)
 
 
 @login_required
@@ -360,7 +360,7 @@ def request_correct(request, pk, request_pk):
         item.save(update_fields=["status"])
         record(work, request.user, WorkKind.REQUEST_REOPENED, text=form.cleaned_data["text"], related_request=item, corrects=fact)
         return work_saved(request, work)
-    return form_page(request, "Исправить достаточность ответа", form, work=work, back=work_back(work, request))
+    return form_page(request, "Исправить достаточность ответа", form, work=work, back=work_back(work, request), related_request=item)
 
 
 @login_required
@@ -374,4 +374,4 @@ def history_correct(request, pk, entry_pk):
     if request.method == "POST" and form.is_valid():
         record(work, request.user, WorkKind.CORRECTION, text=form.cleaned_data["text"], corrects=item, related_request=item.request)
         return work_saved(request, work)
-    return form_page(request, "Уточнить исторический факт (без изменения состояния)", form, work=work, back=work_back(work, request))
+    return form_page(request, "Уточнить исторический факт (без изменения состояния)", form, work=work, back=work_back(work, request), entry=item)

@@ -7,6 +7,8 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.http import HttpResponse, Http404
+from django.utils.cache import patch_vary_headers
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -67,7 +69,7 @@ def form_submitted(request, form):
     return request.method == "POST" and "_document_picker" not in request.POST and form.is_valid()
 
 
-def prepare_document_choices(form, data):
+def prepare_document_choices(form, data, *, picker_field=None):
     """Bound display only; Django's full authorized queryset still validates submitted IDs."""
     target, _, requested_page = data.get("_document_picker", "").partition(":")
     for name, field in form.fields.items():
@@ -80,7 +82,7 @@ def prepare_document_choices(form, data):
         qs = field.queryset
         matches = qs.filter(document_match(query)).distinct() if query else qs
         page = Paginator(matches, 25).get_page(page_number)
-        selected = form[name].value()
+        selected = data.getlist(name) if picker_field == name else form[name].value()
         if not isinstance(selected, (list, tuple)):
             selected = [selected]
         ids = set()
@@ -96,15 +98,48 @@ def prepare_document_choices(form, data):
         if getattr(field, "empty_label", None) is not None:
             choices.insert(0, ("", field.empty_label))
         field.widget.choices = choices
+        if picker_field == name:
+            valid = [pk for pk in documents if pk in ids]
+            form.initial[name] = valid if isinstance(field, forms.ModelMultipleChoiceField) else (valid[0] if valid else None)
         field.document_picker = {"query": query, "page": page, "selected": len(ids & documents.keys())}
 
 
-def form_page(request, title, form, *, back=None, work=None, document=None, status=200):
-    prepare_document_choices(form, request.POST if request.method == "POST" else request.GET)
-    return render(request, "activity/form.html", {
+def hx_target(request):
+    if request.headers.get("HX-Request") != "true" or request.headers.get("HX-History-Restore-Request") == "true":
+        return ""
+    # HTMX 4 sends a selector (e.g. div#action-panel-content).
+    return request.headers.get("HX-Target", "").rsplit("#", 1)[-1]
+
+
+def action_shell(request):
+    target = hx_target(request)
+    return target.removesuffix("-content") if target in {"action-panel-content", "action-modal-content"} else ""
+
+
+def variant(response):
+    patch_vary_headers(response, ("HX-Request", "HX-Target", "HX-History-Restore-Request"))
+    return response
+
+
+def form_page(request, title, form, *, back=None, work=None, document=None,
+              status=200, related_request=None, entry=None, purpose=None, attach_mode=None):
+    picker_field = request.GET.get("_picker") if request.method == "GET" and hx_target(request) else None
+    if picker_field and (picker_field not in form.fields or hx_target(request) != form[picker_field].auto_id + "_choices"):
+        raise Http404
+    prepare_document_choices(form, request.POST if request.method == "POST" else request.GET, picker_field=picker_field)
+    if picker_field:
+        field = form[picker_field]
+        if not getattr(field.field, "document_picker", None):
+            raise Http404
+        return variant(render(request, "activity/picker_choices.html", {"field": field}))
+    shell = action_shell(request)
+    return variant(render(request, "activity/action_fragment.html" if shell else "activity/form.html", {
         "title": title, "form": form, "back": back, "work": work, "document": document,
+        "shell": shell, "related_request": related_request, "entry": entry, "purpose": purpose,
+        "purposes": (("basis", "Основание"), ("material", "Материал")),
+        "attach_mode": attach_mode, "list_return": safe_list_return(request, "activity:work_list"),
         "picker_navigation": request.method == "POST" and "_document_picker" in request.POST,
-    }, status=status)
+    }, status=status))
 
 
 def safe_list_return(request, list_name):
@@ -125,6 +160,10 @@ def doc_back(document, request=None):
 
 def work_saved(request, work):
     messages.success(request, "Сохранено.")
+    if action_shell(request):
+        if can_read_work(request.user):
+            return variant(HttpResponse('<div data-action-saved role="status">Сохранено.</div>'))
+        return variant(HttpResponse(headers={"HX-Redirect": reverse("activity:home")}))
     return redirect(work_back(work, request)) if can_read_work(request.user) else redirect("activity:home")
 
 
@@ -134,7 +173,9 @@ def document_saved(request, document):
 
 
 def conflict(request, work, text="Работа изменилась. Откройте актуальную карточку."):
-    return render(request, "activity/conflict.html", {"text": text, "back": work_back(work, request)}, status=409)
+    shell = action_shell(request)
+    return variant(render(request, "activity/action_conflict.html" if shell else "activity/conflict.html",
+                          {"text": text, "back": work_back(work, request), "shell": shell}, status=409))
 
 
 def record(work, user, kind, *, text="", data=None, related_request=None, documents=(), changes=None, corrects=None):

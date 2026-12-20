@@ -18,13 +18,13 @@
         <div class="flex-grow-1 text-break"><div class="fw-medium">{{ document.original_name }}</div><div class="text-body-secondary small">{{ document.size_bytes|filesizeformat }}</div></div>
         <a class="btn btn-primary flex-shrink-0" href="{% url 'activity:document_download' document.pk %}">{% include "activity/icon.html" with name="download" only %} Скачать оригинал</a>
         {% if can_correct or perms.activity.add_document %}
-        <details class="dropdown">
-          <summary class="btn btn-link" aria-label="Дополнительные действия">{% include "activity/icon.html" with name="ellipsis" only %}</summary>
-          <div class="dropdown-menu dropdown-menu-end show shadow-sm">
+        <div class="dropdown">
+          <button type="button" data-bs-toggle="dropdown" aria-expanded="false" class="btn btn-link" aria-label="Дополнительные действия">{% include "activity/icon.html" with name="ellipsis" only %}</button>
+          <div class="dropdown-menu dropdown-menu-end shadow-sm">
             {% if can_correct %}<a class="dropdown-item" href="{% url 'activity:document_edit' document.pk %}?return={{ back|urlencode }}">{% include "activity/icon.html" with name="pencil" only %} Исправить реквизиты</a>{% endif %}
             {% if perms.activity.add_document %}<a class="dropdown-item" href="{% url 'activity:document_revision' document.pk %}?return={{ back|urlencode }}">{% include "activity/icon.html" with name="plus" only %} Новая редакция</a>{% endif %}
           </div>
-        </details>
+        </div>
         {% endif %}
       </div>
     </section>

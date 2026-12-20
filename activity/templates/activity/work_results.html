@@ -1,11 +1,11 @@
 <section id="work-results">
 <div class="card">
   <nav class="nav nav-pills gap-1 p-3 pb-0" aria-label="Область работ">
-    {% for value,label in form.scope.field.choices %}{% querystring scope=value page=None as query %}
+    {% for value,label in form.scope.field.choices %}{% if value == "mine" and form.focus.value == "unassigned" %}{% querystring scope=value focus=None page=None as query %}{% else %}{% querystring scope=value page=None as query %}{% endif %}
       <a class="nav-link{% if form.scope.value == value %} active{% endif %}"{% if form.scope.value == value %} aria-current="true"{% endif %} href="{{ query }}" hx-get="{{ query }}" hx-target="#work-results" hx-swap="outerHTML" hx-push-url="true">{{ label }}</a>
     {% endfor %}
   </nav>
-<form class="filter-panel p-3 pb-2" method="get" action="{% url 'activity:work_list' %}" hx-get="{% url 'activity:work_list' %}" hx-target="#work-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#work-results-loading">
+<form class="filter-panel p-3 pb-2" method="get" action="{% url 'activity:work_list' %}" hx-get="{% url 'activity:work_list' %}" hx-target="#work-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#work-results-loading" hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select" hx-sync="#work-results:replace">
   <input type="hidden" name="scope" value="{{ form.scope.value|default:'mine' }}">
   <input type="hidden" name="focus" value="{{ form.focus.value|default:'' }}">
   <div class="row g-2 align-items-end">
@@ -29,7 +29,7 @@
 </form>
   <nav class="nav nav-pills gap-1 px-3 pb-2 filter-tabs" aria-label="Быстрые фильтры">
     {% for value,label in form.focus.field.choices %}
-      {% if value == 'unassigned' %}{% querystring focus=value scope="all" status="open" page=None as query %}
+      {% if value == 'unassigned' %}{% querystring focus=value scope="all" status="open" assignee=None page=None as query %}
       {% elif value %}{% querystring focus=value status="open" page=None as query %}
       {% else %}{% querystring focus=None page=None as query %}{% endif %}
       <a class="nav-link{% if form.focus.value|default:'' == value %} active{% endif %}"{% if form.focus.value|default:'' == value %} aria-current="true"{% endif %} href="{{ query }}" hx-get="{{ query }}" hx-target="#work-results" hx-swap="outerHTML" hx-push-url="true">{% if value %}{{ label }}{% else %}Все сроки{% endif %}</a>

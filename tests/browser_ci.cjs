@@ -11,7 +11,7 @@ const original = Buffer.from("VEQTA synthetic original\n");
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true });
   try {
-    const page = await browser.newPage({ viewport: {width: 1366, height: 768}, acceptDownloads: true });
+    const page = await browser.newPage({ viewport: {width: 1366, height: 768}, acceptDownloads: true, locale:"ru-RU" });
     page.setDefaultTimeout(15000);
     const failures = [];
     page.on("pageerror", error => failures.push(error.message));
@@ -88,9 +88,9 @@ async function main() {
     assert.equal(iconResponse.status(),200);
     assert.match(await iconResponse.text(), /id="clipboard-list"/);
     await go(`/works/${seed.work}/`);
-    await page.locator("summary[aria-label='Дополнительные действия']").click();
+    await page.locator("button[aria-label='Дополнительные действия']").click();
     assert.ok(await page.getByRole("link",{name:"Изменить сведения"}).isVisible());
-    await page.locator("summary[aria-label='Дополнительные действия']").click();
+    await page.locator("button[aria-label='Дополнительные действия']").click();
     assert.equal(await page.getByRole("link",{name:"Изменить сведения"}).isVisible(),false);
     console.log("PASS one-click scope and focus, URL preservation, local Lucide sprite and native context menu");
 
@@ -110,7 +110,6 @@ async function main() {
     await go("/documents/");
     await page.locator("#id_q").fill("CI-000");
     const fragmentResponse = page.waitForResponse(r => r.url().includes("/documents/?") && r.request().headers()["hx-request"] === "true");
-    await page.getByRole("button", {name:"Найти"}).click();
     assert.equal((await fragmentResponse).status(),200);
     await page.waitForFunction(() => document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody").textContent.includes("CI-000"));
     assert.equal(await page.locator(".app-navbar").count(),1);
@@ -120,8 +119,7 @@ async function main() {
     await go(picker);
     assert.ok(await page.locator("#id_document option").count() <= 26);
     await page.locator("[name=document_q]").fill("CI-000");
-    await submit(page.getByRole("button", {name:"Найти"}));
-    assert.equal(await page.locator("#id_document option").count(),2);
+    await page.waitForFunction(() => document.querySelectorAll("#id_document option").length === 2);
     await page.locator("#id_document").selectOption(String(seed.old));
     await submit(page.getByRole("button", {name:"Сохранить"}));
     assert.ok(page.url().includes(`/works/${seed.work}/`));
@@ -130,15 +128,44 @@ async function main() {
 
     await go(`/works/${seed.work}/note/`);
     await page.locator("#id_text").fill("Browser note: preserve input");
-    await page.locator("#id_documents").selectOption(String(seed.latest));
+    await page.locator("input[name=documents][value=\""+seed.latest+"\"]").check();
     await page.locator("[name=documents_q]").fill("CI-000");
-    await submit(page.getByRole("button",{name:"Найти"}));
+    await page.locator("input[name=documents][value=\""+seed.old+"\"]").waitFor();
     assert.equal(await page.locator("#id_text").inputValue(),"Browser note: preserve input");
-    assert.deepEqual(await page.locator("#id_documents").evaluate(e=>Array.from(e.selectedOptions, o=>o.value)),[String(seed.latest)]);
-    await page.locator("#id_documents").selectOption([String(seed.latest),String(seed.old)]);
+    assert.ok(await page.locator("input[name=documents][value=\""+seed.latest+"\"]").isChecked());
+    await page.locator("input[name=documents][value=\""+seed.old+"\"]").check();
     await submit(page.getByRole("button",{name:"Сохранить"}));
     assert.ok(await page.getByText("Browser note: preserve input",{exact:true}).isVisible());
     console.log("PASS multi-document selection and unsaved form data survive search");
+
+    await go("/works/new/");
+    await page.locator(".catalog-picker").first().getByRole("button").click();
+    const options = page.locator(".catalog-picker").first().locator("input[type=checkbox]");
+    assert.ok(await options.count() >= 2);
+    await options.nth(0).check();
+    await options.nth(1).check();
+    assert.equal(await page.locator(".catalog-picker").first().locator("input:checked").count(),2);
+    await page.screenshot({path:path.join(evidence,"catalog-dropdown-1920.png")});
+    await page.keyboard.press("Escape");
+    assert.equal(await options.nth(0).isVisible(),false);
+    await go(`/works/${seed.work}/`);
+    const urlBefore = page.url();
+    await page.getByRole("link",{name:"Записать действие"}).click();
+    const panel = page.locator("#action-panel");
+    await panel.waitFor({state:"visible"});
+    await panel.locator("#id_text").fill("UI03 inline note");
+    await page.screenshot({path:path.join(evidence,"action-panel-1920.png")});
+    await panel.getByRole("button",{name:"Сохранить"}).click();
+    await page.getByText("UI03 inline note",{exact:true}).waitFor();
+    assert.equal(page.url(),urlBefore);
+    await panel.waitFor({state:"hidden"});
+    await page.getByRole("link",{name:"Загрузить файл"}).click();
+    await panel.waitFor({state:"visible"});
+    assert.ok(await panel.locator("#id_file").isVisible());
+    await page.screenshot({path:path.join(evidence,"attachment-upload-1920.png")});
+    await panel.getByRole("button",{name:"Отмена"}).click();
+    await panel.waitFor({state:"hidden"});
+    console.log("PASS Bootstrap checkbox dropdown and HTMX contextual note/upload forms");
 
     await go("/documents/new/");
     await page.locator("#id_direction").selectOption(String(seed.direction));
@@ -163,7 +190,6 @@ async function main() {
     await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("navigation",{name:"Область работ"}).getByRole("link",{name:"Все",exact:true}).click()]);
     assert.equal(new URL(nativePage.url()).searchParams.get("scope"),"all");
     assert.equal(new URL(nativePage.url()).searchParams.get("q"),"Путевые");
-    await nativePage.locator(".account-menu summary").click();
     assert.ok(await nativePage.getByRole("button",{name:"Выйти"}).isVisible());
     await nativePage.close();
     console.log("PASS native GET fallback without JavaScript");

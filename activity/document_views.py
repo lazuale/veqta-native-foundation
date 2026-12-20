@@ -21,6 +21,7 @@ from .models import (
     WorkKind,
 )
 from .view_helpers import (
+    action_shell,
     active,
     changed_values,
     current_values,
@@ -123,11 +124,14 @@ def document_create(request, previous_pk=None, work_pk=None, purpose=None):
                         record(work, request.user, WorkKind.ATTACHED, documents=[doc], changes={"purpose": {"before": None, "after": purpose}})
                 except (DatabaseError, Http404):
                     messages.warning(request, "Оригинал зарегистрирован, связь с работой не подтверждена. Проверьте связь перед повтором.")
-                    return redirect(doc_back(doc, request))
+                    response = redirect(doc_back(doc, request))
+                    if action_shell(request):
+                        return HttpResponse(headers={"HX-Redirect": response.url})
+                    return response
                 return work_saved(request, work)
             return document_saved(request, doc)
     back = work_back(work, request) if work else (doc_back(previous, request) if previous else reverse("activity:document_list"))
-    return form_page(request, "Новая редакция" if previous else "Зарегистрировать оригинал", form, back=back, work=work)
+    return form_page(request, "Новая редакция" if previous else "Зарегистрировать оригинал", form, back=back, work=work, purpose=purpose, attach_mode="upload")
 
 
 @login_required
@@ -176,7 +180,7 @@ def attachment_create(request, pk, purpose):
         if created:
             record(work, request.user, WorkKind.ATTACHED, documents=[doc], changes={"purpose": {"before": None, "after": purpose}})
         return work_saved(request, work)
-    return form_page(request, "Выбрать оригинал", form, work=work, back=work_back(work, request))
+    return form_page(request, "Выбрать оригинал", form, work=work, back=work_back(work, request), purpose=purpose, attach_mode="existing")
 
 
 @login_required

@@ -1,0 +1,10 @@
+  <form method="post" enctype="multipart/form-data" class="{% if shell %}action-form{% else %}form-card card p-4{% endif %}" action="{{ request.get_full_path }}"{% if shell %} hx-post="{{ request.get_full_path }}" hx-target="#{{ shell }}-content" hx-swap="innerHTML" hx-encoding="multipart/form-data" hx-sync="this:drop" hx-disable="find [data-save]" hx-status:409="swap:innerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %}>
+    {% csrf_token %}
+    {% if form.direction and form.operation_kind or form.direction and form.document_kind %}<div class="bg-body-tertiary rounded-3 p-3 mb-4 small text-body-secondary">Название формируется автоматически из выбранных реквизитов.</div>{% endif %}
+    {% include "activity/action_context.html" %}
+    {% include "activity/fields.html" %}
+    <div class="form-actions d-flex flex-wrap gap-2">
+    <button class="btn btn-primary" type="submit" data-save>{% include "activity/icon.html" with name="check" only %} Сохранить</button>
+    {% if shell %}<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="{% if shell == 'action-modal' %}modal{% else %}offcanvas{% endif %}">Отмена</button>{% elif back %}<a class="btn btn-outline-secondary" href="{{ back }}">Отмена</a>{% endif %}
+    </div>
+  </form>

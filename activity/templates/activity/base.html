@@ -1,12 +1,14 @@
 {% load static %}
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="no-js">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}VEQTA{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'activity/vendor/bootstrap/5.3.9/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'activity/desktop.css' %}">
+  <script src="{% static 'activity/vendor/bootstrap/5.3.9/bootstrap.bundle.min.js' %}" defer></script>
+  <script src="{% static 'activity/ui.js' %}" defer></script>
   <script src="{% static 'activity/vendor/htmx/4.0.2/htmx.min.js' %}" defer></script>
 </head>
 <body>
@@ -33,24 +35,28 @@
       <a class="nav-link{% if request.path == "/control/" %} active{% endif %}"{% if request.path == "/control/" %} aria-current="page"{% endif %} href="{% url 'activity:control' %}">{% include "activity/icon.html" with name="chart-no-axes-combined" only %} Контроль</a>
     {% endif %}{% endif %}
     </nav>
-    <details class="dropdown account-menu ms-auto">
-      <summary class="btn btn-light d-flex align-items-center gap-2">
+    <div class="dropdown account-menu ms-auto">
+      <button type="button" data-bs-toggle="dropdown" aria-expanded="false" class="btn btn-light d-flex align-items-center gap-2">
         <span class="account-avatar" aria-hidden="true">{{ user.get_full_name|default:user.username|first|upper }}</span>
         <span class="account-name text-truncate">{{ user.get_full_name|default:user.username }}</span>
         {% include "activity/icon.html" with name="chevron-down" only %}
-      </summary>
-      <div class="dropdown-menu dropdown-menu-end show shadow-sm">
+      </button>
+      <div class="dropdown-menu dropdown-menu-end shadow-sm">
         {% if user.is_staff %}<a class="dropdown-item" href="{% url 'admin:index' %}">{% include "activity/icon.html" with name="settings" only %} Администрирование</a>{% endif %}
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dropdown-item" type="submit">{% include "activity/icon.html" with name="log-out" only %} Выйти</button></form>
       </div>
-    </details>
+    </div>
   </div>
 </header>
 {% endif %}
 <main class="main-area app-container container-fluid flex-grow-1{% if not user.is_authenticated %} guest-area{% endif %}" id="main">
-  {% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'warning' %}warning{% else %}success{% endif %}" role="status">{{ message }}</div>{% endfor %}
+  <div id="messages">{% include "activity/messages.html" %}</div>
   {% block content %}{% endblock %}
 </main>
 </div>
+{% if user.is_authenticated %}
+<div class="offcanvas offcanvas-end action-panel" tabindex="-1" id="action-panel" aria-label="Действие"><div id="action-panel-content"></div></div>
+<div class="modal fade" tabindex="-1" id="action-modal" aria-label="Подтверждение"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content" id="action-modal-content"></div></div></div>
+{% endif %}
 </body>
 </html>

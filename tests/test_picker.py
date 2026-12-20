@@ -67,3 +67,33 @@ class DocumentPickerTests(TestCase):
         self.client.force_login(restricted)
         url = route("attachment_create", self.work.pk, "basis")
         self.assertEqual(self.client.post(url, {"_document_picker": "document:1", "document_q": "picker"}).status_code, 403)
+
+    def test_hx_get_picker_is_read_only_and_preserves_selected_ids(self):
+        url = route("work_note", self.work.pk)
+        selected = self.docs[-1].pk
+        r = self.client.get(url, {"_picker": "documents", "documents_q": "picker-000",
+                                  "documents": [selected]},
+                            headers={"HX-Request": "true", "HX-Target": "div#id_documents_choices"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTemplateUsed(r, "activity/picker_choices.html")
+        self.assertNotContains(r, 'name="csrfmiddlewaretoken"')
+        self.assertIn(str(selected), [str(value) for value in r.context["field"].value()])
+        self.assertFalse(WorkEntry.objects.exists())
+
+    def test_context_action_preserves_native_validation_and_success(self):
+        url = route("work_note", self.work.pk)
+        headers = {"HX-Request": "true", "HX-Target": "div#action-panel-content"}
+        r = self.client.get(url, headers=headers)
+        self.assertTemplateUsed(r, "activity/action_fragment.html")
+        self.assertFalse(WorkEntry.objects.exists())
+        r = self.client.post(url, {"text": ""}, headers=headers)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.context["form"].errors)
+        self.assertFalse(WorkEntry.objects.exists())
+        r = self.client.post(url, {"text": "Контекстное действие"}, headers=headers)
+        self.assertContains(r, "data-action-saved")
+        self.assertEqual(WorkEntry.objects.count(), 1)
+        card = self.client.get(route("work_detail", self.work.pk),
+                               headers={"HX-Request": "true", "HX-Target": "article#work-card"})
+        self.assertTemplateUsed(card, "activity/work_card.html")
+        self.assertContains(card, "Контекстное действие")

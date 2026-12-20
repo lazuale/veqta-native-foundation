@@ -31,6 +31,7 @@ from .models import (
 )
 from .view_helpers import (
     change_lines,
+    hx_target,
     document_match,
     document_queryset,
     lifecycle_anchor,
@@ -116,7 +117,7 @@ def page_context(request, qs, size=25, param="page"):
     query.pop(param, None)
     if "return" in query:
         query.pop("return")
-    return {"page": page, "page_query": query.urlencode(), "page_param": param}
+    return {"page": page, "page_query": query.urlencode(), "page_param": param, "page_numbers": list(page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1))}
 
 
 def fragment(request):
@@ -133,6 +134,11 @@ def work_list(request):
         data["scope"] = "mine"
     if not data.get("status"):
         data["status"] = WorkStatus.OPEN
+    if data["status"] not in (WorkStatus.OPEN, "all"):
+        data["focus"] = ""
+    if data.get("focus") == "unassigned":
+        data["scope"] = "all"
+        data["assignee"] = ""
     form = WorkFilter(data)
     today = timezone.localdate()
     now = timezone.now()
@@ -154,6 +160,7 @@ def work_list(request):
 
 @login_required
 @require_GET
+@vary_on_headers("HX-Request", "HX-Target", "HX-History-Restore-Request")
 def work_detail(request, pk):
     require(can_read_work(request.user))
     work = get_object_or_404(work_queryset(), pk=pk)
@@ -172,7 +179,7 @@ def work_detail(request, pk):
     paging = page_context(request, entries, 20)
     change_lines(paging["page"], show_docs=show_docs)
     context = {
-        "work": work, "result": result, "show_docs": show_docs, "attachments": attachments,
+        "work": work, "card_partial": hx_target(request) == "work-card", "result": result, "show_docs": show_docs, "attachments": attachments,
         "result_corrections": result.corrections.select_related("actor").order_by("pk") if result else (),
         "pending": work.requests.filter(status=RequestStatus.PENDING).order_by("due_date", "pk"),
         "closed_requests": work.requests.exclude(status=RequestStatus.PENDING).order_by("-pk"),
@@ -180,7 +187,7 @@ def work_detail(request, pk):
         "back": back, "today": timezone.localdate(), "now": timezone.now(),
         **paging,
     }
-    return render(request, "activity/work_detail.html", context)
+    return render(request, "activity/work_card.html" if hx_target(request) == "work-card" else "activity/work_detail.html", context)
 
 
 @login_required
@@ -280,5 +287,5 @@ def control(request):
         request_qs = request_qs.filter(next_check_at__lte=now)
     elif selected != "pending":
         raise Http404
-    return render(request, "activity/control.html", {"form": form, "counts": counts, "scopes": scopes, "selected": selected,
+    return render(request, "activity/control.html", {"form": form, "counts": counts, "scopes": [(label, count, query, scope == selected) for (label, count, query), scope in zip(scopes, ("pending", "overdue", "today", "attention"))], "selected": selected,
                   **page_context(request, request_qs.order_by("due_date", "pk"))})
