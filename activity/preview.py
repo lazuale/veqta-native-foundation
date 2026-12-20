@@ -1,4 +1,4 @@
-"""Allow only browser-renderable originals, not executable web content."""
+"""Разрешаем просмотр поддерживаемых оригиналов, но не исполняемого веб-содержимого."""
 from pathlib import PurePath
 
 

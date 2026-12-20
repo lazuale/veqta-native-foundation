@@ -1,4 +1,4 @@
-// Browser dependency is installed only inside the disposable CI runner.
+// Браузерная зависимость устанавливается только в одноразовом runner CI.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -72,7 +72,7 @@ async function main() {
       console.log(`PASS 8 screens at ${width}×${height}`);
     }
 
-    // Native Django querystring links / HTMX fragment; scope and applied search survive a view round-trip.
+    // Штатные ссылки querystring Django и фрагменты HTMX сохраняют область и поиск.
     await go("/works/?scope=mine&status=open&q=Путевые");
     const allLink = page.getByRole("navigation", {name:"Область работ"}).getByRole("link", {name:"Все", exact:true});
     const scopeResponse = page.waitForResponse(r => r.url().includes("scope=all") && r.request().headers()["hx-request"] === "true");
@@ -152,7 +152,7 @@ async function main() {
     await page.screenshot({path:path.join(evidence,"catalog-dropdown-1440.png"),animations:"disabled"});
     await page.keyboard.press("Escape");
     assert.equal(await options.nth(0).isVisible(),false);
-    // Search long single-value catalog, leave native value authoritative.
+    // Проверяем поиск длинного справочника; исходное поле select остаётся главным.
     const single = page.locator(".single-picker").filter({has:page.locator("#id_operation_kind")});
     await single.locator("[data-bs-toggle=dropdown]").click();
     await single.locator("input[type=search]").fill("Исправление");
@@ -196,7 +196,7 @@ async function main() {
     await page.getByRole("link",{name:"Записать действие"}).click();
     await opened();
     assert.equal(await panel.locator(".optional-archive").isVisible(),false);
-    // Deliberately fail the transport without committing a business action.
+    // Имитируем сбой передачи без сохранения предметного действия.
     const notePattern = "**/works/"+seed.work+"/note/**";
     await panel.locator("#id_text").fill("Текст сохраняется при сбое");
     const failed = async route => route.request().method()==="POST" ? route.fulfill({status:503,body:"Synthetic 503"}) : route.continue();
@@ -220,7 +220,7 @@ async function main() {
     assert.equal(page.url(),urlBefore);
     await panel.waitFor({state:"hidden"});
 
-    // Acknowledged POST followed by a failed refresh must not be sent again.
+    // Подтверждённый POST не повторяется после сбоя обновления карточки.
     for (const mode of ["http", "network"]) {
       await page.getByRole("link",{name:"Записать действие"}).click();
       await opened();
@@ -270,7 +270,7 @@ async function main() {
     const modal = page.locator("#action-modal");
     await page.waitForFunction(() => document.querySelector("#action-modal").classList.contains("show") && document.querySelector("#action-modal").getBoundingClientRect().width > 0);
     await modal.locator("#id_text").fill("Конфликт версии для CI");
-    // Deliberately stale anchor; the server must reject the mutation.
+    // Устаревший anchor: сервер должен отклонить изменение.
     await modal.locator("#id_anchor").evaluate(e=>e.value="-1");
     await page.screenshot({path:path.join(evidence,"confirm-modal-1440.png"),animations:"disabled"});
     await modal.getByRole("button",{name:"Отменить работу",exact:true}).click();
@@ -378,8 +378,8 @@ async function main() {
     await pdfLink.click();
     const pdfPage=await openedPdf;
     await pdfPage.waitForURL(/\/preview\/$/, {waitUntil:"domcontentloaded"});
-    // Chromium's built-in PDF viewer is browser-owned, not a stable product DOM.
-    // The contract is valid inline PDF bytes and a committed protected tab.
+    // Встроенный просмотрщик PDF принадлежит браузеру, его DOM не является контрактом VEQTA.
+    // Контракт — корректные байты inline PDF и защищённая вкладка.
     await pdfPage.waitForLoadState("load");
     await pdfPage.setViewportSize({width:1440,height:900});
     await pdfPage.waitForTimeout(1200); // settle the browser-owned renderer for visual inspection
@@ -437,7 +437,7 @@ async function main() {
     assert.ok(nativeValidity.textLength>0);
     assert.equal(nativeValidity.method,"post");
     assert.equal(nativeValidity.disabled,false);
-    // Avoid Playwright's animation-frame stability wait on a script-disabled page.
+    // Не ждём стабилизации animation frame Playwright при отключённом JavaScript.
     await nativeSubmit.focus();
     await Promise.all([nativePage.waitForNavigation({timeout:15000}),nativePage.keyboard.press("Enter")]);
     assert.ok(await nativePage.getByText("QUALITY native POST with original",{exact:true}).isVisible());

@@ -1,4 +1,4 @@
-# Linux glibc: psycopg-binary wheels CPython 3.14 x86-64/ARM64 and 3.15 x86-64.
+# Linux glibc: колёса psycopg-binary для CPython 3.14 x86-64/ARM64 и 3.15 x86-64.
 asgiref==3.13.0 \
     --hash=sha256:034cc8cbf72d00553b4be256703ac545120b4e50af13b49dec99da899aeeecb4 \
     --hash=sha256:f9596a2434512686473d50f96ff6207fbba49ae1a785dfac614df4aeb085674d

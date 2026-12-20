@@ -1,4 +1,4 @@
-"""Private original registration, use and correction."""
+"""Регистрация, выдача и исправление реквизитов закрытого архива оригиналов."""
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, transaction
@@ -43,6 +43,7 @@ from .view_helpers import (
 @login_required
 @require_GET
 def document_download(request, pk, preview=False):
+    """Выдаёт оригинал после проверки права чтения; inline только для разрешённых форматов."""
     require(can_read_document(request.user))
     doc = get_object_or_404(Document, pk=pk)
     media_type = preview_type(doc.original_name) if preview else "application/octet-stream"
@@ -77,6 +78,7 @@ def document_download(request, pk, preview=False):
 @login_required
 @require_http_methods(["GET", "POST"])
 def document_create(request, previous_pk=None, work_pk=None, purpose=None):
+    """Самостоятельная регистрация, новая редакция или регистрация с последующей привязкой."""
     require(request.user.has_perm("activity.add_document"))
     previous = None
     work = None
@@ -100,8 +102,8 @@ def document_create(request, previous_pk=None, work_pk=None, purpose=None):
             doc = store_original(form, request.user, previous)
         except (OSError, DatabaseError) as error:
             log_original_failure("Register original", error, work_id=work_pk)
-            # An unknown/failed result is not truthfully a registered original.
-            # Do not delete a possibly published file or retry blindly.
+            # Неопределённый или ошибочный результат не выдаём за успешную регистрацию.
+            # Не удаляем потенциально зарегистрированный файл и не повторяем запись вслепую.
             form.add_error(None, "Регистрация не подтверждена. Проверьте архив перед повтором. При недоступности обратитесь к администратору.")
         else:
             if work is not None:
@@ -166,6 +168,7 @@ def attachment_create(request, pk, purpose):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def attachment_correct(request, pk, link_pk):
+    """Удаляет ошибочную текущую связь и сохраняет доказательство исправления в истории."""
     require(can_read_document(request.user))
     work = work_for_change(request, pk)
     require(can_manage(request.user, work))
@@ -174,6 +177,6 @@ def attachment_correct(request, pk, link_pk):
     if request.method == "POST" and form.is_valid():
         record(work, request.user, WorkKind.CORRECTION, text=form.cleaned_data["text"], documents=[link.document],
                changes={"purpose": {"before": link.purpose, "after": None}})
-        link.delete()  # Only current relationship; historical references and original remain.
+        link.delete()  # Удаляется только текущая связь; история и оригинал сохраняются.
         return work_saved(request, work)
     return form_page(request, "Исправить ошибочную текущую связь", form, work=work, back=work_back(work, request))

@@ -1,4 +1,4 @@
-"""Ordinary forms for work, requests and actual history."""
+"""Рабочие формы, запросы и фиксация фактической хронологии."""
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -43,6 +43,7 @@ from .view_helpers import (
 @login_required
 @require_http_methods(["GET", "POST"])
 def work_create(request, completed=False):
+    """Создаёт открытую работу или фиксирует уже выполненную работу с результатом."""
     require(request.user.has_perm("activity.add_work"))
     cls = CompletedWorkForm if completed else WorkForm
     form = cls(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user)
@@ -136,6 +137,7 @@ def work_assign(request, pk):
 @login_required
 @require_http_methods(["GET", "POST"])
 def work_note(request, pk):
+    """Записывает действие; файлы готовятся до блокировки, факт сохраняется вместе со связями."""
     work = work_for_change(request, pk, lock=False)
     form = NoteForm(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user)
     configure_inline_uploads(form, request.user, ("documents",))
@@ -156,6 +158,7 @@ def work_note(request, pk):
 @login_required
 @require_http_methods(["GET", "POST"])
 def work_complete(request, pk):
+    """Завершает открытую работу только при актуальном anchor и отсутствии ожидающих запросов."""
     work = work_for_change(request, pk, lock=False)
     require(can_manage(request.user, work))
     if not active(work):
@@ -194,6 +197,7 @@ def work_complete(request, pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def work_cancel(request, pk):
+    """Отменяет работу и ожидающие запросы одной транзакцией с фактами истории."""
     work = work_for_change(request, pk)
     require(can_manage(request.user, work))
     if not active(work):
@@ -263,7 +267,7 @@ def request_create(request, pk):
         return conflict(request, work)
     form = RequestForm(request.POST if request.method == "POST" else None)
     if not can_manage(request.user, work):
-        # Facts of sending may be registered by any participant, planned attention by owner.
+        # Факт отправки фиксирует участник, плановый контроль назначает ответственный или руководитель.
         form.fields.pop("next_check_at")
     if request.method == "POST" and form.is_valid():
         item = form.save(commit=False)
@@ -278,7 +282,7 @@ def request_create(request, pk):
 
 def get_work_request(request, pk, request_pk, *, lock=True):
     work = work_for_change(request, pk, lock=lock)
-    # The Work row is the common serialization point for all pending-state changes.
+    # Строка Work — общая точка сериализации изменений состояния запросов.
     item = get_object_or_404(work.requests, pk=request_pk)
     return work, item
 
@@ -286,6 +290,7 @@ def get_work_request(request, pk, request_pk, *, lock=True):
 @login_required
 @require_http_methods(["GET", "POST"])
 def request_answer(request, pk, request_pk):
+    """Фиксирует частичный, достаточный либо поздний ответ с повторной проверкой состояния."""
     work, item = get_work_request(request, pk, request_pk, lock=False)
     late = item.status != RequestStatus.PENDING or not active(work)
     form = AnswerForm(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user, late=late, initial={"anchor": request_anchor(item)})
@@ -322,6 +327,7 @@ def request_answer(request, pk, request_pk):
 @login_required
 @require_http_methods(["GET", "POST"])
 def request_contact(request, pk, request_pk):
+    """Фиксирует обращение; при закрытом запросе оригиналы остаются в истории."""
     work, item = get_work_request(request, pk, request_pk, lock=False)
     form = DocumentOrTextForm(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user)
     configure_inline_uploads(form, request.user, ("documents",))
@@ -386,6 +392,7 @@ def request_cancel(request, pk, request_pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def request_correct(request, pk, request_pk):
+    """Исправляет достаточность ответа путём нового факта, не удаляя прежний."""
     work, item = get_work_request(request, pk, request_pk)
     require(can_manage(request.user, work))
     if not active(work) or item.status != RequestStatus.FULFILLED:
@@ -408,6 +415,7 @@ def request_correct(request, pk, request_pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def history_correct(request, pk, entry_pk):
+    """Уточняет прежний факт без изменения текущего состояния работы."""
     work = work_for_change(request, pk)
     require(can_manage(request.user, work))
     item = get_object_or_404(work.entries, pk=entry_pk)

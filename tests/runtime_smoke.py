@@ -1,4 +1,4 @@
-"""CI-only HTTP persistence smoke under the admitted, non-DDL runtime identity."""
+"""HTTP-проверка сохранения данных под runtime-ролью CI без DDL."""
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone

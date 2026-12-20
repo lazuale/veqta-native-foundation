@@ -1,4 +1,4 @@
-# Django declarative model/form class attributes are intentional.
+# Декларативные атрибуты моделей и форм Django предусмотрены штатным API.
 [lint.per-file-ignores]
 "activity/models.py" = ["RUF012"]
 "activity/forms.py" = ["RUF012"]

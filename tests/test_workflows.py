@@ -1,4 +1,4 @@
-"""Native Django business workflow tests for disposable CI."""
+"""Штатные тесты Django для рабочих сценариев на одноразовом CI."""
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 

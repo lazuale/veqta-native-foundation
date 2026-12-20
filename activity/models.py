@@ -129,6 +129,7 @@ def occurrence_constraint(first, second, name):
 
 
 class Work(models.Model):
+    """Текущая карточка работы; факты и исправления хранятся отдельно в WorkEntry."""
     description = models.TextField("Пояснение", blank=True)
     status = models.CharField("Состояние", max_length=12, choices=WorkStatus, default=WorkStatus.OPEN)
     priority = models.CharField("Приоритет", max_length=8, choices=Priority, default=Priority.NORMAL)
@@ -167,11 +168,12 @@ class Work(models.Model):
 
 
 def original_path(instance, filename):
-    # Independent opaque locator, not derived from mutable catalog names.
+    # Независимый идентификатор файла, не зависящий от изменяемых названий справочников.
     return f"originals/{uuid4().hex}"
 
 
 class Document(models.Model):
+    """Независимая регистрация оригинала; редакции ссылаются на предыдущую запись."""
     context_note = models.TextField("Пояснение", blank=True)
     number = models.CharField("Номер", max_length=255, blank=True)
     document_date = models.DateField("Дата документа", null=True, blank=True)
@@ -212,6 +214,7 @@ class Document(models.Model):
 
 
 class Request(models.Model):
+    """Факт отправленного запроса, состояние ответа и плановый контроль."""
     work = models.ForeignKey(Work, on_delete=models.PROTECT, related_name="requests")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -232,6 +235,7 @@ class Request(models.Model):
 
 
 class WorkDocument(models.Model):
+    """Текущая связь работы с оригиналом и назначением; не заменяет историю."""
     work = models.ForeignKey(Work, on_delete=models.PROTECT, related_name="attachments")
     document = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="attachments")
     purpose = models.CharField("Назначение", max_length=8, choices=Purpose)
@@ -244,6 +248,7 @@ class WorkDocument(models.Model):
 
 
 class WorkEntry(models.Model):
+    """Предметный факт работы; уточнение ссылается на прежнюю запись."""
     work = models.ForeignKey(Work, on_delete=models.PROTECT, related_name="entries")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     kind = models.CharField(max_length=24, choices=WorkKind)
@@ -270,6 +275,7 @@ class DocumentKindOfEntry(models.TextChoices):
 
 
 class DocumentEntry(models.Model):
+    """История регистрации или изменения реквизитов архивного документа."""
     document = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="entries")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     recorded_at = models.DateTimeField(auto_now_add=True)

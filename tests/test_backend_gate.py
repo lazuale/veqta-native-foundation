@@ -1,4 +1,4 @@
-"""Independent NF acceptance probes. Synthetic PostgreSQL and Django native tests only."""
+"""Независимые проверки NF: штатные тесты Django на синтетической БД PostgreSQL."""
 import json
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -93,7 +93,7 @@ class BackendGate(TestCase):
                 "priority": "normal", **overrides}
 
     def test_route_authorization_and_http_methods(self):
-        # Expected privileges derived from NF-03, not from calling the implementation's helpers.
+        # Ожидаемые права выводятся из NF-03, а не из проверяемых функций.
         rows = [
             ("home", (), "home", False), ("work_list", (), "rw", False),
             ("work_create", (), "aw", True), ("work_done", (), "aw", True),
@@ -119,7 +119,7 @@ class BackendGate(TestCase):
         ]
         from activity.urls import urlpatterns
         self.assertCountEqual([r[0] for r in rows], [p.name for p in urlpatterns])
-        # Regular owner, regular colleague, manager with base rights, isolated permission profiles.
+        # Ответственный, коллега, руководитель с базовыми правами, отдельные профили полномочий.
         definitions = [
             ("no-rights", (), False, False), ("staff", (), True, False),
             ("work-view", ("view_work",), False, False), ("work-add", ("add_work",), False, False),
@@ -168,7 +168,7 @@ class BackendGate(TestCase):
                 elif action=="home":
                     want=302 if rw or rd or "add_work" in perms or ad else 200
                 elif action=="document_preview":
-                    # The gate fixture is a text original, intentionally not previewable.
+                    # Текстовый оригинал намеренно не поддерживает встроенный просмотр.
                     want=415 if rd else 403
                 else:
                     want=200 if expected[permission] else 403
@@ -178,7 +178,7 @@ class BackendGate(TestCase):
                     if response.streaming:
                         self.assertEqual(b"".join(response.streaming_content),b"fixture")
                 get_count+=1
-                # No valid write on allowed forms here; lifecycle tests below cover those.
+                # Здесь нет валидной записи разрешённых форм; её покрывают сценарии жизненного цикла.
                 if not postable or (not logged or not expected[permission]):
                     want=302 if not logged else (403 if postable else 405)
                     with self.subTest(profile=name,route=action,method="POST"):
@@ -335,7 +335,7 @@ class BackendGate(TestCase):
         kept=Document.objects.latest("pk")
         self.assertFalse(self.w.attachments.filter(document=kept).exists())
         self.assertEqual(kept.file.storage.open(kept.file.name).read(),b"preserve")
-        # Modify the copy read back from storage; database registration must not appear.
+        # Искажаем прочитанные байты: запись регистрации в БД не должна появиться.
         from django.core.files.storage import FileSystemStorage
         from django.core.files.base import ContentFile
         old=Document.objects.count()
@@ -346,6 +346,19 @@ class BackendGate(TestCase):
         self.assertEqual(Document.objects.count(),old)
         self.post("document_create",status=200,direction=self.direction.pk,document_kind=self.dk.pk,
                   file=SimpleUploadedFile("empty.txt",b""))
+
+    def test_failed_context_attach_preserves_archive_and_redirects_htmx(self):
+        with patch("activity.document_views.record", side_effect=IntegrityError("synthetic")):
+            response = self.client.post(route("attachment_upload", self.w.pk, "basis"), {
+                "direction": self.direction.pk, "document_kind": self.dk.pk,
+                "file": SimpleUploadedFile("kept.txt", b"archive"),
+            }, headers={"HX-Request": "true", "HX-Target": "div#action-panel-content"})
+        self.assertEqual(response.status_code, 200)
+        doc = Document.objects.latest("pk")
+        self.assertIn(route("document_detail", doc.pk), response["HX-Redirect"])
+        self.assertFalse(self.w.attachments.filter(document=doc).exists())
+        with doc.file.open("rb") as stream:
+            self.assertEqual(stream.read(), b"archive")
 
     def test_occurrence_and_document_only_form_validation(self):
         t=timezone.localdate()
@@ -483,13 +496,13 @@ class BackendGate(TestCase):
                     obj.delete()
 
     def test_approved_contact_original_only(self):
-        # NF-03: contact content and/or original. Test the normative contract, not current code.
+        # NF-03: содержание обращения и/или оригинал; проверяется нормативный контракт.
         response=self.client.post(route("request_contact",self.w.pk,self.r.pk),{"documents":[self.d.pk]})
         self.assertEqual(response.status_code,302)
         self.assertEqual(list(self.r.entries.filter(kind=WorkKind.CONTACT).get().documents.all()),[self.d])
 
     def test_contact_validation_and_original_permissions(self):
-        # Invalid/empty contact and work note must not generate a fact or attachment.
+        # Некорректное обращение и действие не создают факт или связь.
         before = self.snapshot()
         self.post("request_contact", self.w.pk, self.r.pk, status=200)
         self.post("request_contact", self.w.pk, self.r.pk, status=200, text="   ")
@@ -508,7 +521,7 @@ class BackendGate(TestCase):
         entry = self.r.entries.filter(kind=WorkKind.CONTACT).latest("pk")
         self.assertEqual(list(entry.documents.all()), [self.d])
         self.assertTrue(self.w.attachments.filter(document=self.d, purpose=Purpose.MATERIAL).exists())
-        # Recording a closed request contact stores evidence in history, not as a new work attachment.
+        # Обращение по закрытому запросу сохраняет доказательство в истории без новой связи.
         self.post("request_contact", self.w.pk, self.fulfilled.pk, documents=[self.revision.pk])
         self.assertEqual(list(self.fulfilled.entries.filter(kind=WorkKind.CONTACT).get().documents.all()), [self.revision])
         self.assertFalse(self.w.attachments.filter(document=self.revision).exists())
@@ -518,7 +531,7 @@ class BackendGate(TestCase):
         self.assertEqual(self.r.due_date, due)
 
     def test_control_instants_preserve_actual_changes_and_local_display(self):
-        # Midnight-local crosses the UTC calendar boundary; ensure canonical storage and local rendering.
+        # Локальная полночь пересекает границу суток UTC: проверяем хранение и отображение.
         first = timezone.localtime().replace(hour=0, minute=15, second=0, microsecond=0)
         second = first + timedelta(hours=1)
         for action, args, entries, extra in (
@@ -559,8 +572,8 @@ class BackendGate(TestCase):
         self.assertEqual(len(facts),count)
 
     def test_work_and_request_state_matrix(self):
-        # Every reachable work/request state pair, all 6 request actions, through actual POST.
-        # 3 x 3 minus pending in 2 closed states = 7 reachable pairs. A savepoint isolates each probe.
+        # Для каждой достижимой пары состояний проверяем 6 действий через POST.
+        # 3 × 3 без ожидающего запроса в двух закрытых состояниях = 7 пар; проверки разделены savepoint.
         matrix=[]
         for ws in WorkStatus.values:
             for rs in RequestStatus.values:
@@ -659,7 +672,7 @@ class BackendGate(TestCase):
             "due_date":{"before":None,"after":t.isoformat()},
         }
         WorkEntry.objects.create(work=self.w,actor=self.a,kind=WorkKind.EDITED,changes=changes)
-        # A second history entry referencing the same catalog row exercises the request-local cache.
+        # Второй факт с тем же справочником проверяет кеш одного запроса.
         WorkEntry.objects.create(work=self.w,actor=self.a,kind=WorkKind.EDITED,changes={"direction":{"before":self.direction.pk,"after":self.direction.pk}},text="repeat catalog reference")
         r=self.client.get(route("work_detail",self.w.pk))
         self.assertContains(r,"Недоступное значение")
@@ -680,7 +693,7 @@ class BackendGate(TestCase):
         staff=actor("gate-admin-staff",is_staff=True)
         staff.user_permissions.add(*Permission.objects.filter(
             codename__in=["view_user","add_user","change_user","delete_user","view_group","add_group","change_group","delete_group"]))
-        # Even a staff user with native model grants must not administer accounts/groups in this adopted policy.
+        # Сотрудник staff с правами моделей не администрирует пользователей и группы по принятой политике.
         for model,pk in (("accounts_user",self.a.pk),("auth_group",group.pk)):
             for action,args in (("add",[]),("change",[pk]),("delete",[pk])):
                 self.client.force_login(staff)
@@ -703,8 +716,8 @@ class BackendGate(TestCase):
         self.post("work_attention",self.w.pk,next_check_at="")
         self.post("request_control",self.w.pk,self.r.pk,due_date=str(self.r.due_date),next_check_at="")
         self.assertEqual(before,self.snapshot())
-        # Deliberately inconsistent synthetic row can be created by a privileged SQL writer.
-        # It is not reachable via compliant application views; correction must fail closed.
+        # Привилегированная SQL-запись может создать намеренно несогласованную строку.
+        # Штатные представления её не создают; исправление должно быть отклонено.
         bad=Request.objects.create(work=self.w,created_by=self.a,recipient="dept",subject="bad synthetic",
                                    due_date=timezone.localdate(),status=RequestStatus.FULFILLED)
         self.post("request_correct",self.w.pk,bad.pk,status=409,anchor=0,text="no prior fact")
@@ -720,7 +733,7 @@ class ConfigurationAndNativePrimitives(TestCase):
         env={"VEQTA_NF_ENV":"isolated","DJANGO_SECRET_KEY":"synthetic-only-"+("x"*60),
              "VEQTA_NF_MODE":"migration","DB_HOST":"127.0.0.1","DB_PORT":"55440",
              "DB_NAME":"veqta_nf","DB_USER":"veqta_nf_migrator","DB_PASSWORD":"synthetic"}
-        # run_path only evaluates configuration; no connections or changes to global Django settings.
+        # run_path проверяет конфигурацию без подключений и изменения глобальных настроек Django.
         cases=[("VEQTA_NF_ENV",""),("VEQTA_NF_ENV","production"),("DJANGO_SECRET_KEY","short"),
                ("DJANGO_SECRET_KEY","django-insecure-"+("x"*60)),("VEQTA_NF_MODE","other"),
                ("DB_HOST","10.0.2.7"),("DB_NAME","veqta_prod"),("DB_USER","postgres"),
@@ -734,8 +747,8 @@ class ConfigurationAndNativePrimitives(TestCase):
             self.assertEqual(runpy.run_path(cfg.__file__)["DATABASES"]["default"]["USER"],"veqta_nf_migrator")
         with patch.dict(os.environ,{**env,"VEQTA_NF_MODE":"runtime","DB_USER":"veqta_nf_runtime"},clear=False):
             self.assertEqual(runpy.run_path(cfg.__file__)["DATABASES"]["default"]["USER"],"veqta_nf_runtime")
-        # Copy settings into a temporary synthetic project to verify escaped storage path rejection.
-        # Execute the original filename for coverage via a targeted Path.resolve mock.
+        # Проверка отклонения пути хранилища за пределами проекта.
+        # Для покрытия исполняем исходный файл с адресной подменой Path.resolve.
         original=Path.resolve
         with TemporaryDirectory() as td:
             outside=Path(td)

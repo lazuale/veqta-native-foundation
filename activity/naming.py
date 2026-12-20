@@ -1,4 +1,4 @@
-"""One display-name formatter for saved objects and read-only form previews."""
+"""Единое формирование отображаемых названий объектов и предпросмотра в формах."""
 from calendar import monthrange
 
 

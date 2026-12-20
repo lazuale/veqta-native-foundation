@@ -20,7 +20,7 @@ from .models import (
 
 
 class StyledForm:
-    """Only Bootstrap presentation for ordinary Django fields."""
+    """Только оформление обычных полей Django средствами Bootstrap."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -50,6 +50,7 @@ def datetime_widget():
 
 
 def catalog_choices(form, field, model):
+    """Активные значения справочника и уже выбранные значения существующего объекта."""
     if field not in form.fields:
         return
     current = []
@@ -82,6 +83,7 @@ class EmployeeChoiceField(forms.ModelChoiceField):
 
 
 class WorkForm(StyledForm, forms.ModelForm):
+    """Обычная ModelForm: создание и редактирование имеют разные допустимые поля."""
     assignee = EmployeeChoiceField(label="Ответственный", queryset=None, required=False, empty_label="Не назначен")
     basis = forms.ModelChoiceField(label="Основание из архива", queryset=Document.objects.none(), required=False)
     reason = forms.CharField(label="Причина исправления", widget=forms.Textarea, required=False)
@@ -114,7 +116,6 @@ class WorkForm(StyledForm, forms.ModelForm):
             self.fields["assignee"].queryset = allowed
             self.fields["assignee"].initial = user.pk if user.has_perm("activity.change_work") else None
             self.initial["assignee"] = self.fields["assignee"].initial
-            self.fields["assignee"].empty_label = "Не назначен"
             if can_read_document(user) and user.has_perm("activity.change_work"):
                 self.fields["basis"].queryset = documents_for_choice()
             else:
@@ -126,6 +127,7 @@ def documents_for_choice():
 
 
 class CompletedWorkForm(WorkForm):
+    """Регистрация уже выполненного действия без искусственной стадии открытия."""
     result = forms.CharField(label="Результат", required=False, widget=forms.Textarea)
     occurred_on = forms.DateField(label="Фактическая дата", required=False, widget=date_widget())
     occurred_at = forms.DateTimeField(label="Фактический момент", required=False, widget=datetime_widget())
@@ -135,7 +137,7 @@ class CompletedWorkForm(WorkForm):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, user=user, **kwargs)
-        # This action records one's own completed fact, not assignment to another.
+        # Фиксируется собственная завершённая работа, а не назначение другого сотрудника.
         self.fields.pop("assignee")
         if can_read_document(user) and user.has_perm("activity.change_work"):
             self.fields["result_documents"].queryset = documents_for_choice()
@@ -286,7 +288,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
 
 
 class ContextOriginalForm(DocumentForm):
-    """The ordinary document form, with context supplied by the work."""
+    """Форма оригинала, контекст которой наследуется от работы."""
 
     class Meta(DocumentForm.Meta):
         fields = ["file", "document_kind", "number", "document_date", "context_note"]
@@ -294,6 +296,7 @@ class ContextOriginalForm(DocumentForm):
 
 
 def configure_inline_uploads(form, user, slots):
+    """Подключает штатные формы оригинала только к разрешённым полям действия."""
     form.inline_uploads = {}
     allowed = set()
     for slot in slots:
@@ -318,6 +321,7 @@ def configure_inline_uploads(form, user, slots):
 
 
 def inline_has_file(form, slot):
+    """Проверяет наличие переданного файла; его валидация выполняется формой оригинала."""
     child = getattr(form, "inline_uploads", {}).get(slot)
     return bool(child and child.files.get(child.add_prefix("file")) is not None)
 

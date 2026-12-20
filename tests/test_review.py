@@ -1,4 +1,4 @@
-"""Business regressions and bounded-list measurements with synthetic metadata."""
+"""Предметные регрессии и измерение ограниченных списков на синтетических данных."""
 import json
 from statistics import median
 from tempfile import TemporaryDirectory
@@ -122,7 +122,7 @@ class SupplementaryBusinessChecks(TestCase):
         self.assertEqual(Work.objects.count(),2)
 
     def test_pagination_and_document_choices_scaling(self):
-        # Only synthetic metadata; these rows intentionally do not test file storage.
+        # Только синтетические реквизиты; эти строки не проверяют хранилище файлов.
         previous=0
         for size in (100,1000,5000):
             Document.objects.bulk_create([Document(direction=self.direction,document_kind=self.doc_kind,registrar=self.a,

@@ -1,4 +1,4 @@
-"""Disposable CI database only; invoked by Django shell after migration."""
+"""Только одноразовая БД CI; запуск через Django shell после миграций."""
 import json
 import os
 from datetime import timedelta
@@ -20,7 +20,7 @@ d = Direction.objects.create(code="ci-pl", name="Путевые листы")
 op = OperationKind.objects.create(code="ci-fix", name="Исправление")
 k = DocumentKind.objects.create(code="ci-sz", name="Служебная записка")
 work = Work.objects.create(direction=d, operation_kind=op, creator=user, assignee=user, description="Синтетическая работа")
-# Representative synthetic rows for desktop layout evidence only.
+# Синтетические строки для проверки настольных экранов.
 today = timezone.localdate()
 for i, (direction, operation, organization, priority, delta) in enumerate([
     ("ГСМ", "Сверка", "Организация А", "critical", -2),
@@ -52,7 +52,7 @@ request = Request.objects.create(
 )
 WorkEntry.objects.create(work=work, actor=user, kind="created", text="Работа принята в обработку.")
 WorkEntry.objects.create(work=work, actor=user, kind="requested", request=request, text="Направлен запрос на уточнение сведений.")
-# Long, synthetic catalog for the progressive Bootstrap search.
+# Длинный синтетический справочник для проверки поиска Bootstrap.
 for i, label in enumerate(["Согласование", "Регистрация", "Анализ", "Актирование",
                            "Корректировка", "Контроль", "Обработка", "Верификация"]):
     OperationKind.objects.create(code=f"ui04-long-{i}", name=label)

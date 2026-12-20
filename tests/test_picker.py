@@ -97,3 +97,36 @@ class DocumentPickerTests(TestCase):
                                headers={"HX-Request": "true", "HX-Target": "article#work-card"})
         self.assertTemplateUsed(card, "activity/work_card.html")
         self.assertContains(card, "Контекстное действие")
+
+    def test_invalid_fragment_contracts_are_read_only(self):
+        url = route("work_note", self.work.pk)
+        for query, target in (
+            ({"_preview": "1"}, "div#name-preview"),
+            ({"_picker": "absent"}, "div#id_absent_choices"),
+            ({"_picker": "documents"}, "div#id_text_choices"),
+            ({"_picker": "text"}, "div#id_text_choices"),
+        ):
+            with self.subTest(query=query, target=target):
+                response = self.client.get(url, query, headers={"HX-Request": "true", "HX-Target": target})
+                self.assertEqual(response.status_code, 404)
+        self.assertFalse(WorkEntry.objects.exists())
+
+    def test_add_only_htmx_save_redirects_without_disclosing_card(self):
+        creator = actor("picker-add-only", "add_work")
+        self.client.force_login(creator)
+        response = self.client.post(route("work_create"), {
+            "direction": self.direction.pk, "operation_kind": self.kind.pk, "priority": "normal",
+        }, headers={"HX-Request": "true", "HX-Target": "div#action-panel-content"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["HX-Redirect"], route("home"))
+        work = Work.objects.get(creator=creator)
+        self.assertEqual(self.client.get(route("work_detail", work.pk)).status_code, 403)
+
+    def test_name_preview_rejects_incomplete_period(self):
+        response = self.client.get(route("work_create"), {
+            "_preview": "1", "direction": self.direction.pk, "operation_kind": self.kind.pk,
+            "period_start": "2026-12-01",
+        }, headers={"HX-Request": "true", "HX-Target": "div#name-preview"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["preview"], "")
+        self.assertEqual(Work.objects.count(), 1)

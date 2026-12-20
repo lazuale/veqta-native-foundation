@@ -1,20 +1,82 @@
-# Native Foundation verification scope
+# Проверка и сопровождение
 
-Approved NF-01–05 define the business model and Native-first implementation.
-CI uses a disposable PostgreSQL instance and local synthetic file storage.
-The workflow is the source of actual test, static-check, browser and restore
-results; see its evidence artifact for the exact revision.
+## Одноразовый контур
 
-Django tests use the separate migration identity to create and flush test
-databases. Browser and targeted HTTP persistence checks use the non-DDL runtime
-identity on the disposable database. This is not a production ACL admission.
+Единственный утверждённый автоматический путь проверки — GitHub Actions
+`.github/workflows/native-ci.yml`. Python закреплён в `.python-version`,
+пакеты в `requirements.lock` и `requirements-dev.lock`. Установка пакетов
+проверяет хэши; PostgreSQL 19.0 запускается отдельно от рабочих контуров.
 
-Ordinary repeated create after an unknown result retains the NF-03 limitation;
-last-write for ordinary authorized metadata remains intentional. Inline original
-registration shares native Django FileField persistence with independent archive
-registration, but contextual publication and its work fact are atomic in SQL.
-An unknown SQL result can leave an orphan, so never delete or retry blindly.
-The isolated limit is 100 MiB per file; reverse-proxy and network storage
-admission, HTTPS and operational monitoring remain outside this verification.
+Настройки требуют VEQTA_NF_ENV=isolated, VEQTA_NF_MODE=runtime/migration,
+DB_HOST=127.0.0.1, DB_NAME=veqta_nf, отдельный DB_USER, допустимый DB_PORT
+и уникальные секреты. CI использует собственные синтетические учётные данные,
+которые не предназначены для других окружений.
 
-No change to the existing environments or deployment is authorized.
+Миграционная роль создаёт и очищает тестовые БД; runtime-роль используется
+в браузере и отдельных HTTP-проверках на синтетической БД, без CREATE/CREATEDB/
+CREATEROLE/SUPERUSER. Это не допуск производственного SQL ACL.
+
+## Что запускается в CI
+
+1. Установка закреплённых зависимостей и `pip check`.
+2. `manage.py check`, `migrate`, `makemigrations --check --dry-run`.
+3. Обязательный Ruff; исключения для декларативных атрибутов Django и
+   сгенерированных миграций зафиксированы в ruff.toml.
+4. Штатные Django TestCase и TransactionTestCase с coverage.py (`--branch`);
+   минимальное совокупное покрытие 98%.
+5. Изолированная runtime-роль и браузерные сценарии Playwright, включая
+   подтверждение/отказы, загрузку, пагинацию, no-JS и повторный вход после рестарта.
+6. HTTP-проверки под runtime-ролью без DDL.
+7. pg_dump/pg_restore и копирование оригиналов, сравнение строк таблиц,
+   путей, размеров и SHA-256. Проверка выполняется отдельно от результата браузера.
+
+Артефакт содержит REVISION, SHA256SUMS, tests.log, coverage.json, ruff.json,
+migration-check.log, runtime-identity.txt, runtime-smoke.log, browser.log,
+restore.log, скриншоты. Принимать результат только для совпадающего SHA ревизии.
+Успешный CI — проверка кандидата, но не сертификат отсутствия дефектов.
+
+## Где искать проверку
+
+| Файл | Назначение |
+| --- | --- |
+| test_workflows.py | Обычные рабочие действия, полномочия, история, сохранение |
+| test_backend_gate.py | Независимая матрица ролей, маршрутов, состояний, FK/CHECK/UNIQUE, конфигурация |
+| test_concurrency.py, test_backend_races.py | Конкурентные изменения на PostgreSQL |
+| test_context_originals.py | Контекстные оригиналы, отказы, просмотр, повторная проверка состояния |
+| test_picker.py | Поиск и выбор оригинала, навигация без мутации, ветви фрагментов |
+| test_review.py, test_ui_residual.py | Регрессии Admin, поиск, права, запросы, URL и UI |
+| browser_ci.cjs, browser_seed.py | Синтетические браузерные сценарии и фикстуры |
+| runtime_smoke.py | Штатный Django Client под runtime-ролью, сохранение и отказы |
+
+Локальные/CI команды воспроизводятся только в испытательном окружении:
+`python manage.py check`, `python manage.py test tests --noinput`,
+`ruff check activity accounts config manage.py`. На действующих БД тесты,
+миграции и восстановление запускать запрещено.
+
+## Сопровождение без усложнения
+
+- Идите от URL к представлению, форме, модели и шаблону. Если нужно изменение
+  предметного состояния — найдите его тест, определите минимальный эффект и
+  проверьте запрещённые сценарии.
+- Работа с оригиналом: сначала права и форма, затем Storage, затем SQL.
+  При неизвестном исходе не вызывать повторную запись вслепую.
+- При отказе 409 откройте актуальную карточку; при 403 проверьте штатные
+  полномочия; при 503 проверьте доступность хранилища и журнал. Не обходите
+  проверку путём записи в БД вручную.
+- Не исправляйте историю удалением строк. Используйте предусмотренное
+  действие уточнения или исправления связи.
+- Миграции создаются штатным Django, а не редактированием физической схемы.
+  При чистке кода без изменения модели `makemigrations --check` должен быть чистым.
+
+## Пределы доказательства
+
+- HTTP/HTTPS, HSTS, защищённые cookies и reverse proxy требуют отдельного
+  эксплуатационного допуска. `check --deploy` в HTTP CI ожидаемо сообщает
+  четыре предупреждения, которые нельзя считать закрытыми.
+- 100 МиБ — лимит одного оригинала в кандидате, а не ограничение HTTP-тела
+  перед загрузкой; реальные ограничения и место на диске согласуются отдельно.
+- SMB, нагрузка, независимый аудит CVE, производственные SQL ACL,
+  сверка неопределённых результатов, совместные backup/restore и мониторинг
+  остаются открытыми. Синтетический PASS не подтверждает их готовность.
+- Развёртывание, перенос исторических данных и изменение DEV, PROD, N09,
+  pg-analytics требуют отдельного решения владельца.

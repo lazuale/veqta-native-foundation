@@ -1,41 +1,54 @@
 # VEQTA Native Foundation
 
-A separate Django application based on NF-01–05, with native Django models, forms,
-permissions, administration, migrations and tests. The repository is not a
-deployment of the former VEQTA project.
+Рабочий центр департамента: регистрация и сопровождение работ, отправленных запросов,
+оригиналов документов и фактической хронологии. VEQTA — обычное приложение Django,
+а не самостоятельная платформа авторизации, документооборота или исполнения команд.
 
-## Components
+## Как устроен проект
 
-- Existing Accounts user model and registration policy.
-- One activity app, eleven explicit business models.
-- Five native ModelAdmin catalogs and standard group/permission administration.
-- Django templates, PostgreSQL ORM, locally vendored Bootstrap 5.3.9 and HTMX 4.0.2.
-- Three working sections: works, documents, management control.
+- `accounts/` — штатные User, Group, Permission и Django Admin. Своя модель
+  пользователя наследует AbstractUser без дополнительных полей.
+- `activity/` — 11 предметных моделей, формы, представления и шаблоны.
+- `config/` — настройки, маршруты и WSGI изолированного приложения.
+- `activity/templates/` и `activity/static/activity/` — Django Templates,
+  Bootstrap 5.3.9, HTMX 4.0.2 и локальный SVG-спрайт Lucide.
+- `tests/` — штатные тесты Django, браузерные проверки и синтетические данные CI.
+- `.github/workflows/native-ci.yml` — одноразовый стенд PostgreSQL 19.0, миграции,
+  проверки качества, тесты, браузер и восстановление.
 
-## Verification
+## Изучение и сопровождение
 
-The GitHub Actions workflow starts a disposable PostgreSQL 19.0 instance and uses
-the locked Python and package versions. It applies the committed initial migrations,
-checks for migration drift, runs native Django tests, and verifies selected desktop
-workflows in a browser with a separate runtime database role and local test storage.
-The runtime identity is also checked with native Django HTTP clients; the full
-Django test suite uses the separate CI migration identity. Ruff and aggregate
-branch-aware coverage (98% floor) are enforced in CI.
-See the run's evidence artifact for the actual result and measurements.
+1. [Архитектура и связи](docs/architecture.md) — модели, границы ответственности,
+   правила работы с данными, права и состояния.
+2. [Маршруты и рабочие сценарии](docs/routes.md) — входы, формы, полномочия и результат.
+3. [Интерфейс](docs/ui-design.md) — роль Django, Bootstrap и HTMX, фрагменты и поведение без JS.
+4. [Проверка и сопровождение](docs/acceptance.md) — CI, регрессии, разбор отказов,
+   границы эксплуатационного допуска.
 
-The candidate configuration deliberately requires explicit isolated NF settings,
-a separate database/identity, localhost port other than 5432/55439 and a distinct
-secret. This is a guard, not proof of isolation. CI credentials are synthetic and
-not usable for deployment. Do not connect to existing DEV/PROD/N09/pg-analytics.
+## Проверка
 
-Private FileField storage is local-only. The isolated candidate accepts original
-files up to 100 MiB per file; production request limits require separate admission.
-Storage read-back compares uploaded bytes before DB registration. Contextual
-file preparation is outside the work lock; current state is rechecked under lock; this does not prove cross-system durability, and a
-failed DB registration may leave an orphan. Do not retry blindly, erase unknown
-files or expose public MEDIA. Real SMB/IT admission, joint operational backup/restore
-and sensitive-file procedure remain open. PDF and supported image previews and
-downloads use authenticated views. Production delivery and proxy policy remain open.
+Workflow GitHub Actions — воспроизводимый маршрут проверки конкретной ревизии.
+Он использует закреплённые версии Python и зависимостей, отдельную одноразовую БД,
+локальное тестовое хранилище и синтетические данные. Перед изменением кода изучите
+соответствующий сценарий в документации и тестах. После изменения проверьте
+миграции, Ruff, покрытие, функциональные и браузерные сценарии.
 
-No historical data migration, deployment or cutover is authorized by this repository.
-The prior accepted candidate and open findings remain unchanged.
+Документация и собственные комментарии ведутся по-русски. Имена Python, полей
+моделей, URL, SQL, Django permissions, CSS/JS и структурированных артефактов CI
+сохраняются на языке технологических интерфейсов. Сторонние библиотеки и
+сгенерированные миграции не переводятся и не редактируются вручную.
+
+## Безопасные границы
+
+Настройки допускают только явно выбранный изолированный NF-контур: отдельные
+БД и роль, localhost, порт не 5432/55439, уникальный секрет. Это защитные
+проверки конфигурации, а не физическое доказательство изоляции.
+
+Оригиналы хранятся через закрытый FileField; прямого публичного MEDIA нет.
+Лимит кандидата — 100 МиБ на оригинал. Хранение и SQL не образуют единую
+транзакцию: при неопределённом исходе не повторяйте запись и не удаляйте
+файлы вслепую. Доступ к PDF, поддерживаемым изображениям и скачиванию —
+через аутентифицированные представления.
+
+Этот репозиторий не разрешает развёртывание или перенос исторических данных.
+DEV, PROD, N09 и pg-analytics не являются испытательным контуром NF.

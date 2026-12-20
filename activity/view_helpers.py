@@ -1,4 +1,4 @@
-"""Shared ordinary view presentation and history helpers."""
+"""Общие вспомогательные функции представлений, форм и истории."""
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
@@ -42,12 +42,14 @@ def document_queryset():
 
 
 def work_for_change(request, pk, *, lock=True):
+    """Проверяет штатное право изменения и при необходимости блокирует строку Work."""
     require(request.user.has_perm("activity.change_work"))
     qs = Work.objects.select_for_update() if lock and request.method == "POST" else Work.objects.all()
     return get_object_or_404(qs, pk=pk)
 
 
 def doc_for_change(request, pk):
+    """Проверяет право изменения и принадлежность регистрации либо право коррекции архива."""
     require(request.user.has_perm("activity.change_document"))
     qs = Document.objects.select_for_update() if request.method == "POST" else Document.objects.all()
     doc = get_object_or_404(qs, pk=pk)
@@ -68,6 +70,7 @@ def document_match(term):
 
 
 def form_submitted(request, form):
+    """Отличает сохранение от навигации по архиву; проверяет основную и вложенные формы."""
     if request.method != "POST" or "_document_picker" in request.POST:
         return False
     valid = form.is_valid()
@@ -82,7 +85,7 @@ def form_submitted(request, form):
 
 
 def prepare_document_choices(form, data, *, picker_field=None):
-    """Bound display only; Django's full authorized queryset still validates submitted IDs."""
+    """Ограниченный список для отображения; Django проверяет выбранные ID по полному разрешённому queryset."""
     target, _, requested_page = data.get("_document_picker", "").partition(":")
     for name, field in form.fields.items():
         if not isinstance(field, (forms.ModelChoiceField, forms.ModelMultipleChoiceField)):
@@ -120,7 +123,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
 def hx_target(request):
     if request.headers.get("HX-Request") != "true" or request.headers.get("HX-History-Restore-Request") == "true":
         return ""
-    # HTMX 4 sends a selector (e.g. div#action-panel-content).
+    # HTMX 4 передаёт селектор, например div#action-panel-content.
     return request.headers.get("HX-Target", "").rsplit("#", 1)[-1]
 
 
@@ -135,7 +138,7 @@ def variant(response):
 
 
 def name_preview(request, form):
-    """Read only: validate exclusively existing, authorized catalog choices."""
+    """Только чтение: проверяем существующие разрешённые значения справочников."""
     data = request.GET
     names = ("direction", "organizations", "sites", "period_start", "period_end")
     is_work = "operation_kind" in form.fields
@@ -159,8 +162,9 @@ def name_preview(request, form):
 
 
 def form_page(request, title, form, *, back=None, work=None, document=None,
-              status=200, related_request=None, entry=None, purpose=None, attach_mode=None,
+              related_request=None, entry=None, purpose=None, attach_mode=None,
               submit_label=None, danger=False):
+    """Возвращает обычную страницу, панель действия или разрешённый фрагмент чтения."""
     if request.method == "GET" and request.GET.get("_preview") == "1" and hx_target(request) == "name-preview":
         if "direction" not in form.fields or not {"operation_kind", "document_kind"}.intersection(form.fields):
             raise Http404
@@ -184,10 +188,11 @@ def form_page(request, title, form, *, back=None, work=None, document=None,
         "purposes": (("basis", "Основание"), ("material", "Материал")),
         "attach_mode": attach_mode, "list_return": safe_list_return(request, "activity:work_list"),
         "picker_navigation": request.method == "POST" and "_document_picker" in request.POST,
-    }, status=status))
+    }))
 
 
 def safe_list_return(request, list_name):
+    """Принимает только локальный адрес доступного пользователю реестра."""
     allowed = reverse(list_name)
     target = request.GET.get("return", "")
     registries = []
@@ -198,14 +203,14 @@ def safe_list_return(request, list_name):
     return target if any(target == path or target.startswith(path + "?") for path in registries) else allowed
 
 
-def work_back(work, request=None):
+def work_back(work, request):
     path = reverse("activity:work_detail", args=[work.pk])
-    return path + "?" + urlencode({"return": safe_list_return(request, "activity:work_list")}) if request is not None else path
+    return path + "?" + urlencode({"return": safe_list_return(request, "activity:work_list")})
 
 
-def doc_back(document, request=None):
+def doc_back(document, request):
     path = reverse("activity:document_detail", args=[document.pk])
-    return path + "?" + urlencode({"return": safe_list_return(request, "activity:document_list")}) if request is not None else path
+    return path + "?" + urlencode({"return": safe_list_return(request, "activity:document_list")})
 
 
 def work_saved(request, work):
@@ -229,6 +234,7 @@ def conflict(request, work, text="Работа изменилась. Откро�
 
 
 def record(work, user, kind, *, text="", data=None, related_request=None, documents=(), changes=None, corrects=None):
+    """Добавляет фактическую запись и ссылки на оригиналы; вызывается в транзакции действия."""
     data = data or {}
     item = WorkEntry.objects.create(
         work=work, actor=user, kind=kind, text=text, request=related_request,
@@ -236,7 +242,6 @@ def record(work, user, kind, *, text="", data=None, related_request=None, docume
         changes=changes or {}, corrects=corrects,
     )
     item.documents.set(documents)
-    return item
 
 
 def link_originals(work, documents, purpose):
@@ -246,6 +251,7 @@ def link_originals(work, documents, purpose):
 
 
 def lifecycle_anchor(work):
+    """Последний факт изменения жизненного цикла или назначения; 0 для пустой истории."""
     return work.entries.filter(kind__in=[
         WorkKind.CREATED, WorkKind.COMPLETED, WorkKind.CANCELLED,
         WorkKind.REOPENED, WorkKind.ASSIGNED,
@@ -253,12 +259,14 @@ def lifecycle_anchor(work):
 
 
 def request_anchor(item):
+    """Последний факт отправки или смены состояния запроса; 0 для пустой истории."""
     return item.entries.filter(kind__in=[
         WorkKind.REQUESTED, WorkKind.FULFILLED, WorkKind.REQUEST_CANCELLED, WorkKind.REQUEST_REOPENED,
     ]).order_by("-pk").values_list("pk", flat=True).first() or 0
 
 
 def current_values(obj, names):
+    """Снимок реквизитов для журнала изменений: ID, даты и моменты в UTC."""
     values = {}
     for name in names:
         value = getattr(obj, name)
@@ -280,6 +288,7 @@ def changed_values(before, after):
 
 
 def change_lines(entries, *, show_docs=True):
+    """Разрешает ID в актуальные названия и скрывает сведения о документах без права чтения."""
     references = {
         "direction": (Direction, "name", "Направление"),
         "operation_kind": (OperationKind, "name", "Вид операции"),

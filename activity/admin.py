@@ -6,6 +6,7 @@ from .models import Direction, DocumentKind, OperationKind, Organization, Site
 
 
 class CatalogAdmin(admin.ModelAdmin):
+    """Штатный Django Admin для справочников; вместо удаления используется деактивация."""
     list_display = ("name", "is_active")
     search_fields = ("name",)
     list_filter = ("is_active",)

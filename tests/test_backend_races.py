@@ -1,4 +1,4 @@
-"""Repeated pairwise races on actual isolated PostgreSQL connections."""
+"""Повторные парные гонки на реальных изолированных соединениях PostgreSQL."""
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from django.contrib.auth import get_user_model

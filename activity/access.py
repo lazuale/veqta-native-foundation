@@ -1,4 +1,4 @@
-"""Native permissions plus the two object-specific relationships in NF-03."""
+"""Штатные полномочия Django и две предметные связи с объектом: ответственный и регистратор."""
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 

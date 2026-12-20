@@ -2,13 +2,13 @@
 <nav aria-label="Страницы" class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3 small">
   <span class="text-body-secondary">{{ page.start_index }}–{{ page.end_index }} из {{ page.paginator.count }} · Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
   <ul class="pagination pagination-sm mb-0">
-    {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?{{ page_query }}{% if page_query %}&amp;{% endif %}{{ page_param }}={{ page.previous_page_number }}"{% if target %} hx-get="?{{ page_query }}{% if page_query %}&amp;{% endif %}{{ page_param }}={{ page.previous_page_number }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>← Назад</a></li>{% endif %}
+    {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?{{ page_query }}{% if page_query %}&amp;{% endif %}page={{ page.previous_page_number }}"{% if target %} hx-get="?{{ page_query }}{% if page_query %}&amp;{% endif %}page={{ page.previous_page_number }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>← Назад</a></li>{% endif %}
     {% for number in page_numbers %}
 {% if number == page.paginator.ELLIPSIS %}<li class="page-item disabled"><span class="page-link">{{ number }}</span></li>
 {% elif number == page.number %}<li class="page-item active"><span class="page-link" aria-current="page">{{ number }}</span></li>
-{% else %}<li class="page-item"><a class="page-link" href="?{{ page_query }}{% if page_query %}&amp;{% endif %}{{ page_param }}={{ number }}"{% if target %} hx-get="?{{ page_query }}{% if page_query %}&amp;{% endif %}{{ page_param }}={{ number }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>{{ number }}</a></li>{% endif %}
+{% else %}<li class="page-item"><a class="page-link" href="?{{ page_query }}{% if page_query %}&amp;{% endif %}page={{ number }}"{% if target %} hx-get="?{{ page_query }}{% if page_query %}&amp;{% endif %}page={{ number }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>{{ number }}</a></li>{% endif %}
 {% endfor %}
-    {% if page.has_next %}<li class="page-item"><a class="page-link" href="?{{ page_query }}{% if page_query %}&amp;{% endif %}{{ page_param }}={{ page.next_page_number }}"{% if target %} hx-get="?{{ page_query }}{% if page_query %}&amp;{% endif %}{{ page_param }}={{ page.next_page_number }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>Далее →</a></li>{% endif %}
+    {% if page.has_next %}<li class="page-item"><a class="page-link" href="?{{ page_query }}{% if page_query %}&amp;{% endif %}page={{ page.next_page_number }}"{% if target %} hx-get="?{{ page_query }}{% if page_query %}&amp;{% endif %}page={{ page.next_page_number }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>Далее →</a></li>{% endif %}
   </ul>
 </nav>
 {% endif %}

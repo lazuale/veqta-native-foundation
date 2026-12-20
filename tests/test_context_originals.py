@@ -1,4 +1,4 @@
-"""Direct original registration in ordinary work forms and protected preview."""
+"""Регистрация оригиналов в рабочих формах и защищённый просмотр."""
 from base64 import b64decode
 from hashlib import sha256
 from pathlib import Path
@@ -160,7 +160,7 @@ class ContextOriginals(TestCase):
 
     def test_database_failure_after_file_write_rolls_back_registration(self):
         work = self.work()
-        # Real storage write, then the registration audit insert fails.
+        # Реальная запись файла, затем ошибка записи факта регистрации.
         with patch("activity.originals.DocumentEntry.objects.create", side_effect=IntegrityError("synthetic")):
             response = self.client.post(route("work_complete", work.pk), {
                 "anchor": anchor(work), **self.upload()})
@@ -172,9 +172,70 @@ class ContextOriginals(TestCase):
         self.assertFalse(work.entries.filter(kind=WorkKind.COMPLETED).exists())
         from django.conf import settings
         files = [p for p in Path(settings.MEDIA_ROOT).rglob("*") if p.is_file()]
-        # Filesystem and SQL are not one transaction. Never blindly delete on
-        # an unknown commit outcome; report the orphan for operational recovery.
+        # Файловая система и SQL не образуют одну транзакцию.
+        # При неопределённом исходе не удаляем файл вслепую; он требует сверки.
         self.assertEqual([p.read_bytes() for p in files], [PNG])
+
+    def test_database_error_aborts_each_contextual_publication(self):
+        work = self.work()
+        item = self.request(work)
+        before = work.entries.count()
+        for name, args, data in (
+            ("work_create", (), {**self.work_data(), **self.upload("basis")}),
+            ("work_note", (work.pk,), {"text": "note", **self.upload()}),
+            ("request_answer", (work.pk, item.pk), {"anchor": 0, "assessment": "fulfilled", **self.upload()}),
+            ("request_contact", (work.pk, item.pk), self.upload()),
+        ):
+            with self.subTest(name=name), patch(
+                "activity.originals.DocumentEntry.objects.create", side_effect=IntegrityError("synthetic")
+            ):
+                response = self.client.post(route(name, *args), data)
+                self.assertContains(response, "Регистрация не подтверждена")
+                self.assertFalse(Document.objects.exists())
+                self.assertEqual(Work.objects.count(), 1)
+                self.assertEqual(work.entries.count(), before)
+                self.assertFalse(work.attachments.exists())
+                item.refresh_from_db()
+                self.assertEqual(item.status, RequestStatus.PENDING)
+
+    def test_read_error_in_protected_preview_closes_stream(self):
+        from unittest.mock import Mock
+        work = self.work()
+        self.assertEqual(self.client.post(route("work_note", work.pk), {
+            "text": "ok", **self.upload(),
+        }).status_code, 302)
+        doc = Document.objects.get()
+        stream = Mock()
+        stream.read.side_effect = OSError("synthetic-sensitive")
+        with patch("django.db.models.fields.files.FieldFile.open", return_value=stream), self.assertLogs(
+            "activity.originals", level="ERROR"
+        ) as logged:
+            response = self.client.get(route("document_preview", doc.pk))
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("synthetic-sensitive", logged.output[0])
+        stream.close.assert_called_once()
+
+    def test_failed_cleanup_reports_unpublished_file_without_database_record(self):
+        from django.conf import settings
+        from activity.originals import prepare_original
+
+        def prepare(form, user):
+            if form.cleaned_data["number"] == "failed":
+                raise OSError("synthetic")
+            return prepare_original(form, user)
+
+        with patch("activity.originals.prepare_original", side_effect=prepare), patch(
+            "django.db.models.fields.files.FieldFile.delete", side_effect=OSError("synthetic")
+        ), self.assertLogs("activity.originals", level="ERROR") as logged:
+            response = self.client.post(route("work_done"), {
+                **self.work_data(), **self.upload("basis", "prepared"),
+                **self.upload("result_documents", "failed"),
+            })
+        self.assertContains(response, "Регистрация не подтверждена")
+        self.assertFalse(Document.objects.exists())
+        self.assertFalse(Work.objects.exists())
+        self.assertEqual(len(logged.output), 2)
+        self.assertEqual(sum(p.is_file() for p in Path(settings.MEDIA_ROOT).rglob("*")), 1)
 
     def test_completed_card_queries_are_bounded_by_result_count(self):
         work = self.work()
@@ -356,3 +417,22 @@ class OriginalLockScope(TransactionTestCase):
         self.assertEqual(Document.objects.count(), 1)
         self.work.refresh_from_db()
         self.assertEqual(self.work.status, WorkStatus.COMPLETED)
+
+    def test_cancellation_between_preparation_and_publication(self):
+        from activity.originals import prepare_original
+
+        def prepare_then_cancel(*args, **kwargs):
+            doc = prepare_original(*args, **kwargs)
+            response = self.client.post(route("work_cancel", self.work.pk), {
+                "anchor": anchor(self.work), "text": "Отмена до публикации",
+            })
+            self.assertEqual(response.status_code, 302)
+            return doc
+
+        with patch("activity.originals.prepare_original", side_effect=prepare_then_cancel):
+            self.assertEqual(self.complete().status_code, 409)
+        self.work.refresh_from_db()
+        self.assertEqual(self.work.status, WorkStatus.CANCELLED)
+        self.assertFalse(Document.objects.exists())
+        self.assertFalse(self.work.entries.filter(kind=WorkKind.COMPLETED).exists())
+        self.assertFalse(any(p.is_file() for p in Path(self.files.name).rglob("*")))

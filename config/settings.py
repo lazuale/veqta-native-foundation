@@ -1,4 +1,4 @@
-"""Configuration for a future explicitly admitted, isolated NF environment."""
+"""Настройки изолированного контура NF, требующего отдельного допуска."""
 import os
 from pathlib import Path
 
@@ -89,8 +89,8 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-# Private storage; no media route. This is isolated local storage, not an SMB admission.
-MAX_ORIGINAL_BYTES = 100 * 1024 * 1024  # Isolated candidate limit; align with the proxy before deployment.
+# Закрытое локальное хранилище без публичного MEDIA; не допуск сетевого SMB.
+MAX_ORIGINAL_BYTES = 100 * 1024 * 1024  # Лимит кандидата; перед развёртыванием согласовать с прокси.
 MEDIA_ROOT = BASE_DIR / "private" / "originals"
 if not MEDIA_ROOT.resolve().is_relative_to(BASE_DIR):
     raise ImproperlyConfigured("Private storage must remain inside NF.")

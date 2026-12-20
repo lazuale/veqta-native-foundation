@@ -1,4 +1,4 @@
-"""PostgreSQL-only planned checks. No test execution at source-only stage."""
+"""Конкурентные проверки PostgreSQL в одноразовом контуре CI."""
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 

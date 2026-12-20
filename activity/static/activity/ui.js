@@ -1,5 +1,5 @@
-/* Presentation only. Django validates and mutates; HTMX transports;
-   Bootstrap manages dropdowns, overlays, focus trap and dismissal. */
+/* Только интерфейс: Django проверяет и сохраняет, HTMX передаёт запросы;
+   Bootstrap управляет списками, панелями, фокусом и закрытием. */
 (() => {
   if (!window.bootstrap) return;
   document.documentElement.classList.remove("no-js");
@@ -24,7 +24,7 @@
     summary.textContent = file ? "К сохранению: " + file.name : draft ? "Оригинал: заполнены реквизиты" : "";
     clear.hidden = !draft && !section.querySelector("[data-upload-error]");
   }
-  // A long catalog remains one native select, with an optional Bootstrap menu.
+  // Длинный справочник остаётся обычным select; Bootstrap добавляет поиск и меню.
   const enhanced = new WeakSet();
   function enhanceSelect(select) {
     if (select.options.length < 9 || enhanced.has(select) || select.disabled) return;

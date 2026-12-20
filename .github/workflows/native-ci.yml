@@ -1,7 +1,7 @@
 name: VEQTA Native Foundation CI
 on:
   push:
-    branches: [main, nf-release, nf-ui, nf-production-cleanup]
+    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability]
   workflow_dispatch:
 
 permissions:
@@ -39,25 +39,25 @@ jobs:
       DB_USER: veqta_nf_migrator
       DB_PASSWORD: nf-ci-ephemeral-migrator
     steps:
-      - name: Evidence directory
+      - name: Каталог доказательств
         run: |
           mkdir -p "$RUNNER_TEMP/nf-evidence"
           echo "EVIDENCE=$RUNNER_TEMP/nf-evidence" >> "$GITHUB_ENV"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Locked Python
+      - name: Закреплённая версия Python
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends python3.14 python3.14-venv
           test "$(python3.14 -c 'import platform; print(platform.python_version())')" = "$(cat .python-version)"
           python3.14 -m venv "$RUNNER_TEMP/nf-python"
           echo "$RUNNER_TEMP/nf-python/bin" >> "$GITHUB_PATH"
-      - name: Locked dependencies
+      - name: Закреплённые зависимости
         run: |
           python -m pip install --require-hashes -r requirements.lock
           python -m pip check
-      - name: Isolated PostgreSQL identities
+      - name: Изолированные роли PostgreSQL
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
@@ -81,7 +81,7 @@ jobs:
                   assert identity == ("veqta_nf", "veqta_nf_migrator", False, True), identity
                   print(identity)
           PY
-      - name: Native Django checks and initial migrations
+      - name: Проверки Django и начальные миграции
         run: |
           set -o pipefail
           python manage.py check 2>&1 | tee "$EVIDENCE/check.log"
@@ -89,7 +89,7 @@ jobs:
           python manage.py makemigrations --check --dry-run 2>&1 | tee "$EVIDENCE/migration-check.log"
           mkdir -p "$EVIDENCE/activity/migrations"
           cp activity/migrations/*.py "$EVIDENCE/activity/migrations/"
-      - name: Quality tools and static checks
+      - name: Инструменты качества и статические проверки
         run: |
           set -euo pipefail
           python -m pip download --only-binary=:all: --no-deps --dest "$RUNNER_TEMP/nf-tools" coverage==7.10.7
@@ -100,14 +100,15 @@ jobs:
           python -m coverage --version | tee "$EVIDENCE/coverage-version.txt"
           ruff --version | tee "$EVIDENCE/ruff-version.txt"
           ruff check --output-format json activity accounts config manage.py > "$EVIDENCE/ruff.json"
+          ruff format --diff activity accounts config tests manage.py --exclude '*/migrations/*' > "$EVIDENCE/format.diff" || [ "$?" = 1 ]
           python manage.py check --deploy 2>&1 | tee "$EVIDENCE/deploy-check.log"
-      - name: Native Django TestCase and TransactionTestCase
+      - name: Штатные тесты Django TestCase и TransactionTestCase
         run: |
           set -o pipefail
           python -m coverage run --branch --source=activity,accounts,config --omit='*/migrations/*' manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
           python -m coverage json --pretty-print -o "$EVIDENCE/coverage.json"
           python -m coverage report -m --fail-under=98 | tee "$EVIDENCE/coverage.txt"
-      - name: Disposable runtime identity and synthetic fixtures
+      - name: Одноразовая runtime-роль и синтетические данные
         id: synthetic_fixtures
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -121,7 +122,7 @@ jobs:
           REVOKE ALL ON django_migrations FROM veqta_nf_runtime;
           GRANT SELECT ON django_migrations TO veqta_nf_runtime;
           SQL
-      - name: Browser and isolated runtime smoke
+      - name: Браузерные проверки под runtime-ролью
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
@@ -163,7 +164,7 @@ jobs:
           stop
           start
           node tests/browser_ci.cjs restart | tee -a "$EVIDENCE/browser.log"
-      - name: Runtime role HTTP persistence and denial smoke
+      - name: HTTP-проверки сохранения и отказов под runtime-ролью
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_nf_runtime
@@ -171,13 +172,13 @@ jobs:
         run: |
           set -o pipefail
           python manage.py shell < tests/runtime_smoke.py | tee "$EVIDENCE/runtime-smoke.log"
-      - name: Synthetic database and original backup restore
+      - name: Восстановление синтетической БД и оригиналов
         if: ${{ always() && steps.synthetic_fixtures.outcome == 'success' }}
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          # No production data, no new product mechanism: use native pg_dump/pg_restore and tar.
+          # Без рабочих данных и новых механизмов продукта: штатные pg_dump/pg_restore и tar.
           docker exec "$PG_CONTAINER" pg_dump -U postgres -d veqta_nf -Fc > "$RUNNER_TEMP/nf-restore.dump"
           tar -C private/originals -cf "$RUNNER_TEMP/nf-originals.tar" .
           docker exec "$PG_CONTAINER" createdb -U postgres veqta_nf_restore
@@ -212,7 +213,7 @@ jobs:
           assert source == restored, (source, restored)
           print(f"PASS: equal row contents across {len(source[0])} public tables; {len(source[1])} originals restored, all sizes and SHA-256 verified; zero missing or orphan files")
           PY
-      - name: Source identity and evidence checksums
+      - name: Ревизия и контрольные суммы доказательств
         if: always()
         run: |
           mkdir -p "$EVIDENCE"

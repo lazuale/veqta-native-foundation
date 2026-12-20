@@ -1,4 +1,4 @@
-"""Read views: work and document registries, cards and control."""
+"""Представления чтения: реестры работ и документов, карточки и контроль."""
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
@@ -55,6 +55,7 @@ def home(request):
 
 
 def work_search(qs, term, include_documents):
+    """Поиск по реквизитам, истории и только разрешённым для чтения документам."""
     direct = Work.objects.filter(pk=OuterRef("pk")).annotate(
         heading=Concat("operation_kind__name", Value(" "), "direction__name")
     ).filter(
@@ -73,6 +74,7 @@ def work_search(qs, term, include_documents):
 
 
 def work_filters(qs, data, user):
+    """Пересечение применённых фильтров; ожидание ответа вычисляется через Exists."""
     today = timezone.localdate()
     now = timezone.now()
     if data.get("scope") != "all":
@@ -111,13 +113,14 @@ def work_filters(qs, data, user):
     return qs.distinct()
 
 
-def page_context(request, qs, size=25, param="page"):
-    page = Paginator(qs, size).get_page(request.GET.get(param))
+def page_context(request, qs, size=25):
+    """Штатная пагинация и сохранение остальных GET-параметров."""
+    page = Paginator(qs, size).get_page(request.GET.get("page"))
     query = request.GET.copy()
-    query.pop(param, None)
+    query.pop("page", None)
     if "return" in query:
         query.pop("return")
-    return {"page": page, "page_query": query.urlencode(), "page_param": param, "page_numbers": list(page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1))}
+    return {"page": page, "page_query": query.urlencode(), "page_numbers": list(page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1))}
 
 
 def fragment(request):
@@ -251,6 +254,7 @@ def document_detail(request, pk):
 @login_required
 @require_GET
 def control(request):
+    """Независимые счётчики работ и запросов с детализацией тех же фильтров."""
     require(can_read_work(request.user) and request.user.has_perm("activity.read_control"))
     today = timezone.localdate()
     now = timezone.now()
@@ -272,7 +276,7 @@ def control(request):
         return "?" + urlencode({"scope": "all", **params, **kwargs})
     def request_link(scope):
         return "?" + urlencode({**params, "requests": scope})
-    # Independent counts: never multiply a Work by its requests.
+    # Независимые счётчики: запросы не должны умножать количество работ.
     counts = [
         ("Открытые", opened.count(), work_link(status="open")),
         ("Не назначены", opened.filter(assignee__isnull=True).count(), work_link(focus="unassigned")),
@@ -298,5 +302,5 @@ def control(request):
         request_qs = request_qs.filter(next_check_at__lte=now)
     elif selected != "pending":
         raise Http404
-    return render(request, "activity/control.html", {"form": form, "counts": counts, "scopes": [(label, count, query, scope == selected) for (label, count, query), scope in zip(scopes, ("pending", "overdue", "today", "attention"))], "selected": selected,
+    return render(request, "activity/control.html", {"form": form, "counts": counts, "scopes": [(label, count, query, scope == selected) for (label, count, query), scope in zip(scopes, ("pending", "overdue", "today", "attention"))],
                   **page_context(request, request_qs.order_by("due_date", "pk"))})

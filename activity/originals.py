@@ -1,4 +1,4 @@
-"""Original bytes are prepared with Storage before short database transactions."""
+"""Подготовка байтов оригинала через Django Storage до короткой транзакции БД."""
 import logging
 from contextlib import contextmanager
 from hashlib import sha256
@@ -11,13 +11,15 @@ logger = logging.getLogger(__name__)
 
 
 def log_original_failure(operation, error, *, work_id=None, document_id=None):
-    # No uploaded contents, original names, SQL values or credentials in logs.
+    # Не журналируем содержимое, имена оригиналов, значения SQL и учётные данные.
+    """Пишет безопасную техническую диагностику без пользовательского содержимого."""
     logger.error("%s failed: %s errno=%s SQLSTATE=%s work=%s document=%s",
                  operation, type(error).__name__, getattr(error, "errno", None),
                  getattr(error.__cause__, "sqlstate", None), work_id, document_id)
 
 
 def prepare_original(form, user, previous=None):
+    """Записывает и перечитывает байты до SQL-публикации; возвращает несохранённый Document."""
     upload = form.cleaned_data["file"]
     digest = sha256()
     size = 0
@@ -44,6 +46,7 @@ def prepare_original(form, user, previous=None):
 
 
 def register_original(form, doc):
+    """Публикует документ, связи формы и факт регистрации одной SQL-транзакцией."""
     with transaction.atomic():
         doc.save()
         form.save_m2m()
@@ -53,12 +56,13 @@ def register_original(form, doc):
 
 
 def store_original(form, user, previous=None):
+    """Самостоятельная регистрация в архиве, независимо от последующей привязки."""
     return register_original(form, prepare_original(form, user, previous))
 
 
 @contextmanager
 def prepared_context_originals(form, user):
-    """Discard only known new files for which no database publication was attempted."""
+    """Удаляем только заведомо новые файлы, для которых не начиналась публикация в БД."""
     prepared = {}
     try:
         try:
@@ -72,9 +76,9 @@ def prepared_context_originals(form, user):
         else:
             yield prepared
     finally:
-        # A concurrent state change may reject the action before registration.
-        # Once registration is attempted, the mapping is emptied; never delete
-        # on an unknown SQL outcome.
+        # Конкурентное изменение состояния может отклонить действие до регистрации.
+        # Перед попыткой регистрации очищаем список подготовленных файлов;
+        # при неопределённом исходе SQL удаление запрещено.
         for doc in prepared.values():
             try:
                 doc.file.delete(save=False)
@@ -83,6 +87,7 @@ def prepared_context_originals(form, user):
 
 
 def register_context_originals(form, prepared, work=None):
+    """Публикует оригиналы с актуальным контекстом внутри транзакции рабочего действия."""
     data = form.cleaned_data
     values = {"basis": data.get("basis"),
               "result_documents": list(data.get("result_documents") or ()),
@@ -92,7 +97,7 @@ def register_context_originals(form, prepared, work=None):
     context = {name: getattr(work, name) if work is not None else data[name]
                for name in ("direction", "period_start", "period_end", "organizations", "sites")}
     uploads = list(prepared.items())
-    prepared.clear()  # Publication is about to be attempted; no automatic deletion.
+    prepared.clear()  # Начинается публикация; автоматическое удаление запрещено.
     try:
         with transaction.atomic():
             for slot, doc in uploads:
