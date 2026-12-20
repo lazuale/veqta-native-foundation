@@ -121,3 +121,74 @@ class OperationalChecks(TestCase):
             self.assertRaisesMessage(CommandError, "Корень"),
         ):
             call_command("check_originals")
+
+    def test_search_distinguishes_direct_history_and_both_document_paths(self):
+        from activity.models import WorkDocument, WorkEntry, WorkKind
+
+        op = Work.objects.first().operation_kind
+        rows = [
+            Work.objects.create(
+                direction=self.direction,
+                operation_kind=op,
+                creator=self.user,
+                description="unique-search-token" if i in (0, 4) else "",
+            )
+            for i in range(6)
+        ]
+        for i in (1, 4):
+            WorkEntry.objects.create(
+                work=rows[i],
+                actor=self.user,
+                kind=WorkKind.NOTE,
+                text="unique-search-token",
+            )
+        self.doc.number = "unique-search-token"
+        self.doc.save(update_fields=["number"])
+        for i in (2, 4):
+            # Два назначения не должны умножать число работ.
+            for purpose in ("basis", "material"):
+                WorkDocument.objects.create(
+                    work=rows[i], document=self.doc, purpose=purpose
+                )
+        for i in (3, 4):
+            entry = WorkEntry.objects.create(
+                work=rows[i], actor=self.user, kind=WorkKind.NOTE
+            )
+            entry.documents.add(self.doc)
+        for user, expected in (
+            (
+                self.user,
+                {
+                    rows[0].pk: (True, False, False),
+                    rows[1].pk: (False, True, False),
+                    rows[2].pk: (False, False, True),
+                    rows[3].pk: (False, False, True),
+                    rows[4].pk: (True, True, True),
+                },
+            ),
+            (
+                actor("search-work-only", "view_work"),
+                {
+                    rows[0].pk: (True, False, False),
+                    rows[1].pk: (False, True, False),
+                    rows[4].pk: (True, True, False),
+                },
+            ),
+        ):
+            self.client.force_login(user)
+            result = self.client.get(
+                route("work_list"), {"scope": "all", "q": "unique-search-token"}
+            )
+            page = result.context["page"]
+            self.assertEqual(page.paginator.count, len(expected))
+            self.assertEqual(
+                {
+                    row.pk: (
+                        row.direct_match,
+                        row.history_match,
+                        getattr(row, "document_match", False),
+                    )
+                    for row in page.object_list
+                },
+                expected,
+            )

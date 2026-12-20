@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from hashlib import sha256
 from math import ceil
+from pathlib import Path
 from statistics import median
 from time import perf_counter
 
@@ -26,6 +27,7 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
+from activity.views import work_search
 from tests.test_workflows import actor, route
 
 
@@ -173,6 +175,22 @@ def main():
             batch_size=500,
         )
         previous = target
+        if target == 10000:
+            # План выборки поиска с теми же данными, до измерений HTTP.
+            search = (
+                work_search(
+                    Work.objects.filter(
+                        direction=direction, organizations=org, status=WorkStatus.OPEN
+                    ),
+                    "NFLOAD",
+                    True,
+                )
+                .distinct()
+                .order_by("-pk")
+            )
+            Path(os.environ["EVIDENCE"], "work-search-plan.json").write_text(
+                search[:25].explain(format="json", analyze=True, buffers=True)
+            )
         for name, (url, params) in scenarios.items():
             count = target if name == "document_search" else target - target // 4
             if name == "control":

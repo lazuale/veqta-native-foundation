@@ -37,6 +37,7 @@ from .models import (
     Request,
     RequestStatus,
     Work,
+    WorkDocument,
     WorkEntry,
     WorkKind,
     WorkStatus,
@@ -68,10 +69,11 @@ def home(request):
 
 
 def work_search(qs, term, include_documents):
-    """Поиск по реквизитам, истории и только разрешённым для чтения документам."""
+    """Поиск по множествам ID: реквизиты, история и доступные документы."""
     direct = (
-        Work.objects.filter(pk=OuterRef("pk"))
-        .annotate(heading=Concat("operation_kind__name", Value(" "), "direction__name"))
+        Work.objects.annotate(
+            heading=Concat("operation_kind__name", Value(" "), "direction__name")
+        )
         .filter(
             Q(heading__icontains=term)
             | Q(direction__name__icontains=term)
@@ -80,19 +82,28 @@ def work_search(qs, term, include_documents):
             | Q(sites__name__icontains=term)
             | Q(description__icontains=term)
         )
+        .order_by()
+        .values("pk")
     )
-    history = WorkEntry.objects.filter(work_id=OuterRef("pk"), text__icontains=term)
-    qs = qs.annotate(direct_match=Exists(direct), history_match=Exists(history))
+    history = (
+        WorkEntry.objects.filter(text__icontains=term).order_by().values("work_id")
+    )
+    qs = qs.annotate(direct_match=Q(pk__in=direct), history_match=Q(pk__in=history))
+    matches = Q(direct_match=True) | Q(history_match=True)
     if include_documents:
-        docs = Document.objects.filter(
-            Q(works=OuterRef("pk")) | Q(work_entries__work_id=OuterRef("pk"))
+        # Две независимые связи вместо OR между JOIN текущих и исторических документов.
+        docs = Document.objects.filter(document_match(term)).order_by().values("pk")
+        attached = (
+            WorkDocument.objects.filter(document_id__in=docs)
+            .order_by()
+            .values("work_id")
         )
-        docs = docs.filter(document_match(term))
-        qs = qs.annotate(document_match=Exists(docs))
-        return qs.filter(
-            Q(direct_match=True) | Q(history_match=True) | Q(document_match=True)
+        recorded = (
+            WorkEntry.objects.filter(documents__in=docs).order_by().values("work_id")
         )
-    return qs.filter(Q(direct_match=True) | Q(history_match=True))
+        qs = qs.annotate(document_match=Q(pk__in=attached) | Q(pk__in=recorded))
+        matches |= Q(document_match=True)
+    return qs.filter(matches)
 
 
 def work_filters(qs, data, user):
