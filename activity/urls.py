@@ -31,6 +31,7 @@ urlpatterns = [
     path("documents/", views.document_list, name="document_list"),
     path("documents/new/", document_views.document_create, name="document_create"),
     path("documents/<int:pk>/", views.document_detail, name="document_detail"),
+    path("documents/<int:pk>/preview/", document_views.document_download, {"preview": True}, name="document_preview"),
     path("documents/<int:pk>/download/", document_views.document_download, name="document_download"),
     path("documents/<int:pk>/edit/", document_views.document_edit, name="document_edit"),
     path("documents/<int:previous_pk>/revision/", document_views.document_create, name="document_revision"),

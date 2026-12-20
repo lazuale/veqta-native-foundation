@@ -16,6 +16,7 @@
       <div class="d-flex flex-wrap align-items-center gap-2">
         <span class="text-body-secondary">{% include "activity/icon.html" with name="file-text" only %}</span>
         <div class="flex-grow-1 text-break"><div class="fw-medium">{{ document.original_name }}</div><div class="text-body-secondary small">{{ document.size_bytes|filesizeformat }}</div></div>
+        {% include "activity/preview_link.html" with original=document %}
         <a class="btn btn-primary flex-shrink-0" href="{% url 'activity:document_download' document.pk %}">{% include "activity/icon.html" with name="download" only %} Скачать оригинал</a>
         {% if can_correct or perms.activity.add_document %}
         <div class="dropdown">

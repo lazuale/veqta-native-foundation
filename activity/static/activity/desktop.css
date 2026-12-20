@@ -138,7 +138,7 @@ summary { cursor: pointer; }
 .registry-table thead th { position:sticky; top:0; z-index:1; }
 
 .optional-archive { padding-top:.35rem; }
-.no-js .optional-archive { display:block!important; }
+.no-js .optional-archive, .no-js .context-original { display:block!important; }
 .no-js [data-bs-toggle="collapse"] { display:none; }
 
 /* Progressive enhancement: the original select remains the submitted field. */

@@ -19,7 +19,9 @@ from .forms import (
     RequestForm,
     ResultForm,
     WorkForm,
+    configure_inline_uploads,
 )
+from .originals import register_context_originals
 from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
 from .view_helpers import (
     active,
@@ -43,9 +45,13 @@ from .view_helpers import (
 def work_create(request, completed=False):
     require(request.user.has_perm("activity.add_work"))
     cls = CompletedWorkForm if completed else WorkForm
-    form = cls(request.POST if request.method == "POST" else None, user=request.user)
+    form = cls(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user)
+    configure_inline_uploads(form, request.user, ("basis", "result_documents") if completed else ("basis",))
     if form_submitted(request, form):
         with transaction.atomic():
+            resolved = register_context_originals(form, request.user)
+            if resolved is None:
+                return form_page(request, "Уже выполнено" if completed else "Новая работа", form, back=reverse("activity:home"))
             work = form.save(commit=False)
             work.creator = request.user
             if completed:
@@ -53,13 +59,13 @@ def work_create(request, completed=False):
                 work.status = WorkStatus.COMPLETED
             work.save()
             form.save_m2m()
-            basis = form.cleaned_data.get("basis")
+            basis = resolved["basis"]
             if basis:
                 WorkDocument.objects.get_or_create(work=work, document=basis, purpose=Purpose.BASIS)
                 record(work, request.user, WorkKind.ATTACHED, documents=[basis],
                        changes={"purpose": {"before": None, "after": Purpose.BASIS}})
             if completed:
-                originals = form.cleaned_data.get("result_documents") or ()
+                originals = resolved["result_documents"]
                 for doc in originals:
                     WorkDocument.objects.get_or_create(work=work, document=doc, purpose=Purpose.RESULT)
                 record(work, request.user, WorkKind.COMPLETED, text=form.cleaned_data["result"], data=form.cleaned_data, documents=originals)
@@ -130,12 +136,15 @@ def work_assign(request, pk):
 @transaction.atomic
 def work_note(request, pk):
     work = work_for_change(request, pk)
-    form = NoteForm(request.POST if request.method == "POST" else None, user=request.user)
+    form = NoteForm(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user)
+    configure_inline_uploads(form, request.user, ("documents",))
     if form_submitted(request, form):
-        docs = form.cleaned_data.get("documents") or ()
-        link_originals(work, docs, Purpose.MATERIAL)
-        record(work, request.user, WorkKind.NOTE, text=form.cleaned_data["text"], data=form.cleaned_data, documents=docs)
-        return work_saved(request, work)
+        resolved = register_context_originals(form, request.user, work)
+        if resolved is not None:
+            docs = resolved["documents"]
+            link_originals(work, docs, Purpose.MATERIAL)
+            record(work, request.user, WorkKind.NOTE, text=form.cleaned_data["text"], data=form.cleaned_data, documents=docs)
+            return work_saved(request, work)
     return form_page(request, "Записать действие", form, work=work, back=work_back(work, request))
 
 
@@ -147,20 +156,23 @@ def work_complete(request, pk):
     require(can_manage(request.user, work))
     if not active(work):
         return conflict(request, work)
-    form = ResultForm(request.POST if request.method == "POST" else None, user=request.user, initial={"anchor": lifecycle_anchor(work)})
+    form = ResultForm(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user, initial={"anchor": lifecycle_anchor(work)})
+    configure_inline_uploads(form, request.user, ("documents",))
     if form_submitted(request, form):
         if form.cleaned_data["anchor"] != lifecycle_anchor(work):
             return conflict(request, work)
         if work.requests.filter(status=RequestStatus.PENDING).exists():
             form.add_error(None, "Есть запросы, ожидающие ответа. Сначала обработайте их.")
         else:
-            docs = form.cleaned_data.get("documents") or ()
-            link_originals(work, docs, Purpose.RESULT)
-            work.status = WorkStatus.COMPLETED
-            work.next_check_at = None
-            work.save(update_fields=["status", "next_check_at"])
-            record(work, request.user, WorkKind.COMPLETED, text=form.cleaned_data["text"], data=form.cleaned_data, documents=docs)
-            return work_saved(request, work)
+            resolved = register_context_originals(form, request.user, work)
+            if resolved is not None:
+                docs = resolved["documents"]
+                link_originals(work, docs, Purpose.RESULT)
+                work.status = WorkStatus.COMPLETED
+                work.next_check_at = None
+                work.save(update_fields=["status", "next_check_at"])
+                record(work, request.user, WorkKind.COMPLETED, text=form.cleaned_data["text"], data=form.cleaned_data, documents=docs)
+                return work_saved(request, work)
     return form_page(request, "Завершить работу", form, work=work, back=work_back(work, request))
 
 
@@ -263,24 +275,27 @@ def get_work_request(request, pk, request_pk):
 def request_answer(request, pk, request_pk):
     work, item = get_work_request(request, pk, request_pk)
     late = item.status != RequestStatus.PENDING or not active(work)
-    form = AnswerForm(request.POST if request.method == "POST" else None, user=request.user, late=late, initial={"anchor": request_anchor(item)})
+    form = AnswerForm(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user, late=late, initial={"anchor": request_anchor(item)})
+    configure_inline_uploads(form, request.user, ("documents",))
     if form_submitted(request, form):
         if form.cleaned_data["anchor"] != request_anchor(item):
             return conflict(request, work)
-        docs = form.cleaned_data.get("documents") or ()
-        if late:
-            kind = WorkKind.LATE
-        elif form.cleaned_data["assessment"] == "fulfilled":
-            kind = WorkKind.FULFILLED
-            item.status = RequestStatus.FULFILLED
-            item.next_check_at = None
-            item.save(update_fields=["status", "next_check_at"])
-        else:
-            kind = WorkKind.PARTIAL
-        if not late:
-            link_originals(work, docs, Purpose.MATERIAL)
-        record(work, request.user, kind, text=form.cleaned_data["text"], data=form.cleaned_data, related_request=item, documents=docs)
-        return work_saved(request, work)
+        resolved = register_context_originals(form, request.user, work)
+        if resolved is not None:
+            docs = resolved["documents"]
+            if late:
+                kind = WorkKind.LATE
+            elif form.cleaned_data["assessment"] == "fulfilled":
+                kind = WorkKind.FULFILLED
+                item.status = RequestStatus.FULFILLED
+                item.next_check_at = None
+                item.save(update_fields=["status", "next_check_at"])
+            else:
+                kind = WorkKind.PARTIAL
+            if not late:
+                link_originals(work, docs, Purpose.MATERIAL)
+            record(work, request.user, kind, text=form.cleaned_data["text"], data=form.cleaned_data, related_request=item, documents=docs)
+            return work_saved(request, work)
     return form_page(request, "Поздний ответ" if late else "Зафиксировать ответ", form, work=work, back=work_back(work, request), related_request=item)
 
 
@@ -289,13 +304,16 @@ def request_answer(request, pk, request_pk):
 @transaction.atomic
 def request_contact(request, pk, request_pk):
     work, item = get_work_request(request, pk, request_pk)
-    form = DocumentOrTextForm(request.POST if request.method == "POST" else None, user=request.user)
+    form = DocumentOrTextForm(request.POST if request.method == "POST" else None, request.FILES if request.method == "POST" else None, user=request.user)
+    configure_inline_uploads(form, request.user, ("documents",))
     if form_submitted(request, form):
-        docs = form.cleaned_data.get("documents") or ()
-        if item.status == RequestStatus.PENDING:
-            link_originals(work, docs, Purpose.MATERIAL)
-        record(work, request.user, WorkKind.CONTACT, text=form.cleaned_data["text"], data=form.cleaned_data, documents=docs, related_request=item)
-        return work_saved(request, work)
+        resolved = register_context_originals(form, request.user, work)
+        if resolved is not None:
+            docs = resolved["documents"]
+            if item.status == RequestStatus.PENDING:
+                link_originals(work, docs, Purpose.MATERIAL)
+            record(work, request.user, WorkKind.CONTACT, text=form.cleaned_data["text"], data=form.cleaned_data, documents=docs, related_request=item)
+            return work_saved(request, work)
     return form_page(request, "Зафиксировать обращение", form, work=work, back=work_back(work, request), related_request=item)
 
 

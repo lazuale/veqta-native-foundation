@@ -68,7 +68,17 @@ def document_match(term):
 
 
 def form_submitted(request, form):
-    return request.method == "POST" and "_document_picker" not in request.POST and form.is_valid()
+    if request.method != "POST" or "_document_picker" in request.POST:
+        return False
+    valid = form.is_valid()
+    for child in getattr(form, "inline_uploads", {}).values():
+        if child.is_bound:
+            valid = child.is_valid() and valid
+    basis = getattr(form, "inline_uploads", {}).get("basis")
+    if valid and basis and basis.is_bound and form.cleaned_data.get("basis"):
+        form.add_error("basis", "Выберите основание из архива или загрузите новое, не оба варианта.")
+        return False
+    return valid
 
 
 def prepare_document_choices(form, data, *, picker_field=None):
@@ -103,6 +113,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
         if picker_field == name:
             valid = [pk for pk in documents if pk in ids]
             form.initial[name] = valid if isinstance(field, forms.ModelMultipleChoiceField) else (valid[0] if valid else None)
+        field.inline_original = getattr(form, "inline_uploads", {}).get(name)
         field.document_picker = {"query": query, "page": page, "selected": len(ids & documents.keys())}
 
 

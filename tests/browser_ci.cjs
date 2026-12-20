@@ -261,6 +261,37 @@ async function main() {
     assert.match(await attachedRow.innerText(),/Основание/);
     console.log("PASS Bootstrap dropdown, in-place note, request context, modal conflict, purpose change preserves file, direct contextual upload");
 
+    await page.getByRole("link",{name:"Записать действие"}).click();
+    await opened();
+    await panel.locator("#id_text").fill("UI05: оригинал в составе действия");
+    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
+    await panel.locator("#id_new_documents-number").fill("CI-UI05-NOTE");
+    const png = fs.readFileSync(path.join(__dirname,"fixtures","context-original.png"));
+    await panel.locator("#id_new_documents-file").setInputFiles({name:"ci-context.png",mimeType:"image/png",buffer:png});
+    await page.screenshot({path:path.join(evidence,"context-upload-1440.png"),animations:"disabled"});
+    await panel.getByRole("button",{name:"Сохранить"}).click();
+    await page.locator("#work-card .record-link").filter({hasText:"CI-UI05-NOTE"}).first().waitFor();
+    await panel.waitFor({state:"hidden"});
+    assert.equal(page.url(),urlBefore);
+    const previewLink=page.getByRole("link",{name:/Просмотреть.*CI-UI05-NOTE/}).first();
+    const previewResponse=await page.request.get(root + await previewLink.getAttribute("href"));
+    assert.equal(previewResponse.status(),200);
+    assert.equal(previewResponse.headers()["content-type"],"image/png");
+    assert.deepEqual(await previewResponse.body(),png);
+    const openedPreview=page.context().waitForEvent("page");
+    await previewLink.click();
+    const previewPage=await openedPreview;
+    await previewPage.waitForLoadState("domcontentloaded");
+    assert.match(previewPage.url(),/\/preview\/$/);
+    await previewPage.locator("img").waitFor();
+    assert.equal(await previewPage.locator("img").evaluate(img=>img.naturalWidth),640);
+    await previewPage.screenshot({path:path.join(evidence,"native-preview-1440.png"),animations:"disabled"});
+    await previewPage.close();
+    assert.equal(page.url(),urlBefore);
+    await page.screenshot({path:path.join(evidence,"context-saved-1440.png"),animations:"disabled"});
+    console.log("PASS direct original in work note, protected inline preview, original work stays open");
+
     await go("/documents/new/");
     await page.locator("#id_direction").selectOption(String(seed.direction));
     await page.locator("#id_document_kind").selectOption(String(seed.kind));

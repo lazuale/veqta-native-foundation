@@ -197,6 +197,11 @@ class Document(models.Model):
         ]
 
     @property
+    def preview_type(self):
+        from .preview import preview_type
+        return preview_type(self.original_name)
+
+    @property
     def display_name(self):
         return document_name(self.document_kind, self.number, self.document_date,
                              self.organizations.all(), self.sites.all(),

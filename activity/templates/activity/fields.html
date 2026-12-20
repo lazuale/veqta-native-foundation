@@ -9,7 +9,7 @@
   {% with picker=field.field.document_picker %}
   {% if picker %}
   {% if not field.field.required %}
-  <div class="mb-1"><button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#{{ field.auto_id }}_archive" aria-controls="{{ field.auto_id }}_archive" aria-expanded="{% if picker.selected or picker.query or field.errors %}true{% else %}false{% endif %}">{% include "activity/icon.html" with name="files" only %} Выбрать из архива</button> <span class="small text-body-secondary" data-picker-count></span></div>
+  <div class="mb-1"><button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#{{ field.auto_id }}_archive" aria-controls="{{ field.auto_id }}_archive" aria-expanded="{% if picker.selected or picker.query or field.errors %}true{% else %}false{% endif %}">{% include "activity/icon.html" with name="files" only %} Выбрать из архива</button> {% if field.field.inline_original %}<button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#{{ field.auto_id }}_upload" aria-controls="{{ field.auto_id }}_upload" aria-expanded="{% if field.field.inline_original.is_bound %}true{% else %}false{% endif %}">{% include "activity/icon.html" with name="plus" only %} Загрузить оригинал</button>{% endif %} <span class="small text-body-secondary" data-picker-count></span></div>
   <div class="collapse optional-archive{% if picker.selected or picker.query or field.errors %} show{% endif %}" id="{{ field.auto_id }}_archive">
   {% endif %}
   <div class="input-group input-group-sm mb-2">
@@ -18,6 +18,7 @@
   </div>
   <div id="{{ field.auto_id }}_choices">{% include "activity/picker_choices.html" %}</div>
   {% if not field.field.required %}</div>{% endif %}
+  {% if field.field.inline_original %}{% include "activity/context_original.html" with upload=field.field.inline_original slot_id=field.auto_id %}{% endif %}
   {% elif field.field.widget.allow_multiple_selected %}
   <div class="dropdown catalog-picker">
     <button class="btn form-select text-start" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-labelledby="{{ field.auto_id }}_label {{ field.auto_id }}_summary"><span id="{{ field.auto_id }}_summary" data-choice-summary>Выберите значения</span></button>

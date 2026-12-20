@@ -1,6 +1,4 @@
 """Private original registration, use and correction."""
-from hashlib import sha256
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, transaction
@@ -20,6 +18,8 @@ from .models import (
     WorkDocument,
     WorkKind,
 )
+from .originals import store_original
+from .preview import preview_type, matches_signature
 from .view_helpers import (
     action_shell,
     active,
@@ -43,48 +43,34 @@ from .view_helpers import (
 
 @login_required
 @require_GET
-def document_download(request, pk):
+def document_download(request, pk, preview=False):
     require(can_read_document(request.user))
     doc = get_object_or_404(Document, pk=pk)
+    media_type = preview_type(doc.original_name) if preview else "application/octet-stream"
+    if media_type is None:
+        return HttpResponse("Просмотр этого формата не поддерживается.", status=415, content_type="text/plain; charset=utf-8")
     try:
         stream = doc.file.open("rb")
     except OSError:
         return HttpResponse("Оригинал недоступен. Обратитесь к администратору.", status=503)
-    response = FileResponse(stream, as_attachment=True, filename=doc.original_name, content_type="application/octet-stream")
+    if preview:
+        try:
+            valid = matches_signature(media_type, stream.read(16))
+            stream.seek(0)
+        except OSError:
+            stream.close()
+            return HttpResponse("Оригинал недоступен.", status=503)
+        if not valid:
+            stream.close()
+            return HttpResponse("Формат оригинала не подтверждён.", status=415, content_type="text/plain; charset=utf-8")
+    response = FileResponse(stream, as_attachment=not preview, filename=doc.original_name, content_type=media_type)
+    response["X-Content-Type-Options"] = "nosniff"
+    if preview:
+        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        response["Referrer-Policy"] = "no-referrer"
     response["Cache-Control"] = "private, no-store"
     return response
 
-
-def store_original(form, user, previous=None):
-    """Local candidate storage only. Network durability/recovery is not admitted."""
-    upload = form.cleaned_data["file"]
-    digest = sha256()
-    size = 0
-    for chunk in upload.chunks():
-        digest.update(chunk)
-        size += len(chunk)
-    upload.seek(0)
-    doc = form.save(commit=False)
-    doc.registrar = user
-    doc.supersedes = previous
-    doc.original_name = upload.name
-    doc.sha256 = digest.hexdigest()
-    doc.size_bytes = size
-    # FileField delegates the actual name and bytes to Storage. No mutable metadata path.
-    doc.file.save(upload.name, upload, save=False)
-    copied = sha256()
-    copied_size = 0
-    with doc.file.open("rb") as stored:
-        for chunk in iter(lambda: stored.read(1024 * 1024), b""):
-            copied.update(chunk)
-            copied_size += len(chunk)
-    if copied_size != size or copied.hexdigest() != doc.sha256:
-        raise OSError("Stored original differs from upload")
-    with transaction.atomic():
-        doc.save()
-        form.save_m2m()
-        DocumentEntry.objects.create(document=doc, actor=user, kind=DocumentKindOfEntry.REGISTERED)
-    return doc
 
 
 @login_required

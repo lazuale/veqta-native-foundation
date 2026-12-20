@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
-from .access import can_read_document, eligible_assignees
+from .access import can_read_document, eligible_assignees, require
 from .models import (
     Direction,
     Document,
@@ -144,7 +144,7 @@ class CompletedWorkForm(WorkForm):
     def clean(self):
         data = super().clean()
         future_occurrence(data, "occurred_on", "occurred_at")
-        if not data.get("result") and not data.get("result_documents"):
+        if not data.get("result") and not data.get("result_documents") and not inline_has_file(self, "result_documents"):
             raise ValidationError("Укажите результат или выберите подтверждённые оригиналы.")
         return data
 
@@ -176,7 +176,7 @@ class DocumentOrTextForm(NoteForm):
 
     def clean(self):
         data = super().clean()
-        if not data.get("text") and not data.get("documents"):
+        if not data.get("text") and not data.get("documents") and not inline_has_file(self, "documents"):
             raise ValidationError("Укажите содержание или выберите подтверждённые оригиналы.")
         return data
 
@@ -221,7 +221,7 @@ class AnswerForm(OccurrenceForm):
 
     def clean(self):
         data = super().clean()
-        if not data.get("text") and not data.get("documents"):
+        if not data.get("text") and not data.get("documents") and not inline_has_file(self, "documents"):
             raise ValidationError("Укажите содержание ответа или подтверждённый оригинал.")
         return data
 
@@ -280,6 +280,44 @@ class DocumentForm(StyledForm, forms.ModelForm):
         if upload.size <= 0:
             raise ValidationError("Выберите непустой оригинал.")
         return upload
+
+
+
+class ContextOriginalForm(DocumentForm):
+    """The ordinary document form, with context supplied by the work."""
+
+    class Meta(DocumentForm.Meta):
+        fields = ["file", "document_kind", "number", "document_date", "context_note"]
+        widgets = {"document_date": date_widget()}
+
+
+def configure_inline_uploads(form, user, slots):
+    form.inline_uploads = {}
+    allowed = set()
+    for slot in slots:
+        prefix = f"new_{slot}"
+        if slot not in form.fields or not user.has_perm("activity.add_document"):
+            continue
+        allowed.add(prefix)
+        if slot == "basis":
+            form.fields[slot].label = "Основание"
+        selected = form.is_bound and (
+            form.files.get(f"{prefix}-file") is not None
+            or any(form.data.get(f"{prefix}-{name}") for name in
+                   ("document_kind", "number", "document_date", "context_note"))
+        )
+        form.inline_uploads[slot] = ContextOriginalForm(
+            form.data if selected else None, form.files if selected else None,
+            prefix=prefix, use_required_attribute=False,
+        )
+    for key in (*form.files.keys(), *form.data.keys()):
+        if key.startswith("new_") and key.partition("-")[0] not in allowed:
+            require(False)
+
+
+def inline_has_file(form, slot):
+    child = getattr(form, "inline_uploads", {}).get(slot)
+    return bool(child and child.files.get(child.add_prefix("file")) is not None)
 
 
 class AttachmentForm(StyledForm, forms.Form):
