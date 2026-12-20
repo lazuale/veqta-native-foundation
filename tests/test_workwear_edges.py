@@ -12,9 +12,9 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from catalogs import imports
 from catalogs.admin import OrganizationForm
-from personnel import imports
-from personnel.models import PersonnelImport
+from catalogs.models import PersonnelImport
 from workwear import services
 from workwear.forms import IdListField
 from workwear.models import WorkwearRequest

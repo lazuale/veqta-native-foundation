@@ -8,14 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
-from catalogs.admin import CodedCatalogAdmin
-
-from .models import WorkwearItem, WorkwearLine, WorkwearRequest
-
-
-@admin.register(WorkwearItem)
-class WorkwearItemAdmin(CodedCatalogAdmin):
-    list_display = ("name", "code", "interval_days", "is_active")
+from .models import WorkwearLine, WorkwearRequest
 
 
 class CorrectionForm(forms.ModelForm):

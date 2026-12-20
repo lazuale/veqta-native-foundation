@@ -4,25 +4,10 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
-from catalogs.models import Direction, Organization, Site
+from catalogs.models import Direction, DocumentKind, Organization, Site
 from shared.constraints import period_constraint
 
 from .naming import document_name
-
-
-class DocumentKind(models.Model):
-    """Вид оригинала определяет первую часть отображаемого имени."""
-
-    code = models.CharField("Код", max_length=64, unique=True)
-    name = models.CharField("Вид документа", max_length=255)
-    is_active = models.BooleanField("Активен", default=True)
-
-    class Meta:
-        verbose_name = "вид документа"
-        verbose_name_plural = "Виды документов"
-
-    def __str__(self):
-        return self.name
 
 
 def original_path(instance, filename):

@@ -2,13 +2,13 @@
 
 from django.urls import path
 
-from activity import document_views, views
+from activity import views
 from documents import views as archive_views
 
 app_name = "documents"
 urlpatterns = [
     path("", archive_views.document_list, name="document_list"),
-    path("new/", document_views.document_create, name="document_create"),
+    path("new/", archive_views.document_create, name="document_create"),
     path("<int:pk>/", views.document_detail, name="document_detail"),
     path(
         "<int:pk>/preview/",
@@ -21,10 +21,10 @@ urlpatterns = [
         archive_views.document_download,
         name="document_download",
     ),
-    path("<int:pk>/edit/", document_views.document_edit, name="document_edit"),
+    path("<int:pk>/edit/", archive_views.document_edit, name="document_edit"),
     path(
         "<int:previous_pk>/revision/",
-        document_views.document_create,
+        archive_views.document_create,
         name="document_revision",
     ),
 ]

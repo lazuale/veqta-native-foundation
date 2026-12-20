@@ -23,8 +23,8 @@ def can_select(user):
     return user.has_perms(
         (
             "workwear.change_workwearrequest",
-            "personnel.view_employee",
-            "workwear.view_workwearitem",
+            "catalogs.view_employee",
+            "catalogs.view_workwearitem",
         )
     )
 

@@ -10,9 +10,9 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
-from activity.models import OperationKind, Work
-from catalogs.models import Direction
-from documents.models import Document, DocumentKind
+from activity.models import Work
+from catalogs.models import Direction, DocumentKind, OperationKind
+from documents.models import Document
 
 from .test_workflows import actor, route
 

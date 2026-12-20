@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
 from shared.access import require
+from shared.forms import changed_values, current_values
 
 from .access import can_manage
 from .forms import (
@@ -28,9 +29,7 @@ from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
 from .originals import prepared_context_originals, register_context_originals
 from .view_helpers import (
     active,
-    changed_values,
     conflict,
-    current_values,
     form_page,
     form_submitted,
     lifecycle_anchor,

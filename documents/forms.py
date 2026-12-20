@@ -3,10 +3,11 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 
 from catalogs.forms import FilterForm, catalog_choices
-from catalogs.models import Direction, Organization, Site
-from shared.forms import StyledForm, date_widget
+from catalogs.models import Direction, DocumentKind, Organization, Site
+from shared.forms import StyledForm, clean_name_fields, date_widget
 
-from .models import Document, DocumentKind
+from .models import Document
+from .naming import document_name
 
 
 class DocumentForm(StyledForm, forms.ModelForm):
@@ -83,3 +84,27 @@ class DocumentFilter(FilterForm):
     document_date = forms.DateField(
         label="Дата документа", required=False, widget=date_widget()
     )
+
+
+def document_name_preview(request, form):
+    """Предпросмотр вычисляется из разрешённых реквизитов, без записи."""
+    try:
+        data = clean_name_fields(
+            request.GET, form, ("document_kind", "number", "document_date")
+        )
+        original = (
+            getattr(form.instance, "original_name", "")
+            or request.GET.get("preview_original", "")[:255]
+        )
+        return document_name(
+            data["document_kind"],
+            data["number"],
+            data["document_date"],
+            data["organizations"],
+            data["sites"],
+            data["period_start"],
+            data["period_end"],
+            original,
+        )
+    except ValidationError:
+        return ""

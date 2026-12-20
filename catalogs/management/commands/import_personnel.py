@@ -4,7 +4,7 @@ from datetime import date
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
-from personnel.imports import accept, parse
+from catalogs.imports import accept, parse
 
 
 class Command(BaseCommand):

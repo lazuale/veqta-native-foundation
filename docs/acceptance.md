@@ -52,11 +52,11 @@ python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test tests.test_workflows --noinput
 python manage.py test tests.test_context_originals --noinput
-ruff check activity accounts config catalogs documents personnel shared workwear tests manage.py
-ruff format --check activity accounts config catalogs documents personnel shared workwear tests manage.py --exclude '*/migrations/*'
+ruff check activity accounts config catalogs documents shared workwear tests manage.py
+ruff format --check activity accounts config catalogs documents shared workwear tests manage.py --exclude '*/migrations/*'
 ```
 
-CI использует coverage.py для accounts/activity/config/catalogs/documents/personnel/shared/workwear без миграций.
+CI использует coverage.py для accounts/activity/config/catalogs/documents/shared/workwear без миграций.
 Порог проверяет совокупное покрытие строк и ветвлений, не процент возможных
 бизнес-состояний. Не добавлять исключения ради процента покрытия.
 

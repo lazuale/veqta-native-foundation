@@ -1,3 +1,5 @@
+from django.db.models import Q
+
 """Данные браузерной приёмки только в одноразовой БД CI."""
 
 import json
@@ -9,15 +11,20 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 
-from catalogs.models import Organization
-from personnel.models import Employee, PersonnelImport
-from workwear.models import WorkwearItem, WorkwearRequest
+from catalogs.models import Employee, Organization, PersonnelImport, WorkwearItem
+from workwear.models import WorkwearRequest
 
 user = get_user_model().objects.create_user(
     "nf-workwear-browser", password="NF-ci-workwear-only-2026!"
 )
 user.user_permissions.add(
-    *Permission.objects.filter(content_type__app_label__in=["personnel", "workwear"])
+    *Permission.objects.filter(
+        Q(content_type__app_label="workwear")
+        | Q(
+            content_type__app_label="catalogs",
+            content_type__model__in=["employee", "personnelimport", "workwearitem"],
+        )
+    )
 )
 organization = Organization.objects.create(
     name="Синтетическая организация СИЗ", external_id="workwear-ci"

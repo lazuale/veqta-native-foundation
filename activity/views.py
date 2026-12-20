@@ -26,7 +26,7 @@ from documents.access import can_correct_document, can_read_document
 from documents.models import Document
 from documents.queries import document_match, document_queryset
 from shared.access import require
-from shared.http import fragment, page_context
+from shared.http import fragment, hx_target, page_context, safe_list_return
 
 from .access import can_manage, can_read_work
 from .forms import ControlFilter, WorkFilter
@@ -40,13 +40,7 @@ from .models import (
     WorkKind,
     WorkStatus,
 )
-from .view_helpers import (
-    change_lines,
-    hx_target,
-    lifecycle_anchor,
-    safe_list_return,
-    work_queryset,
-)
+from .view_helpers import change_lines, lifecycle_anchor, work_queryset
 
 
 def work_search(qs, term, include_documents):

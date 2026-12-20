@@ -14,18 +14,10 @@ from django.db import connection, connections
 from django.test import Client
 from django.utils import timezone
 
-from activity.models import (
-    OperationKind,
-    Request,
-    Work,
-    WorkDocument,
-    WorkEntry,
-    WorkKind,
-    WorkStatus,
-)
+from activity.models import Request, Work, WorkDocument, WorkEntry, WorkKind, WorkStatus
 from activity.views import work_search
-from catalogs.models import Direction, Organization
-from documents.models import Document, DocumentKind
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization
+from documents.models import Document
 from tests.test_workflows import actor, route
 
 

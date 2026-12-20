@@ -56,7 +56,7 @@ urlpatterns = [
     ),
     path(
         "works/<int:work_pk>/attach/<str:purpose>/new/",
-        document_views.document_create,
+        document_views.attachment_upload,
         name="attachment_upload",
     ),
     path(

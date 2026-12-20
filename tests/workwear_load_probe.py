@@ -1,3 +1,5 @@
+from django.db.models import Q
+
 """Синтетическая нагрузка СИЗ: только отдельная runtime-БД GitHub Actions."""
 
 import json
@@ -13,10 +15,9 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogs.models import Organization
-from personnel import imports
-from personnel.models import Employee
-from workwear.models import WorkwearItem, WorkwearRequest
+from catalogs import imports
+from catalogs.models import Employee, Organization, WorkwearItem
+from workwear.models import WorkwearRequest
 
 
 def measured(action):
@@ -77,7 +78,11 @@ def main():
     user = get_user_model().objects.create_user("nf-wear-load")
     user.user_permissions.add(
         *Permission.objects.filter(
-            content_type__app_label__in=["workwear", "personnel"]
+            Q(content_type__app_label="workwear")
+            | Q(
+                content_type__app_label="catalogs",
+                content_type__model__in=["employee", "personnelimport", "workwearitem"],
+            )
         )
     )
     client = Client()

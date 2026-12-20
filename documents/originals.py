@@ -3,7 +3,7 @@
 import logging
 from hashlib import sha256
 
-from django.db import transaction
+from django.db import DatabaseError, transaction
 
 from .models import DocumentEntry, DocumentKindOfEntry
 
@@ -65,3 +65,16 @@ def register_original(form, doc):
 def store_original(form, user, previous=None):
     """Самостоятельная регистрация в архиве, независимо от последующей привязки."""
     return register_original(form, prepare_original(form, user, previous))
+
+
+def register_from_form(form, user, previous=None, *, work_id=None):
+    """Сохраняет оригинал либо оставляет форму с ошибкой и неопределённый файл на сверку."""
+    try:
+        return store_original(form, user, previous)
+    except (OSError, DatabaseError) as error:
+        log_original_failure("Register original", error, work_id=work_id)
+        form.add_error(
+            None,
+            "Регистрация не подтверждена. Проверьте архив перед повтором. При недоступности обратитесь к администратору.",
+        )
+        return None

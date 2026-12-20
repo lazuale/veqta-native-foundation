@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from catalogs.forms import FilterForm, catalog_choices
-from catalogs.models import Direction, Organization, Site
+from catalogs.models import Direction, OperationKind, Organization, Site
 from documents.access import can_read_document
 from documents.forms import DocumentForm
 from documents.models import Document
@@ -14,7 +14,7 @@ from shared.forms import StyledForm as BootstrapForm
 from shared.forms import date_widget, datetime_widget
 
 from .access import eligible_assignees
-from .models import OperationKind, Priority, Request, Work, WorkStatus
+from .models import Priority, Request, Work, WorkStatus
 
 
 class StyledForm(BootstrapForm):

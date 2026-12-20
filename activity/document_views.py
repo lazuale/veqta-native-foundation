@@ -1,31 +1,24 @@
-"""Регистрация, выдача и исправление реквизитов закрытого архива оригиналов."""
+"""Связи работ с оригиналами и загрузка в контексте работы."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from documents.access import can_read_document
 from documents.forms import DocumentForm
-from documents.models import DocumentEntry, DocumentKindOfEntry
-from documents.originals import log_original_failure, store_original
-from documents.queries import document_queryset
+from documents.originals import log_original_failure, register_from_form
+from documents.views import doc_back
 from shared.access import require
+from shared.http import action_shell
 
 from .access import can_manage
 from .forms import AttachmentForm, CorrectEntryForm
 from .models import Purpose, Work, WorkDocument, WorkKind
 from .view_helpers import (
-    action_shell,
     active,
-    changed_values,
-    current_values,
-    doc_back,
-    doc_for_change,
-    document_saved,
     form_page,
     form_submitted,
     link_originals,
@@ -39,130 +32,70 @@ from .view_helpers import (
 
 @login_required
 @require_http_methods(["GET", "POST"])
-def document_create(request, previous_pk=None, work_pk=None, purpose=None):
-    """Самостоятельная регистрация, новая редакция или регистрация с последующей привязкой."""
+def attachment_upload(request, work_pk, purpose):
+    """Регистрация оригинала и последующая привязка к работе."""
     require(request.user.has_perm("documents.add_document"))
-    previous = None
-    work = None
-    initial = {}
-    if previous_pk is not None:
-        require(can_read_document(request.user))
-        previous = get_object_or_404(document_queryset(), pk=previous_pk)
-        initial = {
-            "direction": previous.direction_id,
-            "document_kind": previous.document_kind_id,
-            "organizations": [x.pk for x in previous.organizations.all()],
-            "sites": [x.pk for x in previous.sites.all()],
-        }
-    if work_pk is not None:
-        require(
-            request.user.has_perm("activity.change_work")
-            and can_read_document(request.user)
-        )
-        if purpose not in {Purpose.BASIS, Purpose.MATERIAL}:
-            raise Http404
-        work = get_object_or_404(work_queryset(), pk=work_pk)
-        initial = {
-            "direction": work.direction_id,
-            "organizations": [x.pk for x in work.organizations.all()],
-            "sites": [x.pk for x in work.sites.all()],
-            "period_start": work.period_start,
-            "period_end": work.period_end,
-        }
+    require(
+        request.user.has_perm("activity.change_work")
+        and can_read_document(request.user)
+    )
+    if purpose not in {Purpose.BASIS, Purpose.MATERIAL}:
+        raise Http404
+    work = get_object_or_404(work_queryset(), pk=work_pk)
+    initial = {
+        "direction": work.direction_id,
+        "organizations": [x.pk for x in work.organizations.all()],
+        "sites": [x.pk for x in work.sites.all()],
+        "period_start": work.period_start,
+        "period_end": work.period_end,
+    }
     form = DocumentForm(
         request.POST if request.method == "POST" else None,
         request.FILES if request.method == "POST" else None,
         initial=initial,
     )
     if request.method == "POST" and form.is_valid():
-        try:
-            doc = store_original(form, request.user, previous)
-        except (OSError, DatabaseError) as error:
-            log_original_failure("Register original", error, work_id=work_pk)
-            # Неопределённый или ошибочный результат не выдаём за успешную регистрацию.
-            # Не удаляем потенциально зарегистрированный файл и не повторяем запись вслепую.
-            form.add_error(
-                None,
-                "Регистрация не подтверждена. Проверьте архив перед повтором. При недоступности обратитесь к администратору.",
-            )
-        else:
+        doc = register_from_form(form, request.user, work_id=work_pk)
+        if doc is not None:
             # Архив уже сохранён: не отменяем регистрацию при неудаче следующей транзакции связи.
-            if work is not None:
-                try:
-                    with transaction.atomic():
-                        work = get_object_or_404(
-                            Work.objects.select_for_update(), pk=work_pk
-                        )
-                        link_originals(work, [doc], purpose)
-                        record(
-                            work,
-                            request.user,
-                            WorkKind.ATTACHED,
-                            documents=[doc],
-                            changes={"purpose": {"before": None, "after": purpose}},
-                        )
-                except (DatabaseError, Http404) as error:
-                    log_original_failure(
-                        "Attach registered original",
-                        error,
-                        work_id=work_pk,
-                        document_id=doc.pk,
+            try:
+                with transaction.atomic():
+                    work = get_object_or_404(
+                        Work.objects.select_for_update(), pk=work_pk
                     )
-                    messages.warning(
-                        request,
-                        "Оригинал зарегистрирован, связь с работой не подтверждена. Проверьте связь перед повтором.",
+                    link_originals(work, [doc], purpose)
+                    record(
+                        work,
+                        request.user,
+                        WorkKind.ATTACHED,
+                        documents=[doc],
+                        changes={"purpose": {"before": None, "after": purpose}},
                     )
-                    response = redirect(doc_back(doc, request))
-                    if action_shell(request):
-                        return HttpResponse(headers={"HX-Redirect": response.url})
-                    return response
-                return work_saved(request, work)
-            return document_saved(request, doc)
-    back = (
-        work_back(work, request)
-        if work
-        else (
-            doc_back(previous, request)
-            if previous
-            else reverse("documents:document_list")
-        )
-    )
+            except (DatabaseError, Http404) as error:
+                log_original_failure(
+                    "Attach registered original",
+                    error,
+                    work_id=work_pk,
+                    document_id=doc.pk,
+                )
+                messages.warning(
+                    request,
+                    "Оригинал зарегистрирован, связь с работой не подтверждена. Проверьте связь перед повтором.",
+                )
+                response = redirect(doc_back(doc, request))
+                if action_shell(request):
+                    return HttpResponse(headers={"HX-Redirect": response.url})
+                return response
+            return work_saved(request, work)
+    back = work_back(work, request)
     return form_page(
         request,
-        "Новая редакция" if previous else "Зарегистрировать оригинал",
+        "Зарегистрировать оригинал",
         form,
         back=back,
         work=work,
         purpose=purpose,
         attach_mode="upload",
-    )
-
-
-@login_required
-@require_http_methods(["GET", "POST"])
-@transaction.atomic
-def document_edit(request, pk):
-    """Меняет реквизиты и записывает разницу; оригинал и прежние события не трогает."""
-    doc = doc_for_change(request, pk)
-    form = DocumentForm(
-        request.POST if request.method == "POST" else None, instance=doc
-    )
-    names = [f for f in form.fields if f != "reason"]
-    before = current_values(doc, names)
-    if request.method == "POST" and form.is_valid():
-        saved = form.save()
-        changes = changed_values(before, current_values(saved, names))
-        if changes:
-            DocumentEntry.objects.create(
-                document=saved,
-                actor=request.user,
-                kind=DocumentKindOfEntry.CORRECTED,
-                text=form.cleaned_data["reason"],
-                changes=changes,
-            )
-        return document_saved(request, saved)
-    return form_page(
-        request, "Исправить реквизиты", form, document=doc, back=doc_back(doc, request)
     )
 
 

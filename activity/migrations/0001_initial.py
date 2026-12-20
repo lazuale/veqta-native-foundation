@@ -8,19 +8,6 @@ class Migration(migrations.Migration):
     dependencies = [migrations.swappable_dependency(settings.AUTH_USER_MODEL), ('catalogs', '0001_initial'), ('documents', '0001_initial')]
     operations = [
         migrations.CreateModel(
-            name='OperationKind',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('code', models.CharField(max_length=64, unique=True, verbose_name='Код')),
-                ('name', models.CharField(max_length=255, verbose_name='Вид операции')),
-                ('is_active', models.BooleanField(default=True, verbose_name='Активен')),
-            ],
-            options={
-                'verbose_name': 'вид операции',
-                'verbose_name_plural': 'Виды операций',
-            },
-        ),
-        migrations.CreateModel(
             name='Work',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -35,7 +22,7 @@ class Migration(migrations.Migration):
                 ('assignee', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='assigned_works', to=settings.AUTH_USER_MODEL, verbose_name='Ответственный')),
                 ('creator', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='created_works', to=settings.AUTH_USER_MODEL)),
                 ('direction', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='catalogs.direction', verbose_name='Направление')),
-                ('operation_kind', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='activity.operationkind', verbose_name='Вид операции')),
+                ('operation_kind', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='catalogs.operationkind', verbose_name='Вид операции')),
                 ('organizations', models.ManyToManyField(blank=True, to='catalogs.organization', verbose_name='Организации')),
                 ('sites', models.ManyToManyField(blank=True, to='catalogs.site', verbose_name='Участки')),
             ],

@@ -13,9 +13,8 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
-from catalogs.models import Organization
-from personnel.imports import accept, parse
-from personnel.models import Employee, PersonnelImport, current_employees
+from catalogs.imports import accept, parse
+from catalogs.models import Employee, Organization, PersonnelImport, current_employees
 
 
 class PersonnelTests(TestCase):

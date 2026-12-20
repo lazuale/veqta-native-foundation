@@ -13,7 +13,6 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from activity.models import (
-    OperationKind,
     Purpose,
     Request,
     RequestStatus,
@@ -22,8 +21,8 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from catalogs.models import Direction, Organization, Site
-from documents.models import Document, DocumentEntry, DocumentKind
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from documents.models import Document, DocumentEntry
 from tests.test_workflows import REGULAR, actor, anchor, route
 
 PNG = b64decode(

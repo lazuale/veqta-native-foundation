@@ -12,7 +12,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from activity.models import (
-    OperationKind,
     Request,
     RequestStatus,
     Work,
@@ -20,8 +19,8 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from catalogs.models import Direction, Organization
-from documents.models import Document, DocumentKind
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization
+from documents.models import Document
 
 
 def actor(username, *codenames, **kwargs):
@@ -567,7 +566,7 @@ class Workflows(TestCase):
 
     def test_archive_db_failure_is_not_reported_as_success(self):
         with patch(
-            "activity.document_views.DocumentEntry.objects.create",
+            "documents.views.DocumentEntry.objects.create",
             side_effect=IntegrityError("synthetic failed history"),
         ):
             response = self.client.post(

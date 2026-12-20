@@ -14,9 +14,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from activity.forms import ControlFilter, WorkFilter
-from activity.models import OperationKind, Work, WorkDocument, WorkStatus
-from catalogs.models import Direction
-from documents.models import Document, DocumentKind
+from activity.models import Work, WorkDocument, WorkStatus
+from catalogs.models import Direction, DocumentKind, OperationKind
+from documents.models import Document
 
 from .test_workflows import REGULAR, actor, anchor, route
 

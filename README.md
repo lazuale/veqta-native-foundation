@@ -18,7 +18,7 @@
 | Право доступа к объекту | [activity/access.py](activity/access.py), [documents/access.py](documents/access.py), [workwear/access.py](workwear/access.py) |
 | Управление пользователями, группами, справочниками | [accounts/admin.py](accounts/admin.py), [catalogs/admin.py](catalogs/admin.py) |
 | Разметка и оформление | [templates/](templates/), templates приложений, [desktop.css](static/veqta/desktop.css) |
-| Кадровый импорт 1С | [personnel/imports.py](personnel/imports.py), [import_personnel](personnel/management/commands/import_personnel.py) |
+| Кадровый импорт 1С | [catalogs/imports.py](catalogs/imports.py), [import_personnel](catalogs/management/commands/import_personnel.py) |
 | Заявки СИЗ, массовый подбор и коррекция | [workwear/views.py](workwear/views.py), [workwear/services.py](workwear/services.py), [workwear/admin.py](workwear/admin.py) |
 | Динамика интерфейса | [ui.js](static/veqta/ui.js) |
 

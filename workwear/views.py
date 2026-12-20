@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
-from personnel.models import Employee, PersonnelImport
+from catalogs.models import Employee, PersonnelImport
 from shared.http import fragment
 
 from . import services
@@ -346,7 +346,7 @@ def delete(request, pk):
 @require_GET
 def employee_history(request, pk):
     require_read(request.user)
-    if not request.user.has_perm("personnel.view_employee"):
+    if not request.user.has_perm("catalogs.view_employee"):
         raise PermissionDenied
     employee = get_object_or_404(Employee.objects.select_related("organization"), pk=pk)
     lines = (

@@ -1,3 +1,5 @@
+from django.db.models import Q
+
 """Проверки предметного расширения на синтетических данных PostgreSQL CI."""
 
 from concurrent.futures import ThreadPoolExecutor
@@ -14,10 +16,9 @@ from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogs.models import Organization
-from personnel.models import Employee, PersonnelImport
+from catalogs.models import Employee, Organization, PersonnelImport, WorkwearItem
 from workwear import services
-from workwear.models import WorkwearItem, WorkwearLine, WorkwearRequest
+from workwear.models import WorkwearLine, WorkwearRequest
 
 
 def fixtures():
@@ -56,7 +57,11 @@ def fixtures():
     user = get_user_model().objects.create_user("workwear-user")
     user.user_permissions.add(
         *Permission.objects.filter(
-            content_type__app_label__in=["workwear", "personnel"]
+            Q(content_type__app_label="workwear")
+            | Q(
+                content_type__app_label="catalogs",
+                content_type__model__in=["employee", "personnelimport", "workwearitem"],
+            )
         )
     )
     req = WorkwearRequest.objects.create(organization=org, created_by=user)

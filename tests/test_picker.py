@@ -1,8 +1,8 @@
 from django.test import TestCase
 
-from activity.models import OperationKind, Work, WorkDocument, WorkEntry
-from catalogs.models import Direction
-from documents.models import Document, DocumentKind
+from activity.models import Work, WorkDocument, WorkEntry
+from catalogs.models import Direction, DocumentKind, OperationKind
+from documents.models import Document
 
 from .test_workflows import REGULAR, actor, route
 
@@ -142,7 +142,7 @@ class DocumentPickerTests(TestCase):
         url = route("work_note", self.work.pk)
         headers = {"HX-Request": "true", "HX-Target": "div#action-panel-content"}
         r = self.client.get(url, headers=headers)
-        self.assertTemplateUsed(r, "activity/action_fragment.html")
+        self.assertTemplateUsed(r, "components/action_fragment.html")
         self.assertFalse(WorkEntry.objects.exists())
         r = self.client.post(url, {"text": ""}, headers=headers)
         self.assertEqual(r.status_code, 200)

@@ -71,7 +71,7 @@
           <tr>
             {% if edit %}<td><input type="checkbox" class="form-check-input" data-member value="{{ employee.pk }}" data-label="{{ employee.full_name }} · {{ employee.personnel_number }} · {{ employee.position_name }}" aria-label="Выбрать {{ employee.full_name }}"></td>{% endif %}
             <td>
-              {% if perms.personnel.view_employee %}<a class="record-link" href="{% url 'workwear:employee_history' employee.pk %}">{{ employee.full_name }}</a>{% else %}{{ employee.full_name }}{% endif %}
+              {% if perms.catalogs.view_employee %}<a class="record-link" href="{% url 'workwear:employee_history' employee.pk %}">{{ employee.full_name }}</a>{% else %}{{ employee.full_name }}{% endif %}
               <div class="text-body-secondary small">{{ employee.personnel_number }} · {{ employee.position_name }}{% if employee.department_name %} · {{ employee.department_name }}{% endif %}</div>
             </td>
             <td><div class="d-flex gap-1 flex-wrap">

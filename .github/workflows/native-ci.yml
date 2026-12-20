@@ -1,7 +1,7 @@
 name: VEQTA Native Foundation CI
 on:
   push:
-    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability, nf-tom-select, nf-native-refinement, nf-control-charts, nf-operational-readiness, feature/workwear, nf-platform-closure, nf-architecture-normalization]
+    branches: [main, nf-release, nf-ui, nf-production-cleanup, nf-maintainability, nf-tom-select, nf-native-refinement, nf-control-charts, nf-operational-readiness, feature/workwear, nf-platform-closure, nf-architecture-normalization, nf-catalog-consolidation]
   workflow_dispatch:
 
 permissions:
@@ -89,7 +89,7 @@ jobs:
           python manage.py makemigrations --check --dry-run 2>&1 | tee "$EVIDENCE/migration-check.log"
           mkdir -p "$EVIDENCE/activity/migrations"
           cp activity/migrations/*.py "$EVIDENCE/activity/migrations/"
-          for app in catalogs documents personnel workwear; do
+          for app in catalogs documents workwear; do
             mkdir -p "$EVIDENCE/$app/migrations"
             cp "$app"/migrations/*.py "$EVIDENCE/$app/migrations/"
           done
@@ -103,13 +103,13 @@ jobs:
           python -m pip install --require-hashes -r requirements-dev.lock
           python -m coverage --version | tee "$EVIDENCE/coverage-version.txt"
           ruff --version | tee "$EVIDENCE/ruff-version.txt"
-          ruff check --output-format json activity accounts config catalogs documents personnel shared workwear tests manage.py > "$EVIDENCE/ruff.json"
-          ruff format --diff activity accounts config catalogs documents personnel shared workwear tests manage.py --exclude '*/migrations/*' > "$EVIDENCE/format.diff"
+          ruff check --output-format json activity accounts config catalogs documents shared workwear tests manage.py > "$EVIDENCE/ruff.json"
+          ruff format --diff activity accounts config catalogs documents shared workwear tests manage.py --exclude '*/migrations/*' > "$EVIDENCE/format.diff"
           python manage.py check --deploy 2>&1 | tee "$EVIDENCE/deploy-check.log"
       - name: Штатные тесты Django TestCase и TransactionTestCase
         run: |
           set -o pipefail
-          python -m coverage run --branch --source=activity,accounts,config,catalogs,documents,personnel,shared,workwear --omit='*/migrations/*' manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
+          python -m coverage run --branch --source=activity,accounts,config,catalogs,documents,shared,workwear --omit='*/migrations/*' manage.py test tests --verbosity 2 --noinput 2>&1 | tee "$EVIDENCE/tests.log"
           python -m coverage json --pretty-print -o "$EVIDENCE/coverage.json"
           python -m coverage report -m --fail-under=98 | tee "$EVIDENCE/coverage.txt"
       - name: Одноразовая runtime-роль и синтетические данные

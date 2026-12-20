@@ -65,7 +65,6 @@ INSTALLED_APPS = [
     "catalogs.apps.CatalogsConfig",
     "documents.apps.DocumentsConfig",
     "activity.apps.ActivityConfig",
-    "personnel.apps.PersonnelConfig",
     "workwear.apps.WorkwearConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"

@@ -33,7 +33,7 @@ flowchart TD
 ```
 
 Полномочия Work имеют префикс `activity.`, Document — `documents.`,
-общих справочников — `catalogs.`, кадров — `personnel.`, СИЗ — `workwear.`.
+общих справочников — `catalogs.`, кадров и позиций СИЗ — `catalogs.`, заявок СИЗ — `workwear.`.
 Предметные `access.py` не вводят собственной роли или таблицы ACL: обычный ModelBackend учитывает
 прямые права, группы и superuser. Флаг is_staff сам по себе даёт только вход
 в Admin, не предметные полномочия.
@@ -86,15 +86,15 @@ GET — чтение или форма, POST — отправка с CSRF. В п
 | `/works/<int:pk>/requests/<int:request_pk>/correct/` | `activity:request_correct` | [`work_views.request_correct`](../activity/work_views.py) | GET/POST | Управление работой | Возврат исполненного запроса к ожиданию с новым фактом и anchor |
 | `/works/<int:pk>/history/<int:entry_pk>/correct/` | `activity:history_correct` | [`work_views.history_correct`](../activity/work_views.py) | GET/POST | Управление работой | Уточнить факт без изменения текущего состояния |
 | `/works/<int:pk>/attach/<str:purpose>/existing/` | `activity:attachment_create` | [`document_views.attachment_create`](../activity/document_views.py) | GET/POST | change_work и чтение архива | Выбрать существующий оригинал, основание/материал |
-| `/works/<int:work_pk>/attach/<str:purpose>/new/` | `activity:attachment_upload` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | change_work, чтение архива и add_document | Зарегистрировать оригинал, затем привязать |
+| `/works/<int:work_pk>/attach/<str:purpose>/new/` | `activity:attachment_upload` | [`document_views.attachment_upload`](../activity/document_views.py) | GET/POST | change_work, чтение архива и add_document | Зарегистрировать оригинал, затем привязать |
 | `/works/<int:pk>/attachment/<int:link_pk>/correct/` | `activity:attachment_correct` | [`document_views.attachment_correct`](../activity/document_views.py) | GET/POST | Управление работой и чтение архива | Исправить текущую связь с сохранением факта |
 | `/documents/` | `documents:document_list` | [`views.document_list`](../documents/views.py) | GET | Чтение архива | Реестр оригиналов |
-| `/documents/new/` | `documents:document_create` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | add_document | Самостоятельная регистрация оригинала |
+| `/documents/new/` | `documents:document_create` | [`views.document_create`](../documents/views.py) | GET/POST | add_document | Самостоятельная регистрация оригинала |
 | `/documents/<int:pk>/` | `documents:document_detail` | [`views.document_detail`](../activity/views.py) | GET | Чтение архива | Реквизиты, редакции, история; работы видны при праве чтения работ |
 | `/documents/<int:pk>/preview/` | `documents:document_preview` | [`views.document_download`](../documents/views.py) | GET | Чтение архива | Закрытый inline PDF или поддерживаемое изображение с проверкой сигнатуры |
 | `/documents/<int:pk>/download/` | `documents:document_download` | [`views.document_download`](../documents/views.py) | GET | Чтение архива | Закрытая выдача байтов оригинала |
-| `/documents/<int:pk>/edit/` | `documents:document_edit` | [`document_views.document_edit`](../activity/document_views.py) | GET/POST | Коррекция реквизитов архива | Изменение реквизитов без замены оригинала |
-| `/documents/<int:previous_pk>/revision/` | `documents:document_revision` | [`document_views.document_create`](../activity/document_views.py) | GET/POST | add_document и чтение архива | Новая запись с ссылкой на предыдущую редакцию |
+| `/documents/<int:pk>/edit/` | `documents:document_edit` | [`views.document_edit`](../documents/views.py) | GET/POST | Коррекция реквизитов архива | Изменение реквизитов без замены оригинала |
+| `/documents/<int:previous_pk>/revision/` | `documents:document_revision` | [`views.document_create`](../documents/views.py) | GET/POST | add_document и чтение архива | Новая запись с ссылкой на предыдущую редакцию |
 | `/control/` | `activity:control` | [`views.control`](../activity/views.py) | GET | Чтение работ и read_control | Счётчики и детализация без дублирования работ по запросам |
 
 Для просмотра существующего оригинала и привязки дополнительно проверяется
@@ -118,10 +118,10 @@ change_work и чтении архива. Право add_work само по се
 | /workwear/<int:pk>/remove/ | remove | POST | change_workwearrequest; изменение черновика |
 | /workwear/<int:pk>/register/ | register | POST | change_workwearrequest; регистрация непустой заявки |
 | /workwear/<int:pk>/delete/ | delete | POST | Чтение + delete_workwearrequest; только черновик |
-| /workwear/employees/<int:pk>/history/ | employee_history | GET | Чтение + personnel.view_employee; зарегистрированные строки |
+| /workwear/employees/<int:pk>/history/ | employee_history | GET | Чтение + catalogs.view_employee; зарегистрированные строки |
 
 Чтение — view_workwearrequest или change_workwearrequest; подбор —
-change_workwearrequest + personnel.view_employee + view_workwearitem.
+change_workwearrequest + catalogs.view_employee + catalogs.view_workwearitem.
 Обработчики: [workwear/views.py](../workwear/views.py).
 Ошибки предметной формы возвращаются в карточку, успешная запись — редирект
 (удаление строк через HTMX возвращает обновлённую карточку).

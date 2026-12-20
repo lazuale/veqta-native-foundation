@@ -12,8 +12,8 @@ from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from activity.models import OperationKind, Request, RequestStatus, Work, WorkStatus
-from catalogs.models import Direction, Organization
+from activity.models import Request, RequestStatus, Work, WorkStatus
+from catalogs.models import Direction, OperationKind, Organization
 from shared.http import page_context
 
 from .test_workflows import actor, route

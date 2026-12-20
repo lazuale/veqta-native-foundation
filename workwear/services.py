@@ -5,9 +5,9 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
-from personnel.models import current_employees
+from catalogs.models import WorkwearItem, current_employees
 
-from .models import WorkwearItem, WorkwearLine, WorkwearRequest
+from .models import WorkwearLine, WorkwearRequest
 
 
 def lock_draft(request_id):

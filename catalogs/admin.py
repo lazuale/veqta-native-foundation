@@ -1,7 +1,16 @@
 from django import forms
 from django.contrib import admin
 
-from .models import Direction, Organization, Site
+from .models import (
+    Direction,
+    DocumentKind,
+    Employee,
+    OperationKind,
+    Organization,
+    PersonnelImport,
+    Site,
+    WorkwearItem,
+)
 
 
 class CatalogAdmin(admin.ModelAdmin):
@@ -48,3 +57,45 @@ class OrganizationAdmin(CatalogAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         return ("external_id",) if obj and obj.external_id else ()
+
+
+class ImportedAdmin(admin.ModelAdmin):
+    """Кадровые данные меняются импортом, а не произвольной правкой справочника."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Employee)
+class EmployeeAdmin(ImportedAdmin):
+    list_display = (
+        "full_name",
+        "personnel_number",
+        "organization",
+        "position_name",
+        "department_name",
+        "last_seen_import",
+    )
+    search_fields = ("full_name", "personnel_number")
+    list_filter = ("organization",)
+    list_select_related = ("organization", "last_seen_import")
+
+
+@admin.register(PersonnelImport)
+class PersonnelImportAdmin(ImportedAdmin):
+    list_display = ("source_date", "accepted_at", "employee_count")
+
+
+@admin.register(WorkwearItem)
+class WorkwearItemAdmin(CodedCatalogAdmin):
+    list_display = ("name", "code", "interval_days", "is_active")
+
+
+admin.site.register(OperationKind, CodedCatalogAdmin)
+admin.site.register(DocumentKind, CodedCatalogAdmin)

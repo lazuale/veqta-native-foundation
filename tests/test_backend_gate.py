@@ -19,7 +19,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from activity.models import (
-    OperationKind,
     Purpose,
     Request,
     RequestStatus,
@@ -30,8 +29,8 @@ from activity.models import (
     WorkStatus,
 )
 from activity.view_helpers import request_anchor
-from catalogs.models import Direction, Organization, Site
-from documents.models import Document, DocumentEntry, DocumentKind
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from documents.models import Document, DocumentEntry
 
 from .test_workflows import REGULAR, actor, anchor, route
 
@@ -1421,8 +1420,8 @@ class BackendGate(TestCase):
                 self.assertEqual(self.client.get(url).status_code, want)
         for model, obj in (
             ("catalogs_direction", self.direction),
-            ("activity_operationkind", self.op),
-            ("documents_documentkind", self.dk),
+            ("catalogs_operationkind", self.op),
+            ("catalogs_documentkind", self.dk),
             ("catalogs_organization", self.org),
             ("catalogs_site", self.site),
         ):

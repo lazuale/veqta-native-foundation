@@ -2,27 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-
-class WorkwearItem(models.Model):
-    """Каталог запрашиваемых СИЗ. Интервал не является сроком фактической выдачи."""
-
-    code = models.CharField("Код", max_length=64, unique=True)
-    name = models.CharField("Наименование", max_length=255)
-    interval_days = models.PositiveIntegerField("Контрольный интервал, дней")
-    is_active = models.BooleanField("Активна", default=True)
-
-    class Meta:
-        verbose_name = "позиция СИЗ"
-        verbose_name_plural = "Позиции СИЗ"
-        ordering = ["name", "pk"]
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(interval_days__gt=0), name="workwear_interval_positive"
-            ),
-        ]
-
-    def __str__(self):
-        return self.name
+from catalogs.models import WorkwearItem
 
 
 class WorkwearRequest(models.Model):
@@ -89,7 +69,7 @@ class WorkwearLine(models.Model):
         verbose_name="Заявка",
     )
     employee = models.ForeignKey(
-        "personnel.Employee", on_delete=models.PROTECT, verbose_name="Сотрудник"
+        "catalogs.Employee", on_delete=models.PROTECT, verbose_name="Сотрудник"
     )
     item = models.ForeignKey(
         WorkwearItem, on_delete=models.PROTECT, verbose_name="Позиция СИЗ"

@@ -4,9 +4,9 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from catalogs.models import Organization
+from catalogs.models import Organization, WorkwearItem
 
-from .models import WorkwearItem, WorkwearRequest
+from .models import WorkwearRequest
 from .services import eligible
 
 

@@ -1,4 +1,7 @@
 from django.core.paginator import Paginator
+from django.shortcuts import render
+from django.urls import reverse
+from django.utils.cache import patch_vary_headers
 
 
 def page_context(request, qs, size=25):
@@ -18,3 +21,71 @@ def fragment(request):
         request.headers.get("HX-Request") == "true"
         and request.headers.get("HX-History-Restore-Request") != "true"
     )
+
+
+def hx_target(request):
+    """История браузера требует полной страницы, даже при наличии HX-Request."""
+    if (
+        request.headers.get("HX-Request") != "true"
+        or request.headers.get("HX-History-Restore-Request") == "true"
+    ):
+        return ""
+    # HTMX 4 передаёт селектор, например div#action-panel-content.
+    return request.headers.get("HX-Target", "").rsplit("#", 1)[-1]
+
+
+def action_shell(request):
+    """Разрешены только два контейнера действий; произвольный ID не создаёт панель."""
+    target = hx_target(request)
+    return (
+        target.removesuffix("-content")
+        if target in {"action-panel-content", "action-modal-content"}
+        else ""
+    )
+
+
+def variant(response):
+    """Разделяет варианты ответа в HTTP-кешах по заголовкам HTMX."""
+    patch_vary_headers(
+        response, ("HX-Request", "HX-Target", "HX-History-Restore-Request")
+    )
+    return response
+
+
+def safe_list_return(request, list_name):
+    """Принимает только локальный адрес доступного пользователю реестра."""
+    allowed = reverse(list_name)
+    target = request.GET.get("return", "")
+    registries = []
+    if any(
+        request.user.has_perm(p) for p in ("activity.view_work", "activity.change_work")
+    ):
+        registries.append(reverse("activity:work_list"))
+    if any(
+        request.user.has_perm(p)
+        for p in ("documents.view_document", "documents.change_document")
+    ):
+        registries.append(reverse("documents:document_list"))
+    return (
+        target
+        if any(target == path or target.startswith(path + "?") for path in registries)
+        else allowed
+    )
+
+
+def form_response(request, title, form, *, back, **context):
+    """Общая страница или Bootstrap-панель формы; предметный ввод готовит вызывающее представление."""
+    shell = action_shell(request)
+    return variant(
+        render(
+            request,
+            "components/action_fragment.html" if shell else "components/form.html",
+            {"title": title, "form": form, "back": back, "shell": shell, **context},
+        )
+    )
+
+
+def preview_response(request, value):
+    response = render(request, "components/name_preview.html", {"preview": value})
+    response["Cache-Control"] = "private, no-store"
+    return variant(response)

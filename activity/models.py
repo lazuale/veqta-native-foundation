@@ -2,26 +2,11 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from catalogs.models import Direction, Organization, Site
+from catalogs.models import Direction, OperationKind, Organization, Site
 from documents.models import Document
 from shared.constraints import period_constraint
 
 from .naming import work_name
-
-
-class OperationKind(models.Model):
-    """Вид операции участвует в названии работы; code не является её названием."""
-
-    code = models.CharField("Код", max_length=64, unique=True)
-    name = models.CharField("Вид операции", max_length=255)
-    is_active = models.BooleanField("Активен", default=True)
-
-    class Meta:
-        verbose_name = "вид операции"
-        verbose_name_plural = "Виды операций"
-
-    def __str__(self):
-        return self.name
 
 
 class WorkStatus(models.TextChoices):

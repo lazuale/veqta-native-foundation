@@ -11,17 +11,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 
-from activity.models import (
-    OperationKind,
-    Request,
-    Work,
-    WorkDocument,
-    WorkEntry,
-    WorkKind,
-    WorkStatus,
-)
-from catalogs.models import Direction, Organization, Site
-from documents.models import Document, DocumentKind
+from activity.models import Request, Work, WorkDocument, WorkEntry, WorkKind, WorkStatus
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from documents.models import Document
 
 user = get_user_model().objects.create_user(
     "nf-browser",

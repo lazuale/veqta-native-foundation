@@ -1,6 +1,6 @@
 """Общие вспомогательные функции представлений, форм и истории."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 from urllib.parse import urlencode
 
 from django import forms
@@ -12,18 +12,24 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.cache import patch_vary_headers
 
-from catalogs.models import Direction, Organization, Site
-from documents.access import can_correct_document, can_read_document
-from documents.models import Document, DocumentKind
-from documents.naming import document_name
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from documents.forms import document_name_preview
+from documents.models import Document
 from documents.queries import document_match
 from shared.access import require
+from shared.forms import clean_name_fields
+from shared.http import (
+    action_shell,
+    form_response,
+    hx_target,
+    preview_response,
+    safe_list_return,
+    variant,
+)
 
 from .access import can_read_work
 from .models import (
-    OperationKind,
     Priority,
     Purpose,
     Work,
@@ -51,19 +57,6 @@ def work_for_change(request, pk, *, lock=True):
         else Work.objects.all()
     )
     return get_object_or_404(qs, pk=pk)
-
-
-def doc_for_change(request, pk):
-    """Проверяет право изменения и принадлежность регистрации либо право коррекции архива."""
-    require(request.user.has_perm("documents.change_document"))
-    qs = (
-        Document.objects.select_for_update()
-        if request.method == "POST"
-        else Document.objects.all()
-    )
-    doc = get_object_or_404(qs, pk=pk)
-    require(can_correct_document(request.user, doc))
-    return doc
 
 
 def active(work):
@@ -144,69 +137,19 @@ def prepare_document_choices(form, data, *, picker_field=None):
         }
 
 
-def hx_target(request):
-    """История браузера требует полной страницы, даже при наличии HX-Request."""
-    if (
-        request.headers.get("HX-Request") != "true"
-        or request.headers.get("HX-History-Restore-Request") == "true"
-    ):
-        return ""
-    # HTMX 4 передаёт селектор, например div#action-panel-content.
-    return request.headers.get("HX-Target", "").rsplit("#", 1)[-1]
-
-
-def action_shell(request):
-    """Разрешены только два контейнера действий; произвольный ID не создаёт панель."""
-    target = hx_target(request)
-    return (
-        target.removesuffix("-content")
-        if target in {"action-panel-content", "action-modal-content"}
-        else ""
-    )
-
-
-def variant(response):
-    """Разделяет варианты ответа в HTTP-кешах по заголовкам HTMX."""
-    patch_vary_headers(
-        response, ("HX-Request", "HX-Target", "HX-History-Restore-Request")
-    )
-    return response
-
-
 def name_preview(request, form):
     """Только чтение: проверяем существующие разрешённые значения справочников."""
-    data = request.GET
-    names = ("direction", "organizations", "sites", "period_start", "period_end")
-    is_work = "operation_kind" in form.fields
-    names += (
-        ("operation_kind",) if is_work else ("document_kind", "number", "document_date")
-    )
+    if "operation_kind" not in form.fields:
+        return document_name_preview(request, form)
     try:
-        cleaned = {}
-        for name in names:
-            field = form.fields[name]
-            value = (
-                data.getlist(name)
-                if isinstance(field, forms.ModelMultipleChoiceField)
-                else data.get(name)
-            )
-            cleaned[name] = field.clean(value)
-        start, end = cleaned["period_start"], cleaned["period_end"]
-        if bool(start) != bool(end) or (start and start > end):
-            raise ValidationError("Неполный период")
-        context = (cleaned["organizations"], cleaned["sites"], start, end)
-        if is_work:
-            return work_name(cleaned["operation_kind"], cleaned["direction"], *context)
-        original = (
-            getattr(form.instance, "original_name", "")
-            or data.get("preview_original", "")[:255]
-        )
-        return document_name(
-            cleaned["document_kind"],
-            cleaned["number"],
-            cleaned["document_date"],
-            *context,
-            original,
+        cleaned = clean_name_fields(request.GET, form, ("operation_kind",))
+        return work_name(
+            cleaned["operation_kind"],
+            cleaned["direction"],
+            cleaned["organizations"],
+            cleaned["sites"],
+            cleaned["period_start"],
+            cleaned["period_end"],
         )
     except ValidationError:
         return ""
@@ -238,13 +181,7 @@ def form_page(
             "document_kind",
         }.intersection(form.fields):
             raise Http404
-        response = render(
-            request,
-            "activity/name_preview.html",
-            {"preview": name_preview(request, form)},
-        )
-        response["Cache-Control"] = "private, no-store"
-        return variant(response)
+        return preview_response(request, name_preview(request, form))
     picker_field = (
         request.GET.get("_picker")
         if request.method == "GET" and hx_target(request)
@@ -267,46 +204,23 @@ def form_page(
         return variant(
             render(request, "activity/picker_choices.html", {"field": field})
         )
-    shell = action_shell(request)
-    return variant(
-        render(
-            request,
-            "activity/action_fragment.html" if shell else "activity/form.html",
-            {
-                "title": title,
-                "form": form,
-                "back": back,
-                "work": work,
-                "document": document,
-                "submit_label": submit_label,
-                "danger": danger,
-                "shell": shell,
-                "related_request": related_request,
-                "entry": entry,
-                "purpose": purpose,
-                "purposes": (("basis", "Основание"), ("material", "Материал")),
-                "attach_mode": attach_mode,
-                "list_return": safe_list_return(request, "activity:work_list"),
-                "picker_navigation": request.method == "POST"
-                and "_document_picker" in request.POST,
-            },
-        )
-    )
-
-
-def safe_list_return(request, list_name):
-    """Принимает только локальный адрес доступного пользователю реестра."""
-    allowed = reverse(list_name)
-    target = request.GET.get("return", "")
-    registries = []
-    if can_read_work(request.user):
-        registries.append(reverse("activity:work_list"))
-    if can_read_document(request.user):
-        registries.append(reverse("documents:document_list"))
-    return (
-        target
-        if any(target == path or target.startswith(path + "?") for path in registries)
-        else allowed
+    return form_response(
+        request,
+        title,
+        form,
+        back=back,
+        work=work,
+        document=document,
+        submit_label=submit_label,
+        danger=danger,
+        related_request=related_request,
+        entry=entry,
+        purpose=purpose,
+        purposes=(("basis", "Основание"), ("material", "Материал")),
+        attach_mode=attach_mode,
+        list_return=safe_list_return(request, "activity:work_list"),
+        picker_navigation=request.method == "POST"
+        and "_document_picker" in request.POST,
     )
 
 
@@ -317,16 +231,6 @@ def work_back(work, request):
         path
         + "?"
         + urlencode({"return": safe_list_return(request, "activity:work_list")})
-    )
-
-
-def doc_back(document, request):
-    """Ссылка на оригинал с адресом исходного разрешённого реестра."""
-    path = reverse("documents:document_detail", args=[document.pk])
-    return (
-        path
-        + "?"
-        + urlencode({"return": safe_list_return(request, "documents:document_list")})
     )
 
 
@@ -342,16 +246,6 @@ def work_saved(request, work):
     return (
         redirect(work_back(work, request))
         if can_read_work(request.user)
-        else redirect("home")
-    )
-
-
-def document_saved(request, document):
-    """После записи ведёт в разрешённую карточку либо на домашний маршрут."""
-    messages.success(request, "Документ зарегистрирован или уточнён.")
-    return (
-        redirect(doc_back(document, request))
-        if can_read_document(request.user)
         else redirect("home")
     )
 
@@ -441,33 +335,6 @@ def request_anchor(item):
         .first()
         or 0
     )
-
-
-def current_values(obj, names):
-    """Снимок реквизитов для журнала изменений: ID, даты и моменты в UTC."""
-    values = {}
-    for name in names:
-        value = getattr(obj, name)
-        if hasattr(value, "all"):
-            values[name] = sorted(value.values_list("pk", flat=True))
-        elif hasattr(value, "pk"):
-            values[name] = value.pk
-        elif isinstance(value, datetime):
-            values[name] = value.astimezone(UTC).isoformat()
-        elif hasattr(value, "isoformat"):
-            values[name] = value.isoformat()
-        else:
-            values[name] = value
-    return values
-
-
-def changed_values(before, after):
-    """В историю попадают только изменившиеся поля в формате before/after."""
-    return {
-        name: {"before": before[name], "after": value}
-        for name, value in after.items()
-        if before[name] != value
-    }
 
 
 def change_lines(entries, *, show_docs=True):

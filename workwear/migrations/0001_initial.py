@@ -7,26 +7,9 @@ class Migration(migrations.Migration):
     initial = True
     dependencies = [
         ("catalogs", "0001_initial"),
-        ("personnel", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
     operations = [
-        migrations.CreateModel(
-            name="WorkwearItem",
-            fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("code", models.CharField("Код", max_length=64, unique=True)),
-                ("name", models.CharField("Наименование", max_length=255)),
-                ("interval_days", models.PositiveIntegerField("Контрольный интервал, дней")),
-                ("is_active", models.BooleanField("Активна", default=True)),
-            ],
-            options={
-                "verbose_name": "позиция СИЗ",
-                "verbose_name_plural": "Позиции СИЗ",
-                "ordering": ["name", "pk"],
-                "constraints": [models.CheckConstraint(condition=models.Q(interval_days__gt=0), name="workwear_interval_positive")],
-            },
-        ),
         migrations.CreateModel(
             name="WorkwearRequest",
             fields=[
@@ -54,8 +37,8 @@ class Migration(migrations.Migration):
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("request", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="workwear.workwearrequest", related_name="lines", verbose_name="Заявка")),
-                ("employee", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="personnel.employee", verbose_name="Сотрудник")),
-                ("item", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="workwear.workwearitem", verbose_name="Позиция СИЗ")),
+                ("employee", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="catalogs.employee", verbose_name="Сотрудник")),
+                ("item", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="catalogs.workwearitem", verbose_name="Позиция СИЗ")),
             ],
             options={
                 "verbose_name": "строка заявки",

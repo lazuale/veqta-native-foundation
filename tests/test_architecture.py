@@ -10,18 +10,28 @@ class ArchitectureTests(TestCase):
     def test_model_ownership(self):
         expected = {
             "accounts": {"User"},
-            "catalogs": {"Direction", "Organization", "Site"},
-            "documents": {"Document", "DocumentKind", "DocumentEntry"},
-            "activity": {
+            "catalogs": {
+                "Direction",
+                "Organization",
+                "Site",
                 "OperationKind",
-                "Work",
-                "Request",
-                "WorkDocument",
-                "WorkEntry",
+                "DocumentKind",
+                "WorkwearItem",
+                "PersonnelImport",
+                "Employee",
             },
-            "personnel": {"Employee", "PersonnelImport"},
-            "workwear": {"WorkwearItem", "WorkwearRequest", "WorkwearLine"},
+            "documents": {"Document", "DocumentEntry"},
+            "activity": {"Work", "Request", "WorkDocument", "WorkEntry"},
+            "workwear": {"WorkwearRequest", "WorkwearLine"},
         }
+        self.assertEqual(
+            {
+                app.label
+                for app in apps.get_app_configs()
+                if not app.name.startswith("django.")
+            },
+            set(expected),
+        )
         for label, names in expected.items():
             self.assertEqual(
                 {m.__name__ for m in apps.get_app_config(label).get_models()}, names
@@ -29,6 +39,11 @@ class ArchitectureTests(TestCase):
         for model, owner in (
             ("document", "documents"),
             ("organization", "catalogs"),
+            ("employee", "catalogs"),
+            ("workwearitem", "catalogs"),
+            ("operationkind", "catalogs"),
+            ("documentkind", "catalogs"),
+            ("personnelimport", "catalogs"),
             ("work", "activity"),
         ):
             self.assertEqual(
@@ -50,3 +65,12 @@ class ArchitectureTests(TestCase):
         ):
             self.assertEqual(reverse(name, args=args), path)
             self.assertEqual(resolve(path).view_name, name)
+
+    def test_archive_operation_owners(self):
+        for name, args, owner in (
+            ("documents:document_create", [], "documents.views"),
+            ("documents:document_revision", [1], "documents.views"),
+            ("documents:document_edit", [1], "documents.views"),
+            ("activity:attachment_upload", [1, "basis"], "activity.document_views"),
+        ):
+            self.assertEqual(resolve(reverse(name, args=args)).func.__module__, owner)

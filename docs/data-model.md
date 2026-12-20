@@ -2,7 +2,7 @@
 
 Источник схемы — модели и миграции [activity](../activity/models.py), [catalogs](../catalogs/models.py),
 [documents](../documents/models.py),
-[personnel](../personnel/models.py) и [workwear](../workwear/models.py).
+[workwear](../workwear/models.py).
 Названия таблиц следуют стандартному соглашению Django.
 
 ## Предметные связи
@@ -52,8 +52,8 @@ erDiagram
 | Модель | Физическая таблица | Назначение |
 | --- | --- | --- |
 | Direction | catalogs_direction | Направление работ и архива |
-| OperationKind | activity_operationkind | Вид операции |
-| DocumentKind | documents_documentkind | Вид документа |
+| OperationKind | catalogs_operationkind | Вид операции |
+| DocumentKind | catalogs_documentkind | Вид документа |
 | Organization | catalogs_organization | Организация |
 | Site | catalogs_site | Участок |
 | Work | activity_work | Текущее состояние и реквизиты работы |
@@ -62,9 +62,9 @@ erDiagram
 | WorkDocument | activity_workdocument | Текущая связь оригинала и работы с назначением |
 | WorkEntry | activity_workentry | Факт действия, ссылки на оригиналы, уточнения |
 | DocumentEntry | documents_documententry | Регистрация или исправление реквизитов оригинала |
-| PersonnelImport | personnel_personnelimport | Принятая полная кадровая выгрузка |
-| Employee | personnel_employee | Идентичность и текущие кадровые сведения |
-| WorkwearItem | workwear_workwearitem | Каталог СИЗ и контрольный интервал |
+| PersonnelImport | catalogs_personnelimport | Принятая полная кадровая выгрузка |
+| Employee | catalogs_employee | Идентичность и текущие кадровые сведения |
+| WorkwearItem | catalogs_workwearitem | Каталог СИЗ и контрольный интервал |
 | WorkwearRequest | workwear_workwearrequest | Черновик или зарегистрированный факт заявки |
 | WorkwearLine | workwear_workwearline | Позиция СИЗ для сотрудника |
 
