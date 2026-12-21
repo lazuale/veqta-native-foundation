@@ -68,7 +68,7 @@ def main():
         raise RuntimeError("Нагрузочная проба допущена только в одноразовом CI.")
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_database(), current_user")
-        if cursor.fetchone() != ("veqta_nf", "veqta_nf_runtime"):
+        if cursor.fetchone() != ("veqta_dev", "veqta_dev_runtime"):
             raise RuntimeError("Неверная БД или роль.")
 
     today = timezone.localdate()
