@@ -23,7 +23,7 @@
             <h2 class="mb-0">
               Сотрудники
             </h2>
-            <button class="btn btn-link btn-sm" type="button" data-clear-people data-js-only>
+            <button class="d-none btn btn-link btn-sm" type="button" data-clear-people data-js-only>
               Очистить подбор
             </button>
           </header>
@@ -49,16 +49,16 @@
           </div>
           <div class="border-top">
             <button type="button"
-                    class="btn btn-link selection-toggle rounded-0 w-100 text-start d-flex align-items-center gap-2 p-3"
+                    class="d-none btn btn-link rounded-0 w-100 text-start d-flex align-items-center gap-2 p-3"
                     data-bs-toggle="collapse"
                     data-bs-target="#pick-paste"
                     aria-controls="pick-paste"
-                    aria-expanded="{% if selection.paste.value %}true{% else %}false{% endif %}">
+                    aria-expanded="{% if selection.paste.value %}true{% else %}false{% endif %}" data-js-only>
                       {% include "components/icon.html" with name="clipboard-list" only %}
               <span class="flex-grow-1">Вставить список из Excel</span>
                 {% include "components/icon.html" with name="chevron-down" only %}
             </button>
-            <div class="collapse{% if selection.paste.value %} show{% endif %}" id="pick-paste">
+            <div data-collapse-fallback class="{% if selection.paste.value %} show{% endif %}" id="pick-paste">
               <div class="px-3 pb-3">
                 <label class="form-label" for="{{ selection.paste.id_for_label }}">
                   {{ selection.paste.label }}
@@ -72,16 +72,16 @@
           </div>
           <div class="border-top">
             <button type="button"
-                    class="btn btn-link selection-toggle rounded-0 w-100 text-start d-flex align-items-center gap-2 p-3"
+                    class="d-none btn btn-link rounded-0 w-100 text-start d-flex align-items-center gap-2 p-3"
                     data-bs-toggle="collapse"
                     data-bs-target="#pick-group"
                     aria-controls="pick-group"
-                    aria-expanded="{% if selection.group.value %}true{% else %}false{% endif %}">
+                    aria-expanded="{% if selection.group.value %}true{% else %}false{% endif %}" data-js-only>
                       {% include "components/icon.html" with name="user-round" only %}
               <span class="flex-grow-1">Подобрать по группе</span>
                 {% include "components/icon.html" with name="chevron-down" only %}
             </button>
-            <div class="collapse{% if selection.group.value %} show{% endif %}" id="pick-group">
+            <div data-collapse-fallback class="{% if selection.group.value %} show{% endif %}" id="pick-group">
               <div class="px-3 pb-3">
                 <div class="form-check mb-3">
                   {{ selection.group }}
@@ -123,7 +123,7 @@
             </div>
           </div>
           <div class="card-footer d-flex align-items-center justify-content-end gap-2">
-            <span id="workwear-preview-loading" class="htmx-indicator small text-body-secondary" role="status"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Проверяем…</span>
+            <span id="workwear-preview-loading" class="d-none htmx-indicator small text-body-secondary" role="status" data-js-only><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Проверяем…</span>
             <button class="btn btn-outline-primary" data-preview-retry type="submit">
               Проверить подбор
             </button>

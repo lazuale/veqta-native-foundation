@@ -2,7 +2,6 @@
    Bootstrap управляет панелями, Tom Select — выбором справочников. */
 (() => {
   if (!window.bootstrap) return;
-  document.documentElement.classList.remove("no-js");
 
   function updateArchive(section) {
     const counter = section.parentElement.querySelector("[data-picker-count]");
@@ -66,6 +65,23 @@
   }
   // Фрагменты HTMX заменяют DOM; новые поля получают ту же настройку, без повторного оборачивания.
   function initialize(root) {
+    root.querySelectorAll("[data-js-only].d-none").forEach(element => {
+      element.classList.remove("d-none");
+      element.removeAttribute("data-js-only");
+    });
+    root.querySelectorAll("[data-dropdown-fallback]").forEach(menu => {
+      menu.classList.remove("show", "position-static");
+      menu.removeAttribute("data-dropdown-fallback");
+    });
+    root.querySelectorAll("[data-collapse-fallback]").forEach(panel => {
+      panel.classList.add("collapse");
+      panel.removeAttribute("data-collapse-fallback");
+    });
+    root.querySelectorAll("[data-modal-fallback]").forEach(dialog => {
+      dialog.classList.remove("d-block", "position-static");
+      dialog.classList.add("fade");
+      dialog.removeAttribute("data-modal-fallback");
+    });
     root.querySelectorAll("select[data-searchable-select]").forEach(enhanceSelect);
     root.querySelectorAll(".optional-archive").forEach(updateArchive);
     root.querySelectorAll(".context-original").forEach(updateUpload);

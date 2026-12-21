@@ -1,4 +1,6 @@
 @use "sass:map";
+
+@use "sass:meta";
 // Штатная последовательность импортов Bootstrap 5.3.9.
 // Один CSS-файл, сгенерированный из исходников, без второй темы.
 @import "bootstrap/scss/functions";
@@ -44,24 +46,7 @@
 @import "bootstrap/scss/placeholders";
 @import "bootstrap/scss/helpers";
 
-// Общие размеры содержимого расширяют штатные утилиты, не создавая новые компоненты.
-$utilities: map.merge($utilities, (
-  "width": map.merge(map.get($utilities, "width"), (
-    values: map.merge(map.get(map.get($utilities, "width"), "values"), (
-      12: 12%, 13: 13%, 14: 14%, 16: 16%, 17: 17%,
-      29: 29%, 35: 35%, 42: 42%, 3rem: 3rem
-    ))
-  )),
-  "min-width": (property: min-width, class: min-w, values: (0: 0)),
-  "min-height": (property: min-height, class: min-h, values: (0: 0)),
-  "max-width": map.merge(map.get($utilities, "max-width"), (
-    values: map.merge(map.get(map.get($utilities, "max-width"), "values"), (
-      form: 900px, login: 380px, readable: 78ch
-    ))
-  )),
-  "top": map.merge(map.get($utilities, "top"), (
-    values: map.merge(map.get(map.get($utilities, "top"), "values"), (gap: 1rem))
-  ))
-));
+// Официальная тема Bootstrap 5 для поля поиска по справочникам.
+@include meta.load-css("../static/veqta/vendor/tom-select/2.7.0/tom-select.bootstrap5.min.css");
+@import "utilities";
 @import "bootstrap/scss/utilities/api";
-@import "layout";

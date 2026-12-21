@@ -1,8 +1,20 @@
 from django import forms
 
 
+class BootstrapBoundField(forms.BoundField):
+    def build_widget_attrs(self, attrs, widget=None):
+        widget = widget or self.field.widget
+        attrs = super().build_widget_attrs(attrs, widget)
+        if attrs.get("aria-invalid") == "true":
+            classes = attrs.get("class", widget.attrs.get("class", ""))
+            attrs["class"] = f"{classes} is-invalid".strip()
+        return attrs
+
+
 class StyledForm:
     """Только оформление обычных полей Django средствами Bootstrap."""
+
+    bound_field_class = BootstrapBoundField
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -1,5 +1,5 @@
 {# При GET HTMX обновляются только варианты. Без JS _document_picker возвращает форму без записи. #}
-<div class="picker-options"
+<div class="picker-options{% if field.field.widget.allow_multiple_selected %} mh-16rem overflow-y-auto{% endif %}"
      {% if field.field.widget.allow_multiple_selected %}role="group" aria-labelledby="{{ field.auto_id }}_label"{% endif %}>
   {% if field.field.widget.allow_multiple_selected %}
     {% include "activity/checkboxes.html" %}

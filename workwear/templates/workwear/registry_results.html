@@ -11,11 +11,11 @@
           hx-sync="#workwear-results:replace"
           class="filter-panel flex-shrink-0 border-bottom p-3">
       <div class="d-flex flex-wrap gap-2 align-items-center">
-        <div class="flex-grow-1 min-w-0">
+        <div class="flex-grow-1 basis-14rem min-w-0">
           <label class="visually-hidden" for="{{ form.q.id_for_label }}">
             {{ form.q.label }}
           </label>
-          <div class="input-group registry-search">
+          <div class="input-group">
             <span class="input-group-text bg-white text-body-secondary">
               {% include "components/icon.html" with name="search" only %}
             </span>{{ form.q }}
@@ -49,27 +49,27 @@
       {% endif %}
     </form>
 
-    <div class="table-responsive registry-table flex-grow-1 overflow-auto">
+    <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto">
       {% if page.object_list %}
         <table class="table table-sm table-hover mb-0">
-          <thead>
+          <thead class="sticky-top z-1">
             <tr>
-              <th scope="col">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
                 Заявка
               </th>
-              <th scope="col">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
                 Организация
               </th>
-              <th scope="col">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
                 Дата заявки
               </th>
-              <th scope="col">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
                 Сотрудники
               </th>
-              <th scope="col">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
                 Позиции
               </th>
-              <th scope="col">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
                 Состояние
               </th>
             </tr>
@@ -78,7 +78,7 @@
             {% for req in page %}
               <tr>
                 <td>
-                  <a class="record-link" href="{% url 'workwear:detail' req.pk %}">№ {{ req.pk }}</a>
+                  <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'workwear:detail' req.pk %}">№ {{ req.pk }}</a>
                 </td>
                 <td>
                   {{ req.organization }}
@@ -94,9 +94,9 @@
                 </td>
                 <td>
                   {% if req.registered %}
-                    <span class="badge status-badge text-wrap text-start bg-success-subtle text-success-emphasis">Зарегистрирована</span>
+                    <span class="badge lh-sm text-wrap text-start bg-success-subtle text-success-emphasis">Зарегистрирована</span>
                   {% else %}
-                    <span class="badge status-badge text-wrap text-start bg-body-secondary text-body-secondary">Черновик</span>
+                    <span class="badge lh-sm text-wrap text-start bg-body-secondary text-body-secondary">Черновик</span>
                   {% endif %}
                 </td>
               </tr>
@@ -111,7 +111,7 @@
         </div>
       {% endif %}
     </div>
-    <span id="workwear-results-loading" class="htmx-indicator position-absolute bottom-0 end-0 bg-white px-2 small text-body-secondary flex-shrink-0" role="status">Загрузка…</span>
+    <span id="workwear-results-loading" class="d-none htmx-indicator position-absolute bottom-0 end-0 bg-white px-2 small text-body-secondary flex-shrink-0" role="status" data-js-only>Загрузка…</span>
     {% include "components/registry_footer.html" with target="#workwear-results" %}
   </div>
 </section>

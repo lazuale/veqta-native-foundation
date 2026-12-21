@@ -10,8 +10,8 @@
 {% url "workwear:registry" as back %}
 {% include "components/page_back.html" with back_label="Спецодежда" %}
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-      <div class="page-title-copy min-w-0">
-        <h1 class="page-title min-w-0 mb-1">
+      <div class="flex-grow-1 basis-20rem text-break min-w-0">
+        <h1 class="text-break tracking-tight min-w-0 mb-1">
           Заявка № {{ req.pk }} — {{ req.organization }}
         </h1>
         <div class="text-body-secondary small">
@@ -31,9 +31,9 @@
         {% endif %}
       </div>
       {% if req.registered %}
-        <span class="badge status-badge text-wrap text-start bg-success-subtle text-success-emphasis">Зарегистрирована</span>
+        <span class="badge lh-sm text-wrap text-start bg-success-subtle text-success-emphasis">Зарегистрирована</span>
       {% else %}
-        <span class="badge status-badge text-wrap text-start bg-body-secondary text-body-secondary">Черновик</span>
+        <span class="badge lh-sm text-wrap text-start bg-body-secondary text-body-secondary">Черновик</span>
       {% endif %}
     </div>
   </header>
@@ -86,15 +86,15 @@
           </form>
         {% endif %}
         <button type="button"
-                class="btn btn-outline-secondary btn-sm"
+                class="d-none btn btn-outline-secondary btn-sm"
                 data-bs-toggle="collapse"
                 data-bs-target="#workwear-remove-panel"
                 aria-controls="workwear-remove-panel"
-                aria-expanded="{% if remove.is_bound %}true{% else %}false{% endif %}">
+                aria-expanded="{% if remove.is_bound %}true{% else %}false{% endif %}" data-js-only>
           Убрать позиции
         </button>
       </div>
-      <div class="collapse{% if remove.is_bound %} show{% endif %}" id="workwear-remove-panel">
+      <div data-collapse-fallback class="{% if remove.is_bound %} show{% endif %}" id="workwear-remove-panel">
         <form class="card-body pt-1 pb-2 border-bottom"
               data-workwear-remove
               id="workwear-remove"
@@ -135,8 +135,8 @@
         </form>
       </div>
     {% endif %}
-    <div class="table-responsive request-scroll overflow-auto">
-      <table class="table table-sm table-hover align-middle mb-0 workwear-composition">
+    <div class="table-responsive mh-58vh overflow-auto">
+      <table class="table table-sm table-hover align-middle mb-0 workwear-composition table-layout-fixed">
         <colgroup>
           {% if edit %}
             <col class="w-3rem">
@@ -145,10 +145,10 @@
           <col>
           <col class="w-29">
         </colgroup>
-        <thead>
+        <thead class="sticky-top z-1">
           <tr>
             {% if edit %}
-              <th class="text-center">
+              <th class="small text-body-secondary text-nowrap bg-body-tertiary text-center">
                 <input type="checkbox" class="form-check-input" data-select-page aria-label="Выбрать сотрудников на странице">
               </th>
             {% endif %}
@@ -177,7 +177,7 @@
               {% endif %}
               <td class="py-2">
                 {% if perms.catalogs.view_employee %}
-                  <a class="record-link" href="{% url 'workwear:employee_history' employee.pk %}">{{ employee.full_name }}</a>
+                  <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'workwear:employee_history' employee.pk %}">{{ employee.full_name }}</a>
                 {% else %}
                   {{ employee.full_name }}
                 {% endif %}
@@ -191,7 +191,7 @@
               <td>
                 <div class="d-flex gap-1 flex-wrap">
                   {% for line in lines %}
-                    <span class="badge status-badge text-wrap text-start bg-body-secondary text-body-secondary">{{ line.item.name }}</span>
+                    <span class="badge lh-sm text-wrap text-start bg-body-secondary text-body-secondary">{{ line.item.name }}</span>
                   {% endfor %}
                 </div>
               </td>
@@ -225,9 +225,9 @@
       </div>
     {% endif %}
     {% if edit %}
-      <footer class="card-footer action-footer d-flex flex-wrap gap-3 align-items-center justify-content-between">
+      <footer class="card-footer sticky-bottom bg-white z-2 d-flex flex-wrap gap-3 align-items-center justify-content-between">
         {% if can_delete %}
-          <button class="btn btn-link text-danger" type="button" data-bs-toggle="modal" data-bs-target="#delete-draft-modal" data-js-only>
+          <button class="d-none btn btn-link text-danger" type="button" data-bs-toggle="modal" data-bs-target="#delete-draft-modal" data-js-only>
             Удалить черновик
           </button>
         {% endif %}
@@ -243,14 +243,14 @@
   </div>
   {% if edit %}
     {% if can_delete %}
-      <div class="modal fade delete-confirm" id="delete-draft-modal" tabindex="-1" aria-labelledby="delete-draft-title">
+      <div data-modal-fallback class="modal d-block position-static" id="delete-draft-modal" tabindex="-1" aria-labelledby="delete-draft-title">
         <div class="modal-dialog">
           <div class="modal-content">
             <div class="modal-header">
               <h2 class="mb-0" id="delete-draft-title">
                 Удалить черновик?
               </h2>
-              <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Закрыть" data-js-only>
+              <button class="d-none btn-close" type="button" data-bs-dismiss="modal" aria-label="Закрыть" data-js-only>
               </button>
             </div>
             <form method="post" action="{% url 'workwear:delete' req.pk %}">
@@ -259,7 +259,7 @@
                 Заявка № {{ req.pk }} и все её позиции будут удалены.
               </div>
               <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-js-only>
+                <button type="button" class="d-none btn btn-outline-secondary" data-bs-dismiss="modal" data-js-only>
                   Отмена
                 </button>
                 <button type="submit" class="btn btn-danger">

@@ -11,7 +11,7 @@
       </header>
       <div class="card-body">
         {% if direction_rows %}
-          <div class="control-chart min-w-0 position-relative mb-2" hidden>
+          <div class="control-chart h-255px min-w-0 position-relative mb-2" hidden>
             <canvas id="control-directions" role="img" aria-label="Открытые и просроченные работы по направлениям"></canvas>
           </div>
       {{ direction_rows|json_script:"control-directions-data" }}
@@ -69,7 +69,7 @@
         </p>
       </header>
       <div class="card-body">
-        <div class="control-chart min-w-0 position-relative mb-2" hidden>
+        <div class="control-chart h-255px min-w-0 position-relative mb-2" hidden>
           <canvas id="control-trend" role="img" aria-label="Регистрации работ и факты завершения за 14 календарных дней"></canvas>
         </div>
       {{ trend_rows|json_script:"control-trend-data" }}

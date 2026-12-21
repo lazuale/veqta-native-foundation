@@ -43,7 +43,7 @@
   <div class="row g-3 mb-3">
     {% for label,count,query in counts|slice:":3" %}
       <div class="col-sm-6 col-lg-3">
-        <div class="card metric-link h-100">
+        <div class="card h-100">
           <div class="card-body">
             <div class="small text-body-secondary">
               {% if form.errors %}
@@ -52,7 +52,7 @@
                 <a class="stretched-link text-body-secondary text-decoration-none" href="{% url 'activity:work_list' %}{{ query }}">{{ label }}</a>
               {% endif %}
             </div>
-            <div class="metric-count{% if forloop.counter == 3 and count %} text-danger-emphasis{% endif %}">
+            <div class="fs-1 fw-semibold tracking-tight{% if forloop.counter == 3 and count %} text-danger-emphasis{% endif %}">
               {{ count }}
             </div>
           </div>
@@ -61,7 +61,7 @@
     {% endfor %}
     {% for label,count,query,is_selected in scopes|slice:":1" %}
       <div class="col-sm-6 col-lg-3">
-        <div class="card metric-link h-100">
+        <div class="card h-100">
           <div class="card-body">
             <div class="small text-body-secondary">
               {% if form.errors %}
@@ -70,7 +70,7 @@
                 <a class="stretched-link text-body-secondary text-decoration-none" href="{{ query }}"{% if is_selected %} aria-current="true"{% endif %}>{{ label }} (запросы)</a>
               {% endif %}
             </div>
-            <div class="metric-count{% if count %} text-warning-emphasis{% endif %}">
+            <div class="fs-1 fw-semibold tracking-tight{% if count %} text-warning-emphasis{% endif %}">
               {{ count }}
             </div>
           </div>
@@ -81,7 +81,7 @@
   <div class="d-flex flex-wrap gap-2 mb-3">
     {% for label,count,query in counts|slice:"3:" %}
       {% if form.errors %}
-        <span class="badge status-badge text-wrap text-start bg-body-secondary text-body-secondary">{{ label }} · {{ count }}</span>
+        <span class="badge lh-sm text-wrap text-start bg-body-secondary text-body-secondary">{{ label }} · {{ count }}</span>
       {% else %}
         <a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_list' %}{{ query }}">{{ label }} · {{ count }}</a>
       {% endif %}
@@ -102,15 +102,15 @@
         <table class="table table-hover mb-0">
           <thead>
             <tr>
-              <th scope="col">Работа</th>
-              <th scope="col">Ответственный</th>
-              <th scope="col">Срок</th>
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">Работа</th>
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">Ответственный</th>
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">Срок</th>
             </tr>
           </thead>
           <tbody>
             {% for work in overdue_works %}
               <tr>
-                <td><a class="record-link" href="{% url 'activity:work_detail' work.pk %}">{{ work.display_name }}</a></td>
+                <td><a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'activity:work_detail' work.pk %}">{{ work.display_name }}</a></td>
                 <td>{% if work.assignee %}{{ work.assignee.get_full_name|default:work.assignee.username }}{% else %}Не назначен{% endif %}</td>
                 <td class="text-danger-emphasis">{{ work.due_date|date:"d.m.Y" }}</td>
               </tr>
@@ -142,20 +142,20 @@
         {% endfor %}
       </nav>
     </header>
-    <div class="table-responsive registry-table flex-grow-1 overflow-auto">
+    <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto">
       <table class="table table-sm mb-0">
         <thead>
           <tr>
-            <th scope="col">
+            <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
               Работа
             </th>
-            <th scope="col">
+            <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
               Адресат / предмет
             </th>
-            <th scope="col">
+            <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
               Срок
             </th>
-            <th scope="col">
+            <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary">
               Контроль
             </th>
           </tr>
@@ -164,7 +164,7 @@
           {% for item in page %}
             <tr>
               <td>
-                <a class="record-link" href="{% url 'activity:work_detail' item.work.pk %}">{{ item.work.display_name }}</a>
+                <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'activity:work_detail' item.work.pk %}">{{ item.work.display_name }}</a>
               </td>
               <td>
                 {{ item.recipient }} — {{ item.subject }}

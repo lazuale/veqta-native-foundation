@@ -11,11 +11,11 @@
           hx-sync="#document-results:replace"
           class="filter-panel flex-shrink-0 border-bottom p-3">
       <div class="d-flex flex-wrap gap-2 align-items-center">
-        <div class="flex-grow-1 min-w-0">
+        <div class="flex-grow-1 basis-14rem min-w-0">
           <label class="visually-hidden" for="{{ form.q.id_for_label }}">
             Поиск
           </label>
-          <div class="input-group registry-search">
+          <div class="input-group">
             <span class="input-group-text text-body-secondary">
               {% include "components/icon.html" with name="search" only %}
             </span>{{ form.q }}
@@ -28,12 +28,12 @@
           {{ form.document_kind }}
         </div>
         <div class="col-auto">
-          <button class="btn btn-outline-secondary"
+          <button class="d-none btn btn-outline-secondary"
                   type="button"
                   data-bs-toggle="collapse"
                   data-bs-target="#document-filters"
                   aria-controls="document-filters"
-                  aria-expanded="{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}">
+                  aria-expanded="{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}" data-js-only>
                   Фильтры
 {% include "components/icon.html" with name="chevron-down" only %}
           </button>
@@ -53,7 +53,7 @@
           <a class="btn btn-link" href="{% url 'documents:document_list' %}">Сбросить</a>
         </div>
       </div>
-      <div class="collapse{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
+      <div data-collapse-fallback class="{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
            id="document-filters">
         <div class="row g-2 mt-1">
           {% for field in form %}
@@ -76,24 +76,24 @@
 
     </form>
 
-    <div class="table-responsive registry-table flex-grow-1 overflow-auto">
+    <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto">
       {% if page.object_list %}
         <table class="table table-sm table-hover mb-0">
-          <thead>
+          <thead class="sticky-top z-1">
             <tr>
-              <th scope="col" class="w-42">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary w-42">
                 Документ
               </th>
-              <th scope="col" class="w-13">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary w-13">
                 Дата оригинала
               </th>
-              <th scope="col" class="w-17">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary w-17">
                 Регистрация
               </th>
-              <th scope="col" class="w-12">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary w-12">
                 Редакция
               </th>
-              <th scope="col" class="w-16">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-body-tertiary w-16">
                 Оригинал
               </th>
             </tr>
@@ -105,7 +105,7 @@
                   <div class="d-flex align-items-center gap-2">
                     {% include "components/icon.html" with name="file-text" only %}
                     <div class="min-w-0">
-                      <a class="record-link" href="{% url 'documents:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{{ doc.display_name }}</a>
+                      <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'documents:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{{ doc.display_name }}</a>
                       <div class="small text-body-secondary">{{ doc.original_name }}</div>
                     </div>
                   </div>
@@ -121,7 +121,7 @@
                 </td>
                 <td>
                   {% if doc.supersedes_id %}
-                    <span class="badge status-badge bg-body-secondary">Редакция</span>
+                    <span class="badge lh-sm bg-body-secondary">Редакция</span>
                   {% else %}
                     —
                   {% endif %}
@@ -129,7 +129,7 @@
                 <td>
                   <div class="d-flex align-items-center flex-wrap gap-1">
                     {% include "documents/preview_link.html" with original=doc compact=True icon_only=True %}
-                    <a class="btn btn-link btn-sm btn-icon" href="{% url 'documents:document_download' doc.pk %}" aria-label="Скачать {{ doc.display_name }}" title="Скачать оригинал">
+                    <a class="btn btn-link btn-sm w-34px p-0 d-inline-grid align-items-center" href="{% url 'documents:document_download' doc.pk %}" aria-label="Скачать {{ doc.display_name }}" title="Скачать оригинал">
                       {% include "components/icon.html" with name="download" only %}
                     </a>
                   </div>
@@ -146,7 +146,7 @@
         </div>
       {% endif %}
     </div>
-    <span id="document-results-loading" class="htmx-indicator position-absolute bottom-0 end-0 bg-white px-2 small text-body-secondary flex-shrink-0" role="status">Загрузка…</span>
+    <span id="document-results-loading" class="d-none htmx-indicator position-absolute bottom-0 end-0 bg-white px-2 small text-body-secondary flex-shrink-0" role="status" data-js-only>Загрузка…</span>
     {% include "components/registry_footer.html" with target="#document-results" %}
   </div>
 </section>

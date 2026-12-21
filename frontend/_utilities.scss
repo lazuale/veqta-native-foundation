@@ -1,0 +1,38 @@
+// Размеры из дизайн-системы для штатного Bootstrap Utility API.
+$utilities: map.merge($utilities, (
+  "width": map.merge(map.get($utilities, "width"), (
+    values: map.merge(map.get(map.get($utilities, "width"), "values"), (
+      12: 12%, 13: 13%, 14: 14%, 16: 16%, 17: 17%,
+      29: 29%, 35: 35%, 42: 42%, 3rem: 3rem, 27px: 27px, 34px: 34px
+    ))
+  )),
+  "height": map.merge(map.get($utilities, "height"), (
+    values: map.merge(map.get(map.get($utilities, "height"), "values"), (
+      27px: 27px, 255px: 255px
+    ))
+  )),
+  "viewport-height": (property: height, class: dvh, responsive: true, values: (100: 100dvh)),
+  "min-width": (property: min-width, class: min-w, values: (0: 0)),
+  "min-height": (property: min-height, class: min-h, values: (0: 0, 56px: 56px, 120px: 120px)),
+  "max-width": map.merge(map.get($utilities, "max-width"), (
+    values: map.merge(map.get(map.get($utilities, "max-width"), "values"), (
+      form: 900px, login: 380px, readable: 78ch, shell: 1760px, account: 11rem
+    ))
+  )),
+  "max-height": (property: max-height, class: mh, values: (
+    28vh: 28vh, 44vh: 44vh, 58vh: 58vh, 16rem: 16rem
+  )),
+  "top": map.merge(map.get($utilities, "top"), (
+    values: map.merge(map.get(map.get($utilities, "top"), "values"), (gap: 1rem))
+  )),
+  "padding-x": map.merge(map.get($utilities, "padding-x"), (
+    values: map.merge($spacers, (shell: clamp(20px, 2.4vw, 36px)))
+  )),
+  "font-variant-numeric": (property: font-variant-numeric, class: font-numerals, values: (tabular: tabular-nums)),
+  "letter-spacing": (property: letter-spacing, class: tracking, values: (tight: -.025em, wide: .04em)),
+  "flex-basis": (property: flex-basis, class: basis, values: (14rem: 14rem, 20rem: 20rem)),
+  "vertical-align": map.merge(map.get($utilities, "align"), (
+    values: (icon: -3px)
+  )),
+  "table-layout": (property: table-layout, class: table-layout, values: (fixed: fixed))
+));

@@ -257,8 +257,8 @@ async function main() {
     await page.waitForFunction(()=>new URL(location.href).searchParams.get("sort")==="old");
     assert.equal(new URL(page.url()).searchParams.get("q"),"Путевые");
     const origin = page.url();
-    await page.locator("#work-results .record-link").filter({hasText:"Исправление Путевые листы"}).first().click();
-    await page.locator("#work-card .record-link").filter({hasText:"CI-001"}).first().click();
+    await page.locator("#work-results").getByRole("link",{name:"Исправление Путевые листы"}).first().click();
+    await page.locator("#work-card").getByRole("link",{name:"CI-001"}).first().click();
     await page.getByRole("link",{name:"Работы",exact:true}).last().click();
     assert.equal(page.url(),origin);
     console.log("PASS sorting and cross-registry origin preservation");
@@ -376,10 +376,10 @@ async function main() {
     assert.equal(await panel.locator("#id_file").evaluate(e=>e.files.length),1);
     await page.screenshot({path:path.join(evidence,"attachment-upload-1440.png"),animations:"disabled"});
     await panel.getByRole("button",{name:"Сохранить"}).click();
-    await page.locator("#work-card .record-link").filter({hasText:"CI-UI03-INLINE-FILE"}).first().waitFor();
+    await page.locator("#work-card").getByRole("link",{name:"CI-UI03-INLINE-FILE"}).first().waitFor();
     await panel.waitFor({state:"hidden"});
     assert.equal(page.url(),urlBefore);
-    const attachedRow=page.locator("#work-card .record-link").filter({hasText:"CI-UI03-INLINE-FILE"}).first().locator("..");
+    const attachedRow=page.locator("#work-card").getByRole("link",{name:"CI-UI03-INLINE-FILE"}).first().locator("..");
     assert.match(await attachedRow.innerText(),/Основание/);
     console.log("PASS Bootstrap dropdown, in-place note, request context, modal conflict, purpose change preserves file, direct contextual upload");
 
@@ -408,7 +408,7 @@ async function main() {
     await panel.getByRole("button",{name:"Сохранить"}).click();
     await page.getByText("Оригинал сброшен, записано только примечание",{exact:true}).waitFor();
     await panel.waitFor({state:"hidden"});
-    assert.equal(await page.locator("#work-card .record-link").filter({hasText:"CI-UI05-NOTE"}).count(),0);
+    assert.equal(await page.locator("#work-card").getByRole("link",{name:"CI-UI05-NOTE"}).count(),0);
     await page.getByRole("link",{name:"Записать действие"}).click();
     await opened();
     await panel.locator("#id_text").fill("UI05: оригинал в составе действия");
@@ -420,7 +420,7 @@ async function main() {
     console.log("PASS hidden draft summary, explicit clear, note-only save and subsequent upload");
     await page.screenshot({path:path.join(evidence,"context-upload-1440.png"),animations:"disabled"});
     await panel.getByRole("button",{name:"Сохранить"}).click();
-    await page.locator("#work-card .record-link").filter({hasText:"CI-UI05-NOTE"}).first().waitFor();
+    await page.locator("#work-card").getByRole("link",{name:"CI-UI05-NOTE"}).first().waitFor();
     await panel.waitFor({state:"hidden"});
     assert.equal(page.url(),urlBefore);
     const previewLink=page.getByRole("link",{name:/Просмотреть.*CI-UI05-NOTE/}).first();
@@ -451,7 +451,7 @@ async function main() {
     const pdf = fs.readFileSync(path.join(__dirname,"fixtures","context-original.pdf"));
     await panel.locator("#id_new_documents-file").setInputFiles({name:"ci-context.pdf",mimeType:"application/pdf",buffer:pdf});
     await panel.getByRole("button",{name:"Сохранить"}).click();
-    await page.locator("#work-card .record-link").filter({hasText:"CI-UI05-PDF"}).first().waitFor();
+    await page.locator("#work-card").getByRole("link",{name:"CI-UI05-PDF"}).first().waitFor();
     await panel.waitFor({state:"hidden"});
     const pdfLink=page.getByRole("link",{name:/Просмотреть.*CI-UI05-PDF/}).first();
     const pdfResponse=await page.request.get(root + await pdfLink.getAttribute("href"));
@@ -528,7 +528,7 @@ async function main() {
     await nativeSubmit.focus();
     await Promise.all([nativePage.waitForNavigation({timeout:15000}),nativePage.keyboard.press("Enter")]);
     assert.ok(await nativePage.getByText("Обычная отправка формы с оригиналом",{exact:true}).isVisible());
-    assert.ok(await nativePage.locator("#work-card .record-link").filter({hasText:"CI-NATIVE-ORIGINAL"}).first().isVisible());
+    assert.ok(await nativePage.locator("#work-card").getByRole("link",{name:"CI-NATIVE-ORIGINAL"}).first().isVisible());
     await nativePage.close();
     console.log("PASS native GET and contextual multipart POST without JavaScript");
     assert.deepEqual(failures, []);
