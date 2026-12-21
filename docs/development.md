@@ -113,6 +113,7 @@ http://127.0.0.1:8766/login/ и войдите под созданной учё�
 режиме migration; Django создаёт и удаляет отдельную БД test_veqta_nf.
 
 ```bash
+python -m unittest tests.test_import_boundaries
 python manage.py test tests --noinput
 python manage.py makemigrations --check --dry-run
 ruff check activity accounts config catalogs documents shared workwear tests manage.py

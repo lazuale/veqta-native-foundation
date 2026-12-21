@@ -1,7 +1,5 @@
 """Самостоятельный реестр и защищённая выдача оригинала."""
 
-from urllib.parse import urlencode
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -15,12 +13,12 @@ from django.views.decorators.vary import vary_on_headers
 from shared.access import require
 from shared.forms import changed_values, current_values
 from shared.http import (
+    detail_back,
     form_response,
     fragment,
     hx_target,
     page_context,
     preview_response,
-    safe_list_return,
 )
 
 from .access import can_correct_document, can_read_document
@@ -143,21 +141,18 @@ def doc_for_change(request, pk):
     return doc
 
 
-def doc_back(document, request):
-    """Ссылка на оригинал с адресом исходного разрешённого реестра."""
-    path = reverse("documents:document_detail", args=[document.pk])
-    return (
-        path
-        + "?"
-        + urlencode({"return": safe_list_return(request, "documents:document_list")})
-    )
-
-
 def document_saved(request, document):
     """После записи ведёт в разрешённую карточку либо на домашний маршрут."""
     messages.success(request, "Документ зарегистрирован или уточнён.")
     return (
-        redirect(doc_back(document, request))
+        redirect(
+            detail_back(
+                request,
+                "documents:document_detail",
+                "documents:document_list",
+                document.pk,
+            )
+        )
         if can_read_document(request.user)
         else redirect("home")
     )
@@ -209,7 +204,11 @@ def document_create(request, previous_pk=None):
         if doc is not None:
             return document_saved(request, doc)
     back = (
-        doc_back(previous, request) if previous else reverse("documents:document_list")
+        detail_back(
+            request, "documents:document_detail", "documents:document_list", previous.pk
+        )
+        if previous
+        else reverse("documents:document_list")
     )
     return document_form_page(
         request,
@@ -244,5 +243,11 @@ def document_edit(request, pk):
             )
         return document_saved(request, saved)
     return document_form_page(
-        request, "Исправить реквизиты", form, document=doc, back=doc_back(doc, request)
+        request,
+        "Исправить реквизиты",
+        form,
+        document=doc,
+        back=detail_back(
+            request, "documents:document_detail", "documents:document_list", doc.pk
+        ),
     )

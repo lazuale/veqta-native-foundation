@@ -53,6 +53,7 @@ flowchart TD
 в уже подготовленном тестовом окружении:
 
 ```bash
+python -m unittest tests.test_import_boundaries
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test tests.test_workflows --noinput
@@ -69,7 +70,8 @@ CI использует coverage.py для accounts/activity/config/catalogs/doc
 
 | Что проверяем | Файл |
 | --- | --- |
-| Владение моделями, маршруты и границы приложений | [test_architecture.py](../tests/test_architecture.py) |
+| Владение моделями и маршруты | [test_architecture.py](../tests/test_architecture.py) |
+| Направление импортов и отсутствие HTTP-зависимостей в предметных модулях | [test_import_boundaries.py](../tests/test_import_boundaries.py) |
 | Агрегации, фильтры и ссылки пагинации | [test_registry_queries.py](../tests/test_registry_queries.py) |
 | Данные управленческих графиков | [test_control_charts.py](../tests/test_control_charts.py) |
 | Сверка закрытого хранилища и параметры окружения | [test_operational.py](../tests/test_operational.py) |

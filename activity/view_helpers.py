@@ -1,7 +1,6 @@
-"""Общие вспомогательные функции представлений, форм и истории."""
+"""HTTP-ответы, формы и представление истории работы."""
 
 from datetime import datetime
-from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
@@ -21,6 +20,7 @@ from documents.queries import document_match
 from shared.access import require
 from shared.http import (
     action_shell,
+    detail_back,
     form_response,
     hx_target,
     preview_response,
@@ -29,23 +29,8 @@ from shared.http import (
 )
 
 from .access import can_read_work
-from .models import (
-    Priority,
-    Purpose,
-    Work,
-    WorkDocument,
-    WorkEntry,
-    WorkKind,
-    WorkStatus,
-)
+from .models import Priority, Purpose, Work
 from .naming import work_name
-
-
-def work_queryset():
-    """Загружает связи, используемые при отображении названия и ответственного."""
-    return Work.objects.select_related(
-        "assignee", "creator", "direction", "operation_kind"
-    ).prefetch_related("organizations", "sites")
 
 
 def work_for_change(request, pk, *, lock=True):
@@ -57,10 +42,6 @@ def work_for_change(request, pk, *, lock=True):
         else Work.objects.all()
     )
     return get_object_or_404(qs, pk=pk)
-
-
-def active(work):
-    return work.status == WorkStatus.OPEN
 
 
 def form_submitted(request, form):
@@ -228,12 +209,7 @@ def form_page(
 
 def work_back(work, request):
     """Ссылка на карточку с адресом исходного разрешённого реестра."""
-    path = reverse("activity:work_detail", args=[work.pk])
-    return (
-        path
-        + "?"
-        + urlencode({"return": safe_list_return(request, "activity:work_list")})
-    )
+    return detail_back(request, "activity:work_detail", "activity:work_list", work.pk)
 
 
 def work_saved(request, work):
@@ -265,80 +241,6 @@ def conflict(request, work, text="Работа изменилась. Откро�
             {"text": text, "back": work_back(work, request), "shell": shell},
             status=409,
         )
-    )
-
-
-def record(
-    work,
-    user,
-    kind,
-    *,
-    text="",
-    data=None,
-    related_request=None,
-    documents=(),
-    changes=None,
-    corrects=None,
-):
-    """Добавляет фактическую запись и ссылки на оригиналы; вызывается в транзакции действия."""
-    data = data or {}
-    item = WorkEntry.objects.create(
-        work=work,
-        actor=user,
-        kind=kind,
-        text=text,
-        request=related_request,
-        occurred_on=data.get("occurred_on"),
-        occurred_at=data.get("occurred_at"),
-        changes=changes or {},
-        corrects=corrects,
-    )
-    item.documents.set(documents)
-
-
-def link_originals(work, documents, purpose):
-    """Текущие связи добавляются только для открытой работы."""
-    if active(work):
-        for document in documents:
-            WorkDocument.objects.get_or_create(
-                work=work, document=document, purpose=purpose
-            )
-
-
-def lifecycle_anchor(work):
-    """Последний факт изменения жизненного цикла или назначения; 0 для пустой истории."""
-    return (
-        work.entries.filter(
-            kind__in=[
-                WorkKind.CREATED,
-                WorkKind.COMPLETED,
-                WorkKind.CANCELLED,
-                WorkKind.REOPENED,
-                WorkKind.ASSIGNED,
-            ]
-        )
-        .order_by("-pk")
-        .values_list("pk", flat=True)
-        .first()
-        or 0
-    )
-
-
-def request_anchor(item):
-    """Последний факт отправки или смены состояния запроса; 0 для пустой истории."""
-    return (
-        item.entries.filter(
-            kind__in=[
-                WorkKind.REQUESTED,
-                WorkKind.FULFILLED,
-                WorkKind.REQUEST_CANCELLED,
-                WorkKind.REQUEST_REOPENED,
-            ]
-        )
-        .order_by("-pk")
-        .values_list("pk", flat=True)
-        .first()
-        or 0
     )
 
 

@@ -29,7 +29,7 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from activity.view_helpers import request_anchor
+from activity.history import request_anchor
 from catalogs.models import (
     Direction,
     DocumentKind,

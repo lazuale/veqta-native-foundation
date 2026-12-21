@@ -131,6 +131,10 @@ class Work(models.Model):
         ]
 
     @property
+    def is_open(self):
+        return self.status == WorkStatus.OPEN
+
+    @property
     def display_name(self):
         """Название вычисляется из актуальных реквизитов и не хранится отдельно."""
         return work_name(

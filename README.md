@@ -11,10 +11,14 @@ VEQTA — рабочая система департамента: работы, 
 | Изменение | Файл |
 | --- | --- |
 | Поля работы или запроса | [activity/models.py](activity/models.py), [activity/forms.py](activity/forms.py) |
-| Действия с работой или запросом | [activity/work_views.py](activity/work_views.py) |
+| Действия с работой | [activity/work_views.py](activity/work_views.py) |
+| Отправленные запросы и ответы | [activity/request_views.py](activity/request_views.py) |
+| История работ и контрольные точки | [activity/history.py](activity/history.py) |
 | Архив, оригиналы, выдача | [documents/models.py](documents/models.py), [documents/forms.py](documents/forms.py), [documents/originals.py](documents/originals.py), [documents/views.py](documents/views.py) |
 | Связь оригинала и работы | [activity/document_views.py](activity/document_views.py), [activity/originals.py](activity/originals.py) |
-| Поиск, реестры, контроль | [activity/views.py](activity/views.py), [documents/views.py](documents/views.py), [workwear/views.py](workwear/views.py) |
+| Выборки, поиск и фильтры | [activity/queries.py](activity/queries.py), [documents/queries.py](documents/queries.py) |
+| Реестры, карточки и контроль | [activity/views.py](activity/views.py), [documents/views.py](documents/views.py), [workwear/views.py](workwear/views.py) |
+| Общие ответы HTTP/HTMX и навигация | [shared/http.py](shared/http.py) |
 | Право доступа к объекту | [activity/access.py](activity/access.py), [documents/access.py](documents/access.py), [workwear/access.py](workwear/access.py) |
 | Управление пользователями, группами, справочниками | [accounts/admin.py](accounts/admin.py), [catalogs/admin.py](catalogs/admin.py) |
 | Разметка и оформление | [templates/](templates/), templates приложений, [Sass-тема Bootstrap](frontend/veqta.scss) |
@@ -24,7 +28,9 @@ VEQTA — рабочая система департамента: работы, 
 
 Пользователи, группы и разрешения — Django auth. Схему БД определяют модели
 и миграции. Общие справочники принадлежат catalogs, архив — documents.
-Корневые templates и static/veqta используются всеми разделами. Сохранение формы выполняет Django, в том числе при POST из HTMX.
+Корневые templates и static/veqta используются всеми разделами. Сохранение
+формы выполняет Django, в том числе при POST из HTMX. Границы ответственности
+и допустимые зависимости определены в [архитектуре](docs/architecture.md).
 
 ## Документация разработчика
 

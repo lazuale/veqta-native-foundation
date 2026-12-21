@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 from django.core.paginator import Paginator
 from django.shortcuts import render
 from django.urls import reverse
@@ -65,6 +67,12 @@ def safe_list_return(request, list_name):
         if any(target == path or target.startswith(path + "?") for path in registries)
         else allowed
     )
+
+
+def detail_back(request, detail_name, list_name, pk):
+    """Локальный адрес карточки с проверенным адресом возврата."""
+    path = reverse(detail_name, args=[pk])
+    return path + "?" + urlencode({"return": safe_list_return(request, list_name)})
 
 
 def form_response(request, title, form, *, back, **context):
