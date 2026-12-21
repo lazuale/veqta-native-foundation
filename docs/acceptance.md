@@ -11,13 +11,13 @@
 | VEQTA_NF_ENV | isolated |
 | VEQTA_NF_MODE | migration или runtime |
 | DB_HOST | 127.0.0.1 |
-| DB_NAME | veqta_nf |
-| DB_USER | veqta_nf_migrator или veqta_nf_runtime соответственно режиму |
+| DB_NAME | veqta_dev |
+| DB_USER | veqta_dev_migrator или veqta_dev_runtime соответственно режиму |
 | DB_PORT | 1024–65535, кроме 5432 и 55439 |
 | DB_PASSWORD | Пароль отдельной роли |
 | DJANGO_SECRET_KEY | Уникальный случайный ключ, не менее 50 символов |
 
-Тестовая БД называется test_veqta_nf. В CI миграционная роль имеет CREATEDB
+Тестовая БД называется test_veqta_dev. В CI миграционная роль имеет CREATEDB
 и запускает Django TestCase / TransactionTestCase. Отдельная runtime-роль
 не имеет CREATE/CREATEDB/CREATEROLE/SUPERUSER и используется браузером и HTTP
 smoke. Локальная MEDIA_ROOT установлена в private/originals внутри проекта;
