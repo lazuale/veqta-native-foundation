@@ -1,7 +1,7 @@
 """Регрессии нативных агрегаций и ссылок пагинации."""
 
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from html import unescape
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode
@@ -13,7 +13,10 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from activity.models import Request, RequestStatus, Work, WorkStatus
-from catalogs.models import Direction, OperationKind, Organization
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from documents.forms import DocumentFilter
+from documents.models import Document
+from documents.queries import archive_queryset
 from shared.http import page_context
 
 from .test_workflows import actor, route
@@ -234,3 +237,129 @@ class PaginationQuerystringTests(SimpleTestCase):
             request=request,
         )
         self.assertEqual(html.strip(), "")
+
+
+class ArchiveQueryTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.reader = actor("archive-query-reader", "view_document")
+        cls.direction = Direction.objects.create(code="archive-query", name="Архив")
+        cls.kind = DocumentKind.objects.create(code="archive-memo", name="СЗ")
+        cls.org_a = Organization.objects.create(name="Организация А")
+        cls.org_b = Organization.objects.create(name="Искомый холдинг")
+        cls.site_a = Site.objects.create(name="Участок А")
+        cls.site_b = Site.objects.create(name="Искомый участок")
+
+        def doc(name, **fields):
+            return Document.objects.create(
+                direction=cls.direction,
+                document_kind=cls.kind,
+                registrar=cls.reader,
+                file=f"originals/archive-query-{name}",
+                original_name=f"{name}.pdf",
+                sha256="0" * 64,
+                size_bytes=1,
+                **fields,
+            )
+
+        cls.first = doc("first", document_date=date(2026, 12, 1))
+        cls.first.organizations.add(cls.org_a, cls.org_b)
+        cls.first.sites.add(cls.site_a, cls.site_b)
+        cls.second = doc(
+            "second", document_date=date(2026, 12, 1), number="Искомый номер"
+        )
+        cls.second.organizations.add(cls.org_a)
+        cls.second.sites.add(cls.site_a)
+        cls.third = doc("third", document_date=date(2026, 12, 2))
+        cls.third.organizations.add(cls.org_b)
+        cls.third.sites.add(cls.site_b)
+        cls.undated = doc("undated")
+        cls.batch = [doc(f"batch-{i:02}", context_note="Пакет") for i in range(27)]
+        for row in cls.batch:
+            row.organizations.add(cls.org_a, cls.org_b)
+            row.sites.add(cls.site_a, cls.site_b)
+
+    def test_cross_link_search_and_unique_ids(self):
+        for params, expected in (
+            (
+                {"q": "Искомый", "organization": self.org_a.pk},
+                [*reversed(self.batch), self.second, self.first],
+            ),
+            (
+                {"q": "Искомый", "site": self.site_a.pk},
+                [*reversed(self.batch), self.second, self.first],
+            ),
+            (
+                {
+                    "q": "Искомый",
+                    "organization": self.org_b.pk,
+                    "site": self.site_b.pk,
+                },
+                [*reversed(self.batch), self.third, self.first],
+            ),
+            ({"q": "Пакет"}, list(reversed(self.batch))),
+            ({"number": "Искомый номер"}, [self.second]),
+            ({"q": "нет такого совпадения"}, []),
+        ):
+            with self.subTest(params=params):
+                form = DocumentFilter(params)
+                self.assertTrue(form.is_valid(), form.errors)
+                rows = archive_queryset(form.cleaned_data)
+                ids = [row.pk for row in expected]
+                self.assertEqual(list(rows.values_list("pk", flat=True)), ids)
+                self.assertEqual(rows.count(), len(ids))
+                self.assertFalse(rows.query.distinct)
+
+    def test_null_dates_and_stable_order(self):
+        dated = [self.third, self.second, self.first]
+        undated = [*reversed(self.batch), self.undated]
+        all_rows = [self.first, self.second, self.third, self.undated, *self.batch]
+        for sort, expected in (
+            ("", list(reversed(all_rows))),
+            ("old", all_rows),
+            ("date_asc", [self.second, self.first, self.third, *undated]),
+            ("date_desc", [*dated, *undated]),
+        ):
+            with self.subTest(sort=sort):
+                form = DocumentFilter({"sort": sort})
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(
+                    list(
+                        archive_queryset(form.cleaned_data).values_list("pk", flat=True)
+                    ),
+                    [row.pk for row in expected],
+                )
+
+    def test_real_archive_pagination_and_access(self):
+        self.client.force_login(self.reader)
+        for headers in (
+            {},
+            {"HX-Request": "true"},
+            {"HX-Request": "true", "HX-History-Restore-Request": "true"},
+        ):
+            for number, expected_number, expected in (
+                ("invalid", 1, list(reversed(self.batch))[:25]),
+                ("999", 2, list(reversed(self.batch))[25:]),
+            ):
+                with self.subTest(headers=headers, number=number):
+                    response = self.client.get(
+                        route("document_list"),
+                        {"q": "Пакет", "page": number},
+                        headers=headers,
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    page = response.context["page"]
+                    self.assertEqual(page.paginator.count, 27)
+                    self.assertEqual(page.paginator.num_pages, 2)
+                    self.assertEqual(page.number, expected_number)
+                    self.assertEqual(
+                        [row.pk for row in page.object_list],
+                        [row.pk for row in expected],
+                    )
+        response = self.client.get(route("document_list"), {"organization": "invalid"})
+        self.assertEqual(response.context["page"].paginator.count, 0)
+        self.assertFalse(response.context["form"].is_valid())
+        self.client.logout()
+        self.assertEqual(self.client.get(route("document_list")).status_code, 302)
+        self.client.force_login(actor("archive-query-denied", "view_work"))
+        self.assertEqual(self.client.get(route("document_list")).status_code, 403)

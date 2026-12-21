@@ -1,4 +1,4 @@
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 
 from .models import Document
 
@@ -10,14 +10,21 @@ def document_queryset():
     ).prefetch_related("organizations", "sites")
 
 
-def document_match(term):
-    """Поиск только по метаданным, без чтения содержимого файла."""
+def document_scalar_match(term):
+    """Поиск по реквизитам, не размножающим строки оригинала."""
     return (
         Q(number__icontains=term)
         | Q(original_name__icontains=term)
         | Q(context_note__icontains=term)
         | Q(direction__name__icontains=term)
         | Q(document_kind__name__icontains=term)
+    )
+
+
+def document_match(term):
+    """Поиск по метаданным для выборок, использующих JOIN связей."""
+    return (
+        document_scalar_match(term)
         | Q(organizations__name__icontains=term)
         | Q(sites__name__icontains=term)
     )
@@ -40,9 +47,22 @@ def archive_queryset(data):
             if data.get(field):
                 qs = qs.filter(**{field: data[field]})
         if data.get("organization"):
-            qs = qs.filter(organizations=data["organization"])
+            qs = qs.filter(
+                Exists(
+                    Document.organizations.through.objects.filter(
+                        document_id=OuterRef("pk"),
+                        organization_id=data["organization"].pk,
+                    )
+                )
+            )
         if data.get("site"):
-            qs = qs.filter(sites=data["site"])
+            qs = qs.filter(
+                Exists(
+                    Document.sites.through.objects.filter(
+                        document_id=OuterRef("pk"), site_id=data["site"].pk
+                    )
+                )
+            )
         if data.get("number"):
             qs = qs.filter(number__icontains=data["number"])
         if data.get("period_start"):
@@ -50,13 +70,25 @@ def archive_queryset(data):
         if data.get("period_end"):
             qs = qs.filter(period_start__lte=data["period_end"])
         if data.get("q"):
-            qs = qs.filter(document_match(data["q"]))
+            term = data["q"]
+            organizations = Document.organizations.through.objects.filter(
+                document_id=OuterRef("pk"), organization__name__icontains=term
+            )
+            sites = Document.sites.through.objects.filter(
+                document_id=OuterRef("pk"), site__name__icontains=term
+            )
+            # Независимые условия: фильтр и текст могут совпасть по разным связям.
+            qs = qs.filter(
+                document_scalar_match(term)
+                | Q(Exists(organizations))
+                | Q(Exists(sites))
+            )
         order = {
             "old": ("pk",),
             "date_desc": (F("document_date").desc(nulls_last=True), "-pk"),
             "date_asc": (F("document_date").asc(nulls_last=True), "-pk"),
         }.get(data["sort"], ("-pk",))
-        qs = qs.distinct().order_by(*order)
+        qs = qs.order_by(*order)
     else:
         qs = qs.none()
     return qs
