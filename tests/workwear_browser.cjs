@@ -67,6 +67,9 @@ async function main() {
     await page.locator(".ts-dropdown .option").filter({hasText: "Иванов Иван Иванович"}).click();
     assert.ok(await page.locator("form[data-workwear-selection] input[name=employee_ids]").inputValue());
     assert.equal(await page.locator("#workwear-employees").evaluate(select => select.tomselect.settings.closeAfterSelect), false);
+    // Меню остаётся открытым для следующего сотрудника; Escape закрывает его штатно.
+    await page.keyboard.press("Escape");
+    await page.locator(".ts-dropdown:visible").waitFor({state:"hidden"});
     await page.getByRole("button", {name: "Вставить список из Excel"}).click();
     await page.locator("textarea[name=paste]").fill("SYN002\nSYN003\nSYN002");
     // Установить значения через публичный API Tom Select, без подмены формы.

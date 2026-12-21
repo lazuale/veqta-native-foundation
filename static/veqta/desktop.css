@@ -16,6 +16,7 @@
   --bs-primary: #2463bd;
   --bs-primary-rgb: 36,99,189;
   --bs-tertiary-bg: #f7f7f6;
+  --bs-tertiary-bg-rgb: 247,247,246;
   --bs-link-color: var(--bs-primary);
   --bs-link-color-rgb: var(--bs-primary-rgb);
   --bs-link-hover-color: #194887;
