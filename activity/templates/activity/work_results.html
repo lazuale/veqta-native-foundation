@@ -1,22 +1,25 @@
 <section class="d-flex flex-grow-1 min-h-0" id="work-results">
-  <div class="card w-100 min-h-0">
-    <nav class="nav nav-underline flex-shrink-0 border-bottom px-3" aria-label="Область работ">
-      {% for value,label in form.scope.field.choices %}
-        {% if value == "mine" and form.focus.value == "unassigned" %}
+  <div class="card w-100 min-h-0 overflow-hidden">
+    <div class="d-flex align-items-center flex-wrap gap-3 px-3 border-bottom flex-shrink-0">
+      <nav class="nav nav-underline registry-tabs" aria-label="Область работ">
+        {% for value,label in form.scope.field.choices %}
+          {% if value == "mine" and form.focus.value == "unassigned" %}
 {% querystring scope=value focus=None page=None as query %}
-        {% else %}
+          {% else %}
 {% querystring scope=value page=None as query %}
-        {% endif %}
-        <a class="nav-link fw-medium{% if form.scope.value == value %} active{% endif %}"
-           {% if form.scope.value == value %} aria-current="true"{% endif %}
-           href="{{ query }}"
-           hx-get="{{ query }}"
-           hx-target="#work-results"
-           hx-swap="outerHTML"
-           hx-push-url="true">{{ label }}</a>
-      {% endfor %}
-    </nav>
-    <form class="filter-panel flex-shrink-0 p-3 pb-2"
+          {% endif %}
+          <a class="nav-link fw-medium{% if form.scope.value == value %} active{% endif %}"
+             {% if form.scope.value == value %} aria-current="true"{% endif %}
+             href="{{ query }}"
+             hx-get="{{ query }}"
+             hx-target="#work-results"
+             hx-swap="outerHTML"
+             hx-push-url="true">{{ label }}</a>
+        {% endfor %}
+      </nav>
+      <span class="small text-body-secondary ms-auto" role="status">Найдено: {{ page.paginator.count }}</span>
+    </div>
+    <form class="filter-panel flex-shrink-0 border-bottom"
           method="get"
           action="{% url 'activity:work_list' %}"
           hx-get="{% url 'activity:work_list' %}"
@@ -28,8 +31,8 @@
           hx-sync="#work-results:replace">
       <input type="hidden" name="scope" value="{{ form.scope.value|default:'mine' }}">
       <input type="hidden" name="focus" value="{{ form.focus.value|default:'' }}">
-      <div class="row g-2 align-items-center">
-        <div class="col">
+      <div class="d-flex flex-wrap gap-2 align-items-center p-3">
+        <div class="flex-grow-1">
           <label for="{{ form.q.id_for_label }}" class="visually-hidden">
             Поиск
           </label>
@@ -46,12 +49,6 @@
           {{ form.status }}
         </div>
         <div class="col-auto">
-          <label class="visually-hidden" for="{{ form.sort.id_for_label }}">
-            Сортировка
-          </label>
-          {{ form.sort }}
-        </div>
-        <div class="col-auto">
           <button class="btn btn-outline-secondary"
                   type="button"
                   data-bs-toggle="collapse"
@@ -61,6 +58,12 @@
                   Фильтры
 {% include "components/icon.html" with name="chevron-down" only %}
           </button>
+        </div>
+        <div class="col-auto">
+          <label class="visually-hidden" for="{{ form.sort.id_for_label }}">
+            Сортировка
+          </label>
+          {{ form.sort }}
         </div>
         <div class="col-auto">
           <button class="btn btn-outline-secondary" type="submit">
@@ -73,17 +76,19 @@
       </div>
       <div class="collapse{% if form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
            id="work-filters">
-        <div class="row g-2 mt-1">
-          {% for field in form %}
-            {% if field.name != 'sort' and field.name != 'q' and field.name != 'scope' and field.name != 'status' and field.name != 'focus' %}
-              <div class="col-4">
-                <label class="form-label" for="{{ field.id_for_label }}">
-                  {{ field.label }}
-                </label>
-                {{ field }}
-              </div>
-            {% endif %}
-          {% endfor %}
+        <div class="px-3 pb-3">
+          <div class="row g-2">
+            {% for field in form %}
+              {% if field.name != 'sort' and field.name != 'q' and field.name != 'scope' and field.name != 'status' and field.name != 'focus' %}
+                <div class="col-sm-6 col-xl-3">
+                  <label class="form-label" for="{{ field.id_for_label }}">
+                    {{ field.label }}
+                  </label>
+                  {{ field }}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
         </div>
       </div>
       {% if form.errors %}
@@ -93,7 +98,7 @@
       {% endif %}
 
     </form>
-    <nav class="nav nav-pills flex-shrink-0 gap-1 px-3 pb-2 small" aria-label="Быстрые фильтры">
+    <nav class="nav nav-pills flex-shrink-0 gap-1 px-3 py-2 border-bottom small" aria-label="Быстрые фильтры">
       {% for value,label in form.focus.field.choices %}
         {% if value == 'unassigned' %}
 {% querystring focus=value scope="all" status="open" assignee=None page=None as query %}
@@ -102,7 +107,7 @@
         {% else %}
 {% querystring focus=None page=None as query %}
         {% endif %}
-        <a class="nav-link{% if form.focus.value|default:'' == value %} active{% endif %}"
+        <a class="nav-link{% if value == 'overdue' %} text-danger-emphasis{% elif value == 'waiting' %} text-warning-emphasis{% endif %}{% if form.focus.value|default:'' == value %} active{% endif %}"
            {% if form.focus.value|default:'' == value %} aria-current="true"{% endif %}
            href="{{ query }}"
            hx-get="{{ query }}"
@@ -222,15 +227,11 @@
         </tbody>
       </table>
     </div>
-    <div class="card-footer flex-shrink-0">
-      <div class="small text-body-secondary d-flex align-items-center justify-content-between gap-2">
-        <span role="status">Найдено: {{ page.paginator.count }}</span><span id="work-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span>
+    <span id="work-results-loading" class="htmx-indicator flex-shrink-0 position-absolute bottom-0 end-0 bg-white px-2 small text-body-secondary" role="status">Загрузка…</span>
+    {% if page.paginator.num_pages > 1 %}
+      <div class="card-footer flex-shrink-0">
+        {% include "components/pagination.html" with target="#work-results" %}
       </div>
-      {% if page.paginator.num_pages > 1 %}
-        <div class="mt-2">
-          {% include "components/pagination.html" with target="#work-results" %}
-        </div>
-      {% endif %}
-    </div>
+    {% endif %}
   </div>
 </section>

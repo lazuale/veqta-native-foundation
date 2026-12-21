@@ -92,6 +92,7 @@ class DocumentFilter(FilterForm):
     document_kind = forms.ModelChoiceField(
         label="Вид документа",
         queryset=DocumentKind.objects.order_by("name"),
+        empty_label="Все виды",
         required=False,
     )
     number = forms.CharField(label="Номер", required=False, max_length=255)

@@ -480,15 +480,20 @@ class ControlFilter(StyledForm, forms.Form):
     """Три общих фильтра для счётчиков работ и ожидающих запросов."""
 
     direction = forms.ModelChoiceField(
-        label="Направление", queryset=Direction.objects.order_by("name"), required=False
+        label="Направление",
+        queryset=Direction.objects.order_by("name"),
+        required=False,
+        empty_label="Все направления",
     )
     organization = forms.ModelChoiceField(
         label="Организация",
         queryset=Organization.objects.order_by("name"),
+        empty_label="Все организации",
         required=False,
     )
     assignee = EmployeeChoiceField(
         label="Ответственный",
         queryset=get_user_model().objects.order_by("username"),
+        empty_label="Все сотрудники",
         required=False,
     )

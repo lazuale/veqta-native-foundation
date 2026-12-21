@@ -9,9 +9,9 @@
           hx-indicator="#workwear-results-loading"
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select"
           hx-sync="#workwear-results:replace"
-          class="filter-panel flex-shrink-0 p-3">
+          class="filter-panel flex-shrink-0 border-bottom p-3">
       <div class="row g-2 align-items-center">
-        <div class="col">
+        <div class="col-12 col-lg">
           <label class="visually-hidden" for="{{ form.q.id_for_label }}">
             {{ form.q.label }}
           </label>
@@ -21,13 +21,13 @@
             </span>{{ form.q }}
           </div>
         </div>
-        <div class="col">
+        <div class="col-auto">
           <label class="visually-hidden" for="{{ form.organization.id_for_label }}">
             {{ form.organization.label }}
           </label>
           {{ form.organization }}
         </div>
-        <div class="col">
+        <div class="col-auto">
           <label class="visually-hidden" for="{{ form.status.id_for_label }}">
             {{ form.status.label }}
           </label>

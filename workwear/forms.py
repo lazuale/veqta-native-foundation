@@ -161,21 +161,24 @@ class RegistryFilter(StyledForm, forms.Form):
         label="Организация",
         required=False,
         queryset=Organization.objects.all().order_by("name"),
+        empty_label="Все организации",
     )
     status = forms.ChoiceField(
         label="Состояние",
         required=False,
         choices=[
-            ("", "Все"),
+            ("", "Все состояния"),
             ("draft", "Черновики"),
             ("registered", "Зарегистрированные"),
         ],
     )
     q = forms.CharField(
-        label="Сотрудник или № заявки",
+        label="Сотрудник, табельный номер или № заявки",
         required=False,
         max_length=200,
-        widget=forms.TextInput(attrs={"placeholder": "Сотрудник или № заявки"}),
+        widget=forms.TextInput(
+            attrs={"placeholder": "Сотрудник, табельный номер или № заявки"}
+        ),
     )
 
 

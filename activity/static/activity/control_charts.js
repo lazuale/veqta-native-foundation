@@ -15,11 +15,13 @@
       const rows = JSON.parse(document.getElementById(id + "-data").textContent);
       holder.hidden = false;
       new Chart(canvas, {
-        type: "bar",
+        type: horizontal ? "bar" : "line",
         data: {
           labels: rows.map(row => row[labels]),
           datasets: fields.map(([label, key, shade]) =>
-            dataset(label, rows.map(row => row[key]), color(shade)))
+            horizontal
+              ? dataset(label, rows.map(row => row[key]), color(shade))
+              : { label, data: rows.map(row => row[key]), borderColor: color(shade), pointRadius: 2 })
         },
         options: {
           indexAxis: horizontal ? "y" : "x",

@@ -9,7 +9,7 @@
           hx-indicator="#document-results-loading"
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select"
           hx-sync="#document-results:replace"
-          class="filter-panel flex-shrink-0 p-3">
+          class="filter-panel flex-shrink-0 border-bottom p-3">
       <div class="row g-2 align-items-center">
         <div class="col-12 col-xl">
           <label class="visually-hidden" for="{{ form.q.id_for_label }}">
@@ -27,28 +27,22 @@
           </label>
           {{ form.document_kind }}
         </div>
-        <div class="col-2">
-          <label class="visually-hidden" for="{{ form.number.id_for_label }}">
-            Номер
-          </label>
-          {{ form.number }}
-        </div>
-        <div class="col-auto">
-          <label class="visually-hidden" for="{{ form.sort.id_for_label }}">
-            Сортировка
-          </label>
-          {{ form.sort }}
-        </div>
         <div class="col-auto">
           <button class="btn btn-outline-secondary"
                   type="button"
                   data-bs-toggle="collapse"
                   data-bs-target="#document-filters"
                   aria-controls="document-filters"
-                  aria-expanded="{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}">
+                  aria-expanded="{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}">
                   Фильтры
 {% include "components/icon.html" with name="chevron-down" only %}
           </button>
+        </div>
+        <div class="col-auto">
+          <label class="visually-hidden" for="{{ form.sort.id_for_label }}">
+            Сортировка
+          </label>
+          {{ form.sort }}
         </div>
         <div class="col-auto">
           <button type="submit" class="btn btn-outline-secondary">
@@ -59,12 +53,12 @@
           <a class="small link-secondary text-nowrap" href="{% url 'documents:document_list' %}">Сбросить</a>
         </div>
       </div>
-      <div class="collapse{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
+      <div class="collapse{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
            id="document-filters">
         <div class="row g-2 mt-1">
           {% for field in form %}
-            {% if field.name != 'sort' and field.name != 'q' and field.name != 'document_kind' and field.name != 'number' %}
-              <div class="col-4">
+            {% if field.name != 'sort' and field.name != 'q' and field.name != 'document_kind' %}
+              <div class="col-sm-6 col-xl-3">
                 <label class="form-label" for="{{ field.id_for_label }}">
                   {{ field.label }}
                 </label>

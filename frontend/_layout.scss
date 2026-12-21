@@ -100,3 +100,12 @@ h1, h2, h3, h4 { letter-spacing: -.025em; }
 .workwear-composition { table-layout: fixed; }
 .no-js .delete-confirm { position: static; display: block; opacity: 1; }
 .no-js .delete-confirm .modal-dialog { transform: none; }
+
+.registry-tabs {
+  --bs-nav-underline-gap: 1.5rem;
+
+  .nav-link {
+    padding: .65rem .15rem;
+    margin-bottom: -1px;
+  }
+}

@@ -9,23 +9,27 @@
 {% endblock %}
 {% block content %}
   <header class="page-heading mb-3">
-    {% include "components/page_title.html" with heading="Управленческий контроль" %}
+    {% include "components/page_title.html" with heading="Контроль" %}
+    <p class="small text-body-secondary mb-0">Состояние работы департамента</p>
   </header>
   {% if form %}
     <form method="get" class="filter-panel card p-3 mb-3">
-      <div class="row g-2 align-items-end">
+      <div class="row g-2 align-items-center">
         {% for field in form %}
-          <div class="col">
-            <label for="{{ field.id_for_label }}" class="form-label">
+          <div class="col-12 col-sm">
+            <label for="{{ field.id_for_label }}" class="visually-hidden">
               {{ field.label }}
             </label>
             {{ field }}
           </div>
         {% endfor %}
         <div class="col-auto">
-          <button type="submit" class="btn btn-primary">
+          <button type="submit" class="btn btn-outline-secondary">
             Применить
           </button>
+        </div>
+        <div class="col-auto">
+          <a href="{% url 'activity:control' %}" class="btn btn-link">Сбросить</a>
         </div>
       </div>
       {% if form.errors %}
@@ -33,12 +37,11 @@
           {{ form.errors }}
         </div>
       {% endif %}
-      <a href="{% url 'activity:control' %}" class="small">Сбросить</a>
     </form>
   {% endif %}
   <div class="row g-3 mb-3">
     {% for label,count,query in counts|slice:":3" %}
-      <div class="col-3">
+      <div class="col-6 col-lg-3">
         <div class="card h-100">
           <div class="card-body">
             <div class="small text-body-secondary">
@@ -56,7 +59,7 @@
       </div>
     {% endfor %}
     {% for label,count,query,is_selected in scopes|slice:":1" %}
-      <div class="col-3">
+      <div class="col-6 col-lg-3">
         <div class="card h-100">
           <div class="card-body">
             <div class="small text-body-secondary">
