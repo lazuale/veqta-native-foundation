@@ -264,7 +264,7 @@ class AccessAndIntegrityTests(TestCase):
         c.force_login(self.a)
         form = c.get(route("work_create"))
         self.assertEqual(form.status_code, 200)
-        token = c.cookies["veqta_nf_csrf"].value
+        token = c.cookies["veqta_dev_csrf"].value
         r = c.post(
             route("work_create"),
             {**self.data(), "csrfmiddlewaretoken": token},
