@@ -331,12 +331,23 @@ def control(request):
     directions, trend = (
         control_charts(base, opened, today) if form.is_valid() else ([], [])
     )
+    overdue_works = (
+        opened.filter(due_date__lt=today)
+        .select_related("assignee", "direction", "operation_kind")
+        .prefetch_related("organizations", "sites")
+        .order_by("due_date", "pk")[:10]
+        if work_counts["overdue"]
+        else []
+    )
     return render(
         request,
         "activity/control.html",
         {
             "form": form,
             "counts": counts,
+            "control_date": today,
+            "overdue_works": overdue_works,
+            "overdue_url": work_link(focus="overdue"),
             "direction_rows": directions,
             "trend_rows": trend,
             "scopes": [

@@ -150,7 +150,7 @@ async function main() {
     await go("/documents/");
     const firstPageName = await page.locator("#document-results tbody tr").first().textContent();
     const nextResponse = page.waitForResponse(r => r.url().includes("/documents/?page=2") && r.request().headers()["hx-request"] === "true");
-    await page.getByRole("link",{name:"Далее →"}).click();
+    await page.getByRole("link",{name:"Далее", exact:true}).click();
     assert.equal((await nextResponse).status(),200);
     await page.waitForFunction(first => document.querySelector("#document-results tbody tr").textContent !== first, firstPageName);
     assert.equal(await page.locator(".app-navbar").count(),1);
