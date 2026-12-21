@@ -29,6 +29,12 @@ async function main() {
     await page.getByRole("button", {name: "Отмена", exact: true}).click();
     await page.locator("#action-modal").waitFor({state: "hidden"});
     await page.locator("#workwear-results").waitFor();
+    for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
+      await page.setViewportSize({width,height});
+      await designGeometry(page, "workwear", designResults);
+      await page.screenshot({path: path.join(evidence,"workwear-registry-"+width+".png")});
+    }
+    await page.setViewportSize({width:1366,height:768});
     const [registryResponse] = await Promise.all([
       page.waitForResponse(response => {
         const url = new URL(response.url());
