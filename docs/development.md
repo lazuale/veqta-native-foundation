@@ -81,14 +81,7 @@ python manage.py collectstatic --noinput
 
 ```bash
 docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 \
-  -U postgres -d veqta_nf <<'SQL'
-GRANT CONNECT ON DATABASE veqta_nf TO veqta_nf_runtime;
-GRANT USAGE ON SCHEMA public TO veqta_nf_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO veqta_nf_runtime;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO veqta_nf_runtime;
-REVOKE ALL ON django_migrations FROM veqta_nf_runtime;
-GRANT SELECT ON django_migrations TO veqta_nf_runtime;
-SQL
+  -U postgres -d veqta_nf < deploy/runtime-grants.sql
 ```
 
 Для локальной работы под ролью приложения запускайте веб-сервер в дочернем

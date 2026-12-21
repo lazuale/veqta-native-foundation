@@ -1,6 +1,7 @@
 """Настройки изолированного контура NF, требующего отдельного допуска."""
 
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -126,3 +127,40 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 X_FRAME_OPTIONS = "DENY"
+
+# Профиль HTTPS отдельно от выбора физической БД. Ограничения NF выше
+# обязательны в обоих профилях, в том числе при промышленной репетиции.
+PROFILE = os.environ.get("VEQTA_NF_PROFILE", "isolated")
+if PROFILE not in {"isolated", "production"}:
+    raise ImproperlyConfigured("Unknown NF configuration profile.")
+if PROFILE == "production":
+    host = required("VEQTA_NF_HOST")
+    if not re.fullmatch(
+        r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+        r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+",
+        host,
+    ) or len(host) > 253:
+        raise ImproperlyConfigured("A single explicit NF DNS name is required.")
+    ALLOWED_HOSTS = [host]
+    MEDIA_ROOT = Path(required("VEQTA_NF_ORIGINALS"))
+    if (
+        not MEDIA_ROOT.is_absolute()
+        or MEDIA_ROOT.resolve() != MEDIA_ROOT
+        or not MEDIA_ROOT.is_dir()
+        or MEDIA_ROOT.is_relative_to(BASE_DIR)
+        or BASE_DIR.is_relative_to(MEDIA_ROOT)
+        or MEDIA_ROOT.stat().st_mode & 0o077
+    ):
+        raise ImproperlyConfigured(
+            "Use a dedicated existing private originals directory outside the release."
+        )
+    seconds = required("VEQTA_NF_HSTS_SECONDS")
+    if not seconds.isdecimal() or not 1 <= int(seconds) <= 31536000:
+        raise ImproperlyConfigured("Select an explicit positive HSTS duration.")
+    SECURE_HSTS_SECONDS = int(seconds)
+    SECURE_SSL_REDIRECT = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    FILE_UPLOAD_PERMISSIONS = 0o600
+    FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o700

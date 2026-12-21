@@ -1,4 +1,4 @@
-"""Явные изменения строк под блокировкой заявки и расчёт предупреждений по истории."""
+"""Явные изменения строк и регистрация под блокировкой заявки."""
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
