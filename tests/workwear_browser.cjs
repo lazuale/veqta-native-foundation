@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const designGeometry = require("./design_geometry.cjs");
+const designResults = [];
 const root = "http://127.0.0.1:8766";
 const evidence = process.env.EVIDENCE;
 const seed = JSON.parse(fs.readFileSync(path.join(evidence, "workwear-browser-fixture.json"), "utf8"));
@@ -90,13 +92,14 @@ async function main() {
     await page.locator("[data-restore-person]").first().click();
     await page.getByText("Однозначно найдено: 3", {exact:true}).waitFor();
     assert.equal(await page.locator("[data-new-count]").innerText(), "6");
-    for (const width of [1024,1366,1440,1920]) {
-      await page.setViewportSize({width,height:768});
+    for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
+      await page.setViewportSize({width,height});
+      await designGeometry(page, "mass", designResults);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), "Горизонтальный скролл " + width);
       await page.screenshot({path: path.join(evidence,"workwear-preview-"+width+".png")});
     }
     await page.setViewportSize({width:1366,height:768});
-    await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:"Добавить выбранных"}).click()]);
+    await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:/Добавить позиции:/}).click()]);
     await page.getByText("3 сотрудников · 6 позиций", {exact:false}).waitFor();
     assert.ok(await page.locator("#workwear-card th").first().evaluate(th => th.getBoundingClientRect().width <= 52));
     await page.screenshot({path:path.join(evidence,"workwear-draft-1366.png")});
@@ -116,8 +119,12 @@ async function main() {
       });
       const employeeUrl = page.url();
       const employee = await geometry();
+      await designGeometry(page, "employee", designResults);
+      await page.screenshot({path:path.join(evidence, "workwear-history-"+width+".png")});
       await page.goto(requestUrl);
       const requestCard = await geometry();
+      await designGeometry(page, "request", designResults);
+      await page.screenshot({path:path.join(evidence, "workwear-draft-"+width+".png")});
       employee.forEach((value, i) => assert.ok(Math.abs(value-requestCard[i]) <= 1,
         "Единая геометрия карточек: " + width + " " + i));
       await page.goto(employeeUrl);
@@ -135,7 +142,7 @@ async function main() {
     await page.locator("[data-existing-count]").waitFor();
     assert.equal(await page.locator("[data-existing-count]").innerText(), "2");
     assert.equal(await page.locator("[data-new-count]").innerText(), "0");
-    assert.ok(await page.getByRole("button", {name: "Добавить выбранных"}).isDisabled());
+    assert.ok(await page.getByRole("button", {name: /Добавить позиции:/}).isDisabled());
     await page.screenshot({path: path.join(evidence,"workwear-duplicates-1366.png")});
     await page.goto(requestUrl);
     // Удалить две позиции у одного выбранного сотрудника через HTMX.
@@ -180,9 +187,10 @@ async function main() {
       assert.equal(await page.locator("[data-new-count]").innerText(), String(count*2));
       assert.equal(await page.locator("[data-existing-count]").innerText(), "0");
       if (count === 500) await page.screenshot({path:path.join(evidence,"workwear-mass-500-1366.png")});
-      await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:"Добавить выбранных"}).click()]);
+      await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:/Добавить позиции:/}).click()]);
       await page.getByText(count + " сотрудников · " + count*2 + " позиций", {exact:false}).waitFor();
     }
+    fs.writeFileSync(path.join(evidence, "workwear-design-geometry.json"), JSON.stringify(designResults, null, 2));
     assert.deepEqual(errors,[]);
     console.log("PASS: общая форма, HTMX-реестр, удалённый поиск, вставка списка, массовое добавление, HTMX-удаление, регистрация и desktop reflow");
   } finally { await browser.close(); }

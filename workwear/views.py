@@ -1,6 +1,7 @@
 """Обычные формы Django, частичные ответы HTMX и узкий JSON-поиск Tom Select."""
 
 from collections import defaultdict
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -474,11 +475,13 @@ def employee_history(request, pk):
         .select_related("request__organization", "item")
         .order_by("-request__request_date", "-request_id", "item__name")
     )
-    return render(
-        request,
-        "workwear/history.html",
-        {
-            "employee": employee,
-            **page_context(request, lines, 50),
-        },
-    )
+    context = page_context(request, lines, 50)
+    for line in context["page"]:
+        start = line.request.request_date
+        interval = line.item.interval_days
+        line.control_date = (
+            start + timedelta(days=interval)
+            if start and interval <= (date.max - start).days
+            else None
+        )
+    return render(request, "workwear/history.html", {"employee": employee, **context})

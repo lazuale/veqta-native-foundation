@@ -17,7 +17,7 @@
     {% if work.organizations.all|length > 1 %}<div class="col-12"><div class="small">Организации</div>{% for x in work.organizations.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
     {% if work.sites.all|length > 1 %}<div class="col-12"><div class="small">Участки</div>{% for x in work.sites.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   </div>
-  {% if work.description %}<p class="text-body-secondary readable-text mt-3 mb-0 text-break">{{ work.description|linebreaksbr }}</p>{% endif %}
+  {% if work.description %}<p class="text-body-secondary mw-readable mt-3 mb-0 text-break">{{ work.description|linebreaksbr }}</p>{% endif %}
     </div>
   {% if perms.activity.change_work %}
   <div class="card-footer d-flex flex-wrap align-items-center gap-2">

@@ -45,6 +45,9 @@ class SelectionForm(StyledForm, forms.Form):
     excluded_ids = IdListField(
         required=False, max_length=200000, widget=forms.HiddenInput
     )
+    resolved_ids = IdListField(
+        required=False, max_length=200000, widget=forms.HiddenInput
+    )
     paste = forms.CharField(
         label="Вставить ФИО или табельные номера",
         required=False,

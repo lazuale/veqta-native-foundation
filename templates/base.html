@@ -5,9 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}VEQTA{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'veqta/vendor/bootstrap/5.3.9/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'veqta/vendor/tom-select/2.7.0/tom-select.bootstrap5.min.css' %}">
-  <link rel="stylesheet" href="{% static 'veqta/desktop.css' %}">
+  <link rel="stylesheet" href="{% static 'veqta/veqta.min.css' %}">
   <script src="{% static 'veqta/vendor/bootstrap/5.3.9/bootstrap.bundle.min.js' %}" defer></script>
   <script src="{% static 'veqta/vendor/tom-select/2.7.0/tom-select.complete.min.js' %}" defer></script>
   <script src="{% static 'veqta/ui.js' %}" defer></script>
@@ -20,10 +19,10 @@
 {% if user.is_authenticated %}
 <header class="navbar app-navbar bg-white border-bottom">
   <div class="container-fluid app-container gap-3 flex-wrap">
-    <a class="navbar-brand d-inline-flex align-items-center gap-2 me-3" href="{% url 'home' %}">
-      <span class="brand-mark" aria-hidden="true">V</span>VEQTA
+    <a class="navbar-brand d-inline-flex align-items-center gap-2 m-0 me-2" href="{% url 'home' %}">
+      <span class="brand-mark d-inline-grid align-items-center text-center text-bg-dark fw-bold" aria-hidden="true">V</span>VEQTA
     </a>
-    <nav aria-label="Основные разделы" class="nav nav-pills flex-wrap gap-1 me-auto">
+    <nav aria-label="Основные разделы" class="nav nav-pills flex-wrap gap-1 me-auto text-nowrap">
     {% if perms.activity.view_work or perms.activity.change_work %}
       <a class="nav-link{% if request.path|slice:":7" == "/works/" %} active{% endif %}"{% if request.path|slice:":7" == "/works/" %} aria-current="location"{% endif %} href="{% url 'activity:work_list' %}">{% include "components/icon.html" with name="clipboard-list" only %} Работы</a>
     {% elif perms.activity.add_work %}
@@ -42,8 +41,8 @@
     {% endif %}{% endif %}
     </nav>
     <div class="dropdown account-menu ms-auto">
-      <button type="button" data-bs-toggle="dropdown" aria-expanded="false" class="btn btn-light d-flex align-items-center gap-2">
-        <span class="account-avatar" aria-hidden="true">{{ user.get_full_name|default:user.username|first|upper }}</span>
+      <button type="button" data-bs-toggle="dropdown" aria-expanded="false" class="btn btn-link d-flex align-items-center gap-2">
+        <span class="account-avatar d-inline-grid align-items-center text-center rounded-circle bg-body-secondary small fw-semibold flex-shrink-0" aria-hidden="true">{{ user.get_full_name|default:user.username|first|upper }}</span>
         <span class="account-name text-truncate">{{ user.get_full_name|default:user.username }}</span>
         {% include "components/icon.html" with name="chevron-down" only %}
       </button>
@@ -55,7 +54,7 @@
   </div>
 </header>
 {% endif %}
-<main class="main-area app-container container-fluid flex-grow-1{% if not user.is_authenticated %} guest-area{% endif %}" id="main">
+<main class="app-container container-fluid flex-grow-1 py-4{% block main_class %}{% endblock %}{% if not user.is_authenticated %} d-flex flex-column align-items-center justify-content-center{% endif %}" id="main">
   <div id="messages">{% include "components/messages.html" %}</div>
   {% block content %}{% endblock %}
 </main>

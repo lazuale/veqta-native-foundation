@@ -139,8 +139,9 @@ Modal — короткое подтверждение или компактны�
 
 ## 5. Реализация в Django
 
-Единая тема — `static/veqta/desktop.css`, загружается после штатного CSS
-Bootstrap и Tom Select в `templates/base.html`. Общие элементы шапки —
+Единая тема — `static/veqta/veqta.min.css`, собранная из исходников Bootstrap
+5.3.9 и токенов `frontend/_tokens.scss`. В `templates/base.html` загружается
+только собранная тема и штатная тема Tom Select для Bootstrap 5. Общие элементы шапки —
 `components/page_title.html` и `components/page_back.html`. Сетки Bootstrap
 определяют компоновку; общей темой управляются геометрия и оформление.
 Формы используют серверные поля Django и общие шаблоны. Массовый подбор
@@ -275,7 +276,14 @@ flowchart TD
 
 ## Где менять внешний вид
 
-`desktop.css` — тема, размеры, плотность и адаптация. Dropdown, Modal,
+`frontend/_tokens.scss` — палитра, типографика, размеры, компоненты Bootstrap.
+`frontend/veqta.scss` — импорты библиотеки и Utilities API;
+`frontend/_layout.scss` — только отсутствующие в Bootstrap правила геометрии,
+интеграции и резервного отображения без JavaScript.
+Сборка: `npm ci --ignore-scripts`, затем `npm run build:css`.
+Собранный CSS хранится в Git; CI проверяет его побайтовую воспроизводимость
+и совпадение штатного JS Bootstrap. Node.js и Sass не нужны на сервере Django.
+Dropdown, Modal,
 Offcanvas, Collapse, сетка, таблицы и формы — Bootstrap 5.3.9. Локальный
 Bootstrap JS отвечает за открытие/закрытие и фокус компонентов, UI JS — за
 привязку данных формы и ответы HTMX 4.0.2. Поиск и выбор справочников — локальная тема Tom Select Bootstrap 5.

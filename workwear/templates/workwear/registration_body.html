@@ -6,7 +6,7 @@
   <div id="workwear-registration-summary" class="mt-3" aria-live="polite">{% include "workwear/registration_summary.html" %}</div>
   <div class="small text-body-secondary mb-3">После регистрации заявка будет доступна в режиме просмотра.</div>
   <div class="d-flex gap-2 justify-content-end">
-    {% if shell %}<button type="button" class="btn btn-light" data-bs-dismiss="modal">Отмена</button>{% else %}<a class="btn btn-light" href="{% url 'workwear:detail' req.pk %}">Отмена</a>{% endif %}
+    {% if shell %}<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>{% else %}<a class="btn btn-outline-secondary" href="{% url 'workwear:detail' req.pk %}">Отмена</a>{% endif %}
     <button id="workwear-registration-submit" class="btn btn-primary" type="submit" {% if not line_count %}disabled{% endif %}>Зарегистрировать</button>
   </div>
 </form>

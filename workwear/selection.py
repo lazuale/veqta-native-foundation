@@ -43,6 +43,7 @@ def resolve(req, data):
     ]
     lines = list(dict.fromkeys(raw_lines))
     ambiguous, missing = [], []
+    choices = data.get("resolved_ids", set())
     if lines:
         lookup = defaultdict(dict)
         for person in people.iterator(chunk_size=2000):
@@ -56,7 +57,11 @@ def resolve(req, data):
             if len(matches) == 1:
                 selected.add(matches[0].pk)
             elif matches:
-                ambiguous.append((line, matches))
+                chosen = [person for person in matches if person.pk in choices]
+                if len(chosen) == 1:
+                    selected.add(chosen[0].pk)
+                else:
+                    ambiguous.append((line, matches))
             else:
                 missing.append(line)
     excluded = data["excluded_ids"]

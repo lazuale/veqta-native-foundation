@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const designGeometry = require("./design_geometry.cjs");
+const designResults = [];
 const root = "http://127.0.0.1:8766";
 const evidence = process.env.EVIDENCE;
 const seed = JSON.parse(fs.readFileSync(path.join(evidence, "browser-fixture.json"), "utf8"));
@@ -104,11 +106,13 @@ async function main() {
         if (layout.formWidth !== undefined) assert.ok(layout.formWidth <= 901);
         const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
+        await designGeometry(page, name, designResults);
         await page.screenshot({path:path.join(evidence, `${name}-${width}.png`)});
       }
       console.log(`PASS 8 screens at ${width}×${height}`);
     }
 
+    fs.writeFileSync(path.join(evidence, "design-geometry.json"), JSON.stringify(designResults, null, 2));
     await go("/control/?direction=" + seed.direction);
     await checkCharts();
     const filteredDirections = await page.evaluate(() => JSON.parse(document.getElementById("control-directions-data").textContent));

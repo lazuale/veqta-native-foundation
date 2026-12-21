@@ -1,5 +1,5 @@
 {% if page.paginator.num_pages > 1 %}
-<nav aria-label="Страницы" class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3 small">
+<nav aria-label="Страницы" class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
   <span class="text-body-secondary">{{ page.start_index }}–{{ page.end_index }} из {{ page.paginator.count }} · Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
   <ul class="pagination pagination-sm mb-0">
     {% if page.has_previous %}{% querystring page=page.previous_page_number return=None as page_url %}<li class="page-item"><a class="page-link" href="{{ pagination_path }}{{ page_url }}"{% if target %} hx-get="{{ pagination_path }}{{ page_url }}" hx-target="{{ target }}" hx-swap="{% if pagination_path %}innerHTML{% else %}outerHTML{% endif %}" hx-push-url="{% if pagination_path %}false{% else %}true{% endif %}"{% endif %}>← Назад</a></li>{% endif %}

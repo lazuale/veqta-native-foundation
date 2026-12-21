@@ -1,27 +1,25 @@
 <section id="workwear-results">
   <div class="card">
     <form method="get" action="{% url 'workwear:registry' %}" hx-get="{% url 'workwear:registry' %}" hx-target="#workwear-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#workwear-results-loading" hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select" hx-sync="#workwear-results:replace" class="filter-panel p-3">
-      <div class="row g-2 align-items-end">
+      <div class="row g-2 align-items-center">
         <div class="col">
-          <label class="form-label" for="{{ form.q.id_for_label }}">{{ form.q.label }}</label>
+          <label class="visually-hidden" for="{{ form.q.id_for_label }}">{{ form.q.label }}</label>
           <div class="input-group"><span class="input-group-text bg-white text-body-secondary">{% include "components/icon.html" with name="search" only %}</span>{{ form.q }}</div>
         </div>
         <div class="col">
-          <label class="form-label" for="{{ form.organization.id_for_label }}">{{ form.organization.label }}</label>{{ form.organization }}
+          <label class="visually-hidden" for="{{ form.organization.id_for_label }}">{{ form.organization.label }}</label>{{ form.organization }}
         </div>
         <div class="col">
-          <label class="form-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>{{ form.status }}
+          <label class="visually-hidden" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>{{ form.status }}
         </div>
         <div class="col-auto filter-actions">
           <button type="submit" class="btn btn-outline-secondary">Найти</button>
         </div>
-      </div>
-      <div class="d-flex justify-content-end">
-        <a class="small filter-reset" href="{% url 'workwear:registry' %}">Сбросить</a>
+        <div class="col-auto"><a class="small link-secondary text-nowrap" href="{% url 'workwear:registry' %}">Сбросить</a></div>
       </div>
       {% if form.errors %}<div class="text-danger" role="alert">{{ form.errors }}</div>{% endif %}
     </form>
-    <div class="registry-meta d-flex align-items-center justify-content-between border-top px-3 py-2">
+    <div class="small text-body-secondary d-flex align-items-center justify-content-between border-top px-3 py-2">
       <span class="fw-semibold" role="status">Найдено: {{ page.paginator.count }}</span>
       <span id="workwear-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span>
     </div>
@@ -47,9 +45,9 @@
             <td>{{ req.line_count }}</td>
             <td>
               {% if req.registered %}
-              <span class="badge status-badge status-badge bg-success-subtle text-success-emphasis">Зарегистрирована</span>
+              <span class="badge status-badge bg-success-subtle text-success-emphasis">Зарегистрирована</span>
               {% else %}
-              <span class="badge status-badge status-badge bg-body-secondary text-body-secondary">Черновик</span>
+              <span class="badge status-badge bg-body-secondary text-body-secondary">Черновик</span>
               {% endif %}
             </td>
           </tr>

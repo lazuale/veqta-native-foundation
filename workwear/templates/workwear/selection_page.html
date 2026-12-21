@@ -5,8 +5,8 @@
 {% block content %}
 <header class="page-heading">
   {% url "workwear:detail" req.pk as back %}{% include "components/page_back.html" %}
-  <h1 class="page-title mb-0">Назначение СИЗ — {{ req.organization }}</h1>
-  <div class="small text-body-secondary mt-1">Заявка № {{ req.pk }}</div>
+  <h1 class="page-title mb-0">Добавить позиции СИЗ</h1>
+  <div class="small text-body-secondary mt-1">{{ req.organization }} · Заявка № {{ req.pk }} · Черновик</div>
 </header>
 {% include "workwear/selection_body.html" %}
 {% endblock %}

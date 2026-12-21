@@ -17,7 +17,7 @@ VEQTA — рабочая система департамента: работы, 
 | Поиск, реестры, контроль | [activity/views.py](activity/views.py), [documents/views.py](documents/views.py), [workwear/views.py](workwear/views.py) |
 | Право доступа к объекту | [activity/access.py](activity/access.py), [documents/access.py](documents/access.py), [workwear/access.py](workwear/access.py) |
 | Управление пользователями, группами, справочниками | [accounts/admin.py](accounts/admin.py), [catalogs/admin.py](catalogs/admin.py) |
-| Разметка и оформление | [templates/](templates/), templates приложений, [desktop.css](static/veqta/desktop.css) |
+| Разметка и оформление | [templates/](templates/), templates приложений, [Sass-тема Bootstrap](frontend/veqta.scss) |
 | Кадровый импорт 1С | [catalogs/imports.py](catalogs/imports.py), [import_personnel](catalogs/management/commands/import_personnel.py) |
 | Заявки СИЗ, массовый подбор и коррекция | [workwear/views.py](workwear/views.py), [workwear/services.py](workwear/services.py), [workwear/admin.py](workwear/admin.py) |
 | Динамика интерфейса | [ui.js](static/veqta/ui.js) |

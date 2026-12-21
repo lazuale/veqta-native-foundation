@@ -43,7 +43,7 @@
     </div>
     {% endif %}
     <div class="table-responsive request-scroll">
-      <table class="table table-sm table-hover align-middle mb-0">
+      <table class="table table-sm table-hover align-middle mb-0 workwear-composition">
         <colgroup>{% if edit %}<col class="workwear-check-column">{% endif %}<col class="workwear-person-column"><col><col class="workwear-repeat-column"></colgroup>
         <thead><tr>{% if edit %}<th class="text-center"><input type="checkbox" class="form-check-input" data-select-page aria-label="Выбрать сотрудников на странице"></th>{% endif %}<th>Сотрудник</th><th>Запрошенные СИЗ</th><th>Повторные запросы</th></tr></thead>
         <tbody>
@@ -66,8 +66,19 @@
   </div>
   {% if edit %}
   <div class="card card-body d-flex flex-row flex-wrap gap-3 align-items-end justify-content-between">
-    {% if can_delete %}<form action="{% url 'workwear:delete' req.pk %}" method="post" data-confirm="Удалить черновик и весь его состав?">{% csrf_token %}<button class="btn btn-outline-danger" type="submit">Удалить черновик</button></form>{% endif %}
+    {% if can_delete %}<button class="btn btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#delete-draft-modal" data-js-only>Удалить черновик</button>{% endif %}
     <a class="btn btn-primary ms-auto{% if not line_count %} disabled{% endif %}" href="{% url 'workwear:register' req.pk %}" hx-get="{% url 'workwear:register' req.pk %}" hx-target="#action-modal-content" hx-swap="innerHTML" hx-sync="#action-modal-content:drop"{% if not line_count %} aria-disabled="true" tabindex="-1"{% endif %}>Зарегистрировать заявку</a>
   </div>
+  {% if can_delete %}
+  <div class="modal fade delete-confirm" id="delete-draft-modal" tabindex="-1" aria-labelledby="delete-draft-title">
+    <div class="modal-dialog"><div class="modal-content">
+      <div class="modal-header"><h2 class="mb-0" id="delete-draft-title">Удалить черновик?</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Закрыть" data-js-only></button></div>
+      <form method="post" action="{% url 'workwear:delete' req.pk %}">{% csrf_token %}
+        <div class="modal-body">Заявка № {{ req.pk }} и все её позиции будут удалены.</div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-js-only>Отмена</button><button type="submit" class="btn btn-danger">Удалить черновик</button></div>
+      </form>
+    </div></div>
+  </div>
+  {% endif %}
   {% endif %}
 </section>

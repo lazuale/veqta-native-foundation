@@ -10,4 +10,4 @@ SHA-256:
 
 Лицензия Apache-2.0: LICENSE.txt. В готовый JS включены также @orchidjs/sifter (Brian Reavis, Apache-2.0) и @orchidjs/unicode-variants (Apache-2.0, unicode-variants-LICENSE.txt). Сравнение исходников в карте сборки с npm-пакетами подтвердило совпадение включённых модулей с sifter 1.1.0 и unicode-variants 1.2.2. Отдельных зависимостей времени исполнения нет.
 
-Не редактировать файлы сборки. Настройка — activity/ui.js; тема проекта — activity/desktop.css.
+Не редактировать файлы сборки. Настройка — static/veqta/ui.js; тема проекта — frontend/veqta.scss.

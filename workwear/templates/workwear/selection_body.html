@@ -2,10 +2,10 @@
 {% if not req.registered %}
 <div class="row g-3 align-items-start workwear-selection">
   <div class="col-lg-5">
-    <section class="card">
-      <header class="card-header"><h2 class="section-title mb-0">Сотрудники и СИЗ</h2></header>
-      <form method="post" action="{% url 'workwear:preview' req.pk %}" hx-post="{% url 'workwear:preview' req.pk %}" hx-target="#workwear-preview" hx-swap="innerHTML" hx-trigger="submit, workwear-preview delay:500ms" hx-sync="#workwear-preview:replace" hx-indicator="#workwear-preview-loading" hx-status:4xx="swap:none" hx-status:5xx="swap:none" data-workwear-selection>
-        {% csrf_token %}{{ selection.employee_ids }}{{ selection.excluded_ids }}{{ selection.errors }}
+    <form method="post" action="{% url 'workwear:preview' req.pk %}" hx-post="{% url 'workwear:preview' req.pk %}" hx-target="#workwear-preview" hx-swap="innerHTML" hx-trigger="submit, workwear-preview delay:500ms" hx-sync="#workwear-preview:replace" hx-indicator="#workwear-preview-loading" hx-status:4xx="swap:none" hx-status:5xx="swap:none" data-workwear-selection>
+        {% csrf_token %}{{ selection.employee_ids }}{{ selection.excluded_ids }}{{ selection.resolved_ids }}{{ selection.errors }}
+        <section class="card mb-3">
+          <header class="card-header d-flex align-items-center justify-content-between gap-2"><h2 class="section-title mb-0">Сотрудники</h2><button class="btn btn-link btn-sm" type="button" data-clear-people data-js-only>Очистить подбор</button></header>
         <div class="card-body">
           <label for="workwear-employees" class="form-label">Поиск сотрудников</label>
           <select id="workwear-employees" class="form-select" multiple data-employee-search="{% url 'workwear:employee_options' req.pk %}">
@@ -34,22 +34,27 @@
             </div>
           </div>
         </div>
-        <div class="card-body border-top">
-          <p class="small text-body-secondary">Способы подбора можно сочетать: результат объединяет выбранных сотрудников.</p>
+        <div class="card-footer d-flex justify-content-between align-items-center"><span>Выбрано сотрудников</span><strong class="text-primary fs-5" data-preview-people>{{ selected_count|default:0 }}</strong></div>
+        </section>
+        <section class="card">
+          <header class="card-header"><h2 class="section-title mb-0">Какие СИЗ запросить</h2></header>
+        <div class="card-body">
           <label for="{{ selection.items.id_for_label }}" class="form-label">{{ selection.items.label }}</label>{{ selection.items }}
+          <div class="form-text">Выбранные позиции добавятся всем сотрудникам подбора.</div>
         </div>
         <div class="card-footer d-flex align-items-center justify-content-end gap-2">
           <span id="workwear-preview-loading" class="htmx-indicator small text-body-secondary" role="status"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Проверяем…</span>
-          <button class="btn btn-outline-primary" type="submit">Проверить подбор</button>
+          <button class="btn btn-outline-primary" data-preview-retry type="submit">Проверить подбор</button>
         </div>
-      </form>
     </section>
+    </form>
   </div>
-  <div class="col-lg-7">
+  <div class="col-lg-7 sticky-lg-top top-gap">
     <section class="card">
       <header class="card-header"><h2 class="section-title mb-0">Результат подбора</h2></header>
       <div class="card-body" id="workwear-preview" aria-live="polite">{% include "workwear/preview_result.html" %}</div>
     </section>
   </div>
 </div>
+<template id="workwear-empty-preview">{% include "workwear/preview_empty.html" %}</template>
 {% endif %}

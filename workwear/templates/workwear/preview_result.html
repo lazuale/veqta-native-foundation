@@ -6,15 +6,12 @@
     <h3 class="h6 mb-0">Проверка подбора</h3>
     <span class="small text-body-secondary">Предыдущие запросы на {{ as_of|date:"d.m.Y" }}</span>
   </div>
-  <div class="row g-2 mb-3" role="status">
-    <div class="col-6"><div class="border rounded p-2"><div class="small text-body-secondary">Однозначно найдено: {{ selected_count }}</div><strong class="fs-4 fw-semibold">{{ selected_count }} чел.</strong></div></div>
-    <div class="col-6"><div class="border rounded p-2"><div class="small text-body-secondary">Новые позиции</div><strong class="fs-4 fw-semibold" data-new-count>{{ new_count }}</strong></div></div>
-    <div class="col-6"><div class="bg-body-tertiary rounded p-2"><div class="small text-body-secondary">Уже в заявке</div><strong class="fs-4 fw-semibold" data-existing-count>{{ existing_count }}</strong></div></div>
-    <div class="col-6"><div class="bg-warning-subtle rounded p-2"><div class="small text-warning-emphasis">Из новых — повторы</div><strong class="fs-4 fw-semibold" data-repeat-count>{{ repeat_count }}</strong></div></div>
-  </div>
+  <p class="small text-body-secondary mb-2" data-preview-selected="{{ selected_count }}">Однозначно найдено: {{ selected_count }}</p>
+  {% include "workwear/preview_metrics.html" %}
   {% if duplicate_inputs %}<p class="small text-body-secondary mb-2">Повторяющиеся строки списка исключены: {{ duplicate_inputs }}.</p>{% endif %}
   {% if missing %}<div class="alert alert-warning py-2"><strong>Не найдено: {{ missing|length }}.</strong> Эти строки не добавятся.<details><summary>Посмотреть список</summary><ul class="mb-0">{% for line in missing %}<li>{{ line }}</li>{% endfor %}</ul></details></div>{% endif %}
   {% if existing_count or repeat_count %}
+  <h3 class="h6 mb-2">Дубли и повторные запросы</h3>
   <div class="table-responsive border rounded mb-3 overflow-auto workwear-preview-table">
     <table class="table table-sm align-middle mb-0"><thead><tr><th>Сотрудник</th><th>Уже в заявке — пропускаются</th><th>Новые повторные запросы</th></tr></thead><tbody>
     {% for check in known %}{% if check.existing or check.repeated %}<tr>
@@ -33,23 +30,25 @@
   {% if excluded_people %}<details class="mb-3"><summary class="small">Исключены ({{ excluded_people|length }})</summary>
     <ul class="list-group list-group-flush">{% for person in excluded_people %}<li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2"><span>{{ person.full_name }} · {{ person.personnel_number }}</span><button type="button" class="btn btn-link btn-sm" data-restore-person="{{ person.pk }}" aria-label="Вернуть {{ person.full_name }}">Вернуть</button></li>{% endfor %}</ul>
   </details>{% endif %}
-  <form method="post" action="{% url 'workwear:add' req.pk %}" data-workwear-preview>
-    {% csrf_token %}{{ add }}
-    {% if ambiguous %}
+  {% if ambiguous %}
+    <div class="alert alert-warning">
     <h3 class="h6">Уточнить совпадения: {{ ambiguous|length }}</h3>
-    <p class="small text-body-secondary">Для каждого варианта показаны существующие позиции и новые повторы. Итоги выше учитывают только однозначные совпадения.</p>
+    <p class="small text-body-secondary">Выберите нужного сотрудника, чтобы пересчитать итог. Без JavaScript уточните табельный номер во вставленном списке.</p>
     {% for term, candidates in ambiguous %}
       <label class="form-label small" for="match-{{ forloop.counter }}">{{ term }}</label>
-      <select id="match-{{ forloop.counter }}" class="form-select mb-2" data-resolved><option value="">Пропустить</option>
+      <select id="match-{{ forloop.counter }}" class="form-select mb-2" data-resolved data-js-only><option value="">Уточнить</option>
       {% for check in candidates %}<option value="{{ check.person.pk }}">{{ check.person.full_name }} · {{ check.person.personnel_number }} · {{ check.person.position_name }} · {{ check.person.department_name }} · новых: {{ check.new_count }}{% if check.existing %} · уже: {{ check.existing|join:", " }}{% endif %}{% for repeat in check.repeated %} · повтор {{ repeat.item }} ({{ repeat.previous|date:"d.m.Y" }}, ещё {{ repeat.remaining }} дн.){% endfor %}</option>{% endfor %}</select>
     {% endfor %}
+    </div>
     {% endif %}
-    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+  <form method="post" action="{% url 'workwear:add' req.pk %}" data-workwear-preview>
+    {% csrf_token %}{{ add }}
+    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap border-top pt-3">
       <span class="small text-body-secondary">Дубли не добавляются. Повторные запросы разрешены.</span>
-      <button class="btn btn-primary" type="submit" {% if not new_count and not ambiguous %}disabled{% endif %}>Добавить выбранных</button>
+      <div class="d-flex gap-2 ms-auto"><a class="btn btn-outline-secondary" href="{% url 'workwear:detail' req.pk %}">Отмена</a><button class="btn btn-primary" type="submit" {% if not new_count or ambiguous %}disabled{% endif %}>Добавить позиции: {{ new_count }}</button></div>
     </div>
   </form>
 </div>
 {% else %}
-<p class="text-body-secondary mb-0">Выберите сотрудников и позиции СИЗ. Здесь появятся новые позиции, дубли и повторные запросы.</p>
+{% include "workwear/preview_empty.html" %}
 {% endif %}

@@ -5,15 +5,18 @@
     if (!form) return;
     const target = document.querySelector("#workwear-preview");
     if (!target) return;
+    if (window.htmx) form.querySelector("[data-preview-retry]")?.classList.add("d-none");
     target.replaceChildren();
+    const count = form.querySelector("[data-preview-people]");
+    if (count) count.textContent = "—";
     const hasPeople = form.elements.employee_ids.value || form.elements.paste.value.trim() || form.elements.group.checked;
     if (hasPeople && form.elements.items.selectedOptions.length) {
       form.dispatchEvent(new CustomEvent("workwear-preview"));
     } else {
-      const hint = document.createElement("p");
-      hint.className = "text-body-secondary mb-0";
-      hint.textContent = "Выберите сотрудников и позиции СИЗ.";
-      target.append(hint);
+      const empty = document.querySelector("#workwear-empty-preview");
+      if (empty) target.append(empty.content.cloneNode(true));
+      const count = form.querySelector("[data-preview-people]");
+      if (count) count.textContent = "0";
     }
   }
   document.addEventListener("htmx:before:request", event => {
@@ -37,6 +40,7 @@
       alert.setAttribute("role", "alert");
       alert.textContent = "Проверка не выполнена. Повторите подбор.";
       target.replaceChildren(alert);
+      document.querySelector("[data-preview-retry]")?.classList.remove("d-none");
     });
   }
   document.addEventListener("change", event => {
@@ -45,9 +49,13 @@
   });
   // При редактировании вставленного списка нельзя подтвердить старый результат.
   document.addEventListener("input", event => {
-    if (event.target.matches("form[data-workwear-selection] textarea[name=paste]")) schedulePreview(event.target.form);
+    if (event.target.matches("form[data-workwear-selection] textarea[name=paste]")) {
+      event.target.form.elements.resolved_ids.value = "";
+      schedulePreview(event.target.form);
+    }
   });
   function mount(root) {
+    if (window.htmx) root.querySelector("[data-preview-retry]")?.classList.add("d-none");
     for (const select of root.querySelectorAll("select[data-employee-search]")) {
       if (!window.TomSelect || select.tomselect) continue;
       const hidden = select.form.elements.employee_ids;
@@ -82,7 +90,12 @@
     }
   }
   mount(document);
-  document.addEventListener("htmx:after:swap", () => mount(document));
+  document.addEventListener("htmx:after:swap", () => {
+    mount(document);
+    const selected = document.querySelector("#workwear-preview [data-preview-selected]");
+    const count = document.querySelector("[data-preview-people]");
+    if (count && selected) count.textContent = selected.dataset.previewSelected;
+  });
   function syncRows(card) {
     const hidden = card.querySelector("form[data-workwear-remove] input[name=employee_ids]");
     const ids = [...card.querySelectorAll("[data-member]:checked")].map(input => input.value).join(",");
@@ -107,16 +120,32 @@
       card.querySelectorAll("[data-member]").forEach(input => { input.checked = event.target.checked; });
     }
     if (card && event.target.matches("[data-select-page],[data-member]")) syncRows(card);
-    const preview = event.target.closest("form[data-workwear-preview]");
-    if (preview && event.target.matches("[data-resolved]")) {
-      preview.elements.resolved_ids.value = [...preview.querySelectorAll("[data-resolved]")]
-        .map(select => select.value).filter(Boolean).join(",");
+    if (event.target.matches("[data-resolved]") && event.target.value) {
+      const form = document.querySelector("form[data-workwear-selection]");
+      if (!form) return;
+      const field = form.elements.resolved_ids;
+      const ids = new Set(field.value.split(",").filter(Boolean));
+      ids.add(event.target.value);
+      field.value = [...ids].join(",");
+      schedulePreview(form);
     }
   });
   // Исключения изменяют только исходные значения формы. Итоги заново считает сервер.
   document.addEventListener("click", event => {
-    const button = event.target.closest("[data-exclude-person], [data-restore-person]");
     const form = document.querySelector("form[data-workwear-selection]");
+    if (form && event.target.closest("[data-clear-people]")) {
+      form.querySelector("#workwear-employees").tomselect?.clear(true);
+      for (const name of ["employee_ids", "excluded_ids", "resolved_ids", "paste"]) form.elements[name].value = "";
+      form.elements.group.checked = false;
+      for (const name of ["position", "department"]) {
+        const select = form.elements[name];
+        if (select.tomselect) select.tomselect.clear(true);
+        else select.value = "";
+      }
+      schedulePreview(form);
+      return;
+    }
+    const button = event.target.closest("[data-exclude-person], [data-restore-person]");
     if (!button || !form) return;
     const field = form.elements.excluded_ids;
     const ids = new Set(field.value.split(",").filter(Boolean));
@@ -124,8 +153,5 @@
     else ids.delete(button.dataset.restorePerson);
     field.value = [...ids].join(",");
     schedulePreview(form);
-  });
-  document.addEventListener("submit", event => {
-    if (event.target.matches("form[data-confirm]") && !window.confirm(event.target.dataset.confirm)) event.preventDefault();
   });
 })();

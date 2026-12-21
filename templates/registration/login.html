@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Вход — VEQTA{% endblock %}
 {% block content %}
-<div class="login-card card p-4">
-  <div class="mb-3 d-flex align-items-center gap-2"><span class="brand-mark" aria-hidden="true">V</span><span class="fw-semibold">VEQTA</span></div>
+<div class="login-card card w-100 mw-login p-4">
+  <div class="mb-3 d-flex align-items-center gap-2"><span class="brand-mark d-inline-grid align-items-center text-center text-bg-dark fw-bold" aria-hidden="true">V</span><span class="fw-semibold">VEQTA</span></div>
   <h1 class="page-title mb-4">Вход</h1>
   <form method="post">{% csrf_token %}
     {{ form.non_field_errors }}

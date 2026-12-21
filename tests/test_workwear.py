@@ -167,6 +167,25 @@ class WorkwearTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.req.lines.count(), 2)
 
+    def test_ambiguous_choice_recalculates_preview_without_writes(self):
+        endpoint = url("preview", self.req.pk)
+        data = {"paste": "Тестовое ФИО", "items": [self.item.pk]}
+        initial = self.client.post(endpoint, data)
+        self.assertContains(initial, "Уточнить совпадения: 1")
+        self.assertContains(initial, 'type="submit" disabled')
+        result = self.client.post(
+            endpoint, {**data, "resolved_ids": str(self.second.pk)}
+        )
+        self.assertEqual(result.context["selected_count"], 1)
+        self.assertEqual(result.context["new_count"], 1)
+        self.assertFalse(result.context["ambiguous"])
+        self.assertFalse(self.req.lines.exists())
+        invalid = self.client.post(
+            endpoint, {**data, "resolved_ids": str(self.outsider.pk)}
+        )
+        self.assertEqual(invalid.context["selected_count"], 0)
+        self.assertTrue(invalid.context["ambiguous"])
+
     def test_inline_preview_distinguishes_existing_and_historical_pairs(self):
         historical = WorkwearRequest.objects.create(
             organization=self.org, created_by=self.user
@@ -322,6 +341,9 @@ class WorkwearTests(TestCase):
         self.assertEqual(response.context["repeat_count"], 1)
         history = self.client.get(url("employee_history", self.employee.pk))
         self.assertEqual(history.context["page"].paginator.count, 1)
+        self.assertEqual(
+            history.context["page"][0].control_date, now + timedelta(days=245)
+        )
         self.assertEqual(
             self.client.get(url("employee_history", self.second.pk))
             .context["page"]

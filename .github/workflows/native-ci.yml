@@ -46,6 +46,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Воспроизводимая сборка темы Bootstrap
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:css
+          git diff --exit-code -- static/veqta/veqta.min.css
+          cmp node_modules/bootstrap/dist/js/bootstrap.bundle.min.js static/veqta/vendor/bootstrap/5.3.9/bootstrap.bundle.min.js
+          sha256sum static/veqta/veqta.min.css static/veqta/vendor/bootstrap/5.3.9/bootstrap.bundle.min.js | tee "$EVIDENCE/frontend-build.sha256"
       - name: Закреплённая версия Python
         run: |
           sudo apt-get update
