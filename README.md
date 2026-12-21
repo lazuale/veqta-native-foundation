@@ -16,14 +16,15 @@ VEQTA — рабочая система департамента: работы, 
 | История работ и контрольные точки | [activity/history.py](activity/history.py) |
 | Архив, оригиналы, выдача | [documents/models.py](documents/models.py), [documents/forms.py](documents/forms.py), [documents/originals.py](documents/originals.py), [documents/views.py](documents/views.py) |
 | Связь оригинала и работы | [activity/document_views.py](activity/document_views.py), [activity/originals.py](activity/originals.py) |
-| Выборки, поиск и фильтры | [activity/queries.py](activity/queries.py), [documents/queries.py](documents/queries.py) |
+| Выборки, поиск и фильтры | [activity/queries.py](activity/queries.py), [documents/queries.py](documents/queries.py), [workwear/queries.py](workwear/queries.py) |
+| История оригиналов | [documents/history.py](documents/history.py) |
 | Реестры, карточки и контроль | [activity/views.py](activity/views.py), [documents/views.py](documents/views.py), [workwear/views.py](workwear/views.py) |
 | Общие ответы HTTP/HTMX и навигация | [shared/http.py](shared/http.py) |
 | Право доступа к объекту | [activity/access.py](activity/access.py), [documents/access.py](documents/access.py), [workwear/access.py](workwear/access.py) |
 | Управление пользователями, группами, справочниками | [accounts/admin.py](accounts/admin.py), [catalogs/admin.py](catalogs/admin.py) |
-| Разметка и оформление | [templates/](templates/), templates приложений, [Sass-тема Bootstrap](frontend/veqta.scss) |
+| Разметка и оформление | [templates/](templates/), [общий каркас реестров](templates/components/registry_page.html), templates приложений, [Sass-тема Bootstrap](frontend/veqta.scss) |
 | Кадровый импорт 1С | [catalogs/imports.py](catalogs/imports.py), [import_personnel](catalogs/management/commands/import_personnel.py) |
-| Заявки СИЗ, массовый подбор и коррекция | [workwear/views.py](workwear/views.py), [workwear/services.py](workwear/services.py), [workwear/admin.py](workwear/admin.py) |
+| Заявки СИЗ, массовый подбор и коррекция | [workwear/views.py](workwear/views.py), [workwear/services.py](workwear/services.py), [workwear/selection.py](workwear/selection.py), [workwear/forms.py](workwear/forms.py), [workwear/admin.py](workwear/admin.py) |
 | Динамика интерфейса | [ui.js](static/veqta/ui.js) |
 
 Пользователи, группы и разрешения — Django auth. Схему БД определяют модели

@@ -8,8 +8,8 @@ from catalogs.forms import catalog_choices
 from catalogs.models import Organization, WorkwearItem
 from shared.forms import StyledForm, date_widget
 
-from .models import WorkwearRequest
-from .services import eligible
+from .models import WorkwearLine, WorkwearRequest
+from .queries import eligible
 
 
 class IdListField(forms.CharField):
@@ -177,3 +177,51 @@ class RegistryFilter(StyledForm, forms.Form):
         max_length=200,
         widget=forms.TextInput(attrs={"placeholder": "Сотрудник или № заявки"}),
     )
+
+
+class CorrectionForm(forms.ModelForm):
+    class Meta:
+        model = WorkwearRequest
+        fields = ("request_date",)
+
+    def clean_request_date(self):
+        value = self.cleaned_data["request_date"]
+        if not value or value > timezone.localdate():
+            raise forms.ValidationError(
+                "Укажите фактическую дату заявки не позже сегодняшней."
+            )
+        return value
+
+
+class LineCorrectionForm(forms.ModelForm):
+    """Факт из истории исправляется независимо от текущей кадровой выгрузки."""
+
+    class Meta:
+        model = WorkwearLine
+        fields = ("request", "employee", "item")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "request" in self.fields:
+            self.fields["request"].queryset = WorkwearRequest.objects.filter(
+                registered_at__isnull=False
+            )
+
+    def clean(self):
+        data = super().clean()
+        req = self.instance.request if self.instance.pk else data.get("request")
+        employee, item = data.get("employee"), data.get("item")
+        if not req or not employee or not item:
+            return data
+        if employee.organization_id != req.organization_id:
+            self.add_error(
+                "employee", "Сотрудник должен принадлежать организации заявки."
+            )
+        # На форме коррекции заявка readonly: штатная проверка UNIQUE исключает это поле.
+        if (
+            WorkwearLine.objects.filter(request=req, employee=employee, item=item)
+            .exclude(pk=self.instance.pk)
+            .exists()
+        ):
+            raise ValidationError("Эта позиция для сотрудника уже есть в заявке.")
+        return data

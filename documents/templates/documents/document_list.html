@@ -1,18 +1,17 @@
-{% extends "base.html" %}
+{% extends "components/registry_page.html" %}
 {% block title %}
   Документы — VEQTA
 {% endblock %}
-{% block main_class %}
-  registry-page d-flex flex-column min-h-0
+{% block registry_heading %}
+  {% include "components/page_title.html" with heading="Документы" %}
 {% endblock %}
-{% block content %}
-  <header class="page-heading flex-shrink-0 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    {% include "components/page_title.html" with heading="Документы" %}
-    {% if perms.documents.add_document %}
-      <a class="btn btn-primary" href="{% url 'documents:document_create' %}">
-        {% include "components/icon.html" with name="plus" only %}
-       Зарегистрировать документ</a>
-    {% endif %}
-  </header>
+{% block registry_actions %}
+  {% if perms.documents.add_document %}
+    <a class="btn btn-primary" href="{% url 'documents:document_create' %}">
+      {% include "components/icon.html" with name="plus" only %}
+     Зарегистрировать документ</a>
+  {% endif %}
+{% endblock %}
+{% block registry_results %}
   {% include "documents/document_results.html" %}
 {% endblock %}

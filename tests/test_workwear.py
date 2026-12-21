@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from catalogs.models import Employee, Organization, PersonnelImport, WorkwearItem
-from workwear import services
+from workwear import queries, services
 from workwear.models import WorkwearLine, WorkwearRequest
 
 
@@ -338,10 +338,10 @@ class WorkwearTests(TestCase):
         self.add(earlier)
         self.add()
         self.assertEqual(
-            services.repeat_dates(self.req, [self.employee.pk], [self.item.pk]), {}
+            queries.repeat_dates(self.req, [self.employee.pk], [self.item.pk]), {}
         )
         services.register(earlier.pk, self.user, now - timedelta(days=120))
-        assert services.repeat_dates(self.req, [self.employee.pk], [self.item.pk])[
+        assert queries.repeat_dates(self.req, [self.employee.pk], [self.item.pk])[
             (self.employee.pk, self.item.pk)
         ] == now - timedelta(days=120)
         response = self.client.get(url("detail", self.req.pk), {"repeat": "1"})
@@ -380,10 +380,10 @@ class WorkwearTests(TestCase):
         services.register(next_req.pk, self.user, day)
         next_req.refresh_from_db()
         self.assertEqual(
-            services.repeat_dates(self.req, [self.employee.pk], [self.item.pk]), {}
+            queries.repeat_dates(self.req, [self.employee.pk], [self.item.pk]), {}
         )
         self.assertEqual(
-            services.repeat_dates(next_req, [self.employee.pk], [self.item.pk])[
+            queries.repeat_dates(next_req, [self.employee.pk], [self.item.pk])[
                 (self.employee.pk, self.item.pk)
             ],
             day,

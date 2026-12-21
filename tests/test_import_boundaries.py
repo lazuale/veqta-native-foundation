@@ -15,11 +15,17 @@ DEPENDENCIES = {
     "shared": set(),
 }
 NON_HTTP_MODULES = (
+    "activity/forms.py",
     "activity/history.py",
     "activity/queries.py",
     "activity/originals.py",
+    "documents/forms.py",
+    "documents/history.py",
     "documents/originals.py",
     "documents/queries.py",
+    "shared/changes.py",
+    "workwear/forms.py",
+    "workwear/queries.py",
     "workwear/services.py",
     "workwear/selection.py",
 )
@@ -88,4 +94,31 @@ class ImportBoundaryTests(TestCase):
                             imported == name or imported.startswith(name + ".")
                             for name in forbidden
                         )
+                    )
+
+    def test_query_modules_do_not_call_write_methods(self):
+        methods = {
+            "create",
+            "update",
+            "delete",
+            "save",
+            "bulk_create",
+            "bulk_update",
+            "get_or_create",
+            "update_or_create",
+        }
+        for module in ("activity", "documents", "workwear"):
+            path = ROOT / module / "queries.py"
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    with self.subTest(module=module, line=node.lineno):
+                        self.assertNotIn(node.func.attr, methods)
+
+    def test_workwear_selection_does_not_depend_on_write_services(self):
+        for name in ("forms.py", "selection.py", "queries.py"):
+            for imported in imported_modules(ROOT / "workwear" / name):
+                with self.subTest(file=name, imported=imported):
+                    self.assertFalse(
+                        imported == "workwear.services"
+                        or imported.startswith("workwear.services.")
                     )

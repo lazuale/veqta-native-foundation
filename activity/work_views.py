@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
 from shared.access import require
-from shared.forms import changed_values, current_values
+from shared.changes import changed_values, current_values
 
 from .access import can_manage
 from .forms import (

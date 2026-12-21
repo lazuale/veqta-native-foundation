@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q, Value
 from django.db.models.functions import Lower, Replace
 
-from .services import eligible
+from .queries import eligible
 
 
 def normalized(value):

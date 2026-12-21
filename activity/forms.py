@@ -33,6 +33,20 @@ class ArchiveAwareForm(StyledForm):
                     field.widget.attrs.pop("data-searchable-select", None)
 
 
+def configure_archive_choice(form, name, allowed):
+    """Одна политика настройки поля: передать разрешённый queryset или убрать поле."""
+    if allowed:
+        form.fields[name].queryset = documents_for_choice()
+    else:
+        form.fields.pop(name)
+
+
+def require_content(form, data, text, slot, message):
+    """Текст, существующая регистрация либо файл; сам файл проверяет дочерняя форма."""
+    if not data.get(text) and not data.get(slot) and not inline_has_file(form, slot):
+        raise ValidationError(message)
+
+
 def future_occurrence(data, on, at):
     """Проверка фактического времени, а не планового срока или контроля."""
     if data.get(on) and data.get(at):
@@ -128,10 +142,11 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
                 user.pk if user.has_perm("activity.change_work") else None
             )
             self.initial["assignee"] = self.fields["assignee"].initial
-            if can_read_document(user) and user.has_perm("activity.change_work"):
-                self.fields["basis"].queryset = documents_for_choice()
-            else:
-                self.fields.pop("basis")
+            configure_archive_choice(
+                self,
+                "basis",
+                can_read_document(user) and user.has_perm("activity.change_work"),
+            )
 
 
 class CompletedWorkForm(WorkForm):
@@ -154,22 +169,22 @@ class CompletedWorkForm(WorkForm):
         super().__init__(*args, user=user, **kwargs)
         # Фиксируется собственная завершённая работа, а не назначение другого сотрудника.
         self.fields.pop("assignee")
-        if can_read_document(user) and user.has_perm("activity.change_work"):
-            self.fields["result_documents"].queryset = documents_for_choice()
-        else:
-            self.fields.pop("result_documents")
+        configure_archive_choice(
+            self,
+            "result_documents",
+            can_read_document(user) and user.has_perm("activity.change_work"),
+        )
 
     def clean(self):
         data = super().clean()
         future_occurrence(data, "occurred_on", "occurred_at")
-        if (
-            not data.get("result")
-            and not data.get("result_documents")
-            and not inline_has_file(self, "result_documents")
-        ):
-            raise ValidationError(
-                "Укажите результат или выберите подтверждённые оригиналы."
-            )
+        require_content(
+            self,
+            data,
+            "result",
+            "result_documents",
+            "Укажите результат или выберите подтверждённые оригиналы.",
+        )
         return data
 
 
@@ -199,10 +214,7 @@ class NoteForm(OccurrenceForm):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        if can_read_document(user):
-            self.fields["documents"].queryset = documents_for_choice()
-        else:
-            self.fields.pop("documents")
+        configure_archive_choice(self, "documents", can_read_document(user))
 
 
 class DocumentOrTextForm(NoteForm):
@@ -212,14 +224,13 @@ class DocumentOrTextForm(NoteForm):
 
     def clean(self):
         data = super().clean()
-        if (
-            not data.get("text")
-            and not data.get("documents")
-            and not inline_has_file(self, "documents")
-        ):
-            raise ValidationError(
-                "Укажите содержание или выберите подтверждённые оригиналы."
-            )
+        require_content(
+            self,
+            data,
+            "text",
+            "documents",
+            "Укажите содержание или выберите подтверждённые оригиналы.",
+        )
         return data
 
 
@@ -279,21 +290,17 @@ class AnswerForm(OccurrenceForm):
         super().__init__(*args, **kwargs)
         if late:
             self.fields.pop("assessment")
-        if can_read_document(user):
-            self.fields["documents"].queryset = documents_for_choice()
-        else:
-            self.fields.pop("documents")
+        configure_archive_choice(self, "documents", can_read_document(user))
 
     def clean(self):
         data = super().clean()
-        if (
-            not data.get("text")
-            and not data.get("documents")
-            and not inline_has_file(self, "documents")
-        ):
-            raise ValidationError(
-                "Укажите содержание ответа или подтверждённый оригинал."
-            )
+        require_content(
+            self,
+            data,
+            "text",
+            "documents",
+            "Укажите содержание ответа или подтверждённый оригинал.",
+        )
         return data
 
 
@@ -366,6 +373,22 @@ def configure_inline_uploads(form, user, slots):
     for key in (*form.files.keys(), *form.data.keys()):
         if key.startswith("new_") and key.partition("-")[0] not in allowed:
             require(False)
+
+
+def validate_action_form(form):
+    """Проверяет основную и связанные формы, включая взаимоисключающие основания."""
+    valid = form.is_valid()
+    for child in getattr(form, "inline_uploads", {}).values():
+        if child.is_bound:
+            valid = child.is_valid() and valid
+    basis = getattr(form, "inline_uploads", {}).get("basis")
+    if valid and basis and basis.is_bound and form.cleaned_data.get("basis"):
+        form.add_error(
+            "basis",
+            "Выберите основание из архива или загрузите новое, не оба варианта.",
+        )
+        return False
+    return valid
 
 
 def inline_has_file(form, slot):

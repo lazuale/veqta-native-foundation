@@ -5,7 +5,7 @@ from hashlib import sha256
 
 from django.db import DatabaseError, transaction
 
-from .models import DocumentEntry, DocumentKindOfEntry
+from .history import record_registration
 
 logger = logging.getLogger(__name__)
 
@@ -67,9 +67,7 @@ def register_original(form, doc, *, context=None):
                 setattr(doc, name, context[name])
         doc.save()
         form.save_m2m()
-        DocumentEntry.objects.create(
-            document=doc, actor=doc.registrar, kind=DocumentKindOfEntry.REGISTERED
-        )
+        record_registration(doc)
         if context is not None:
             for name in ("organizations", "sites"):
                 getattr(doc, name).set(context[name])

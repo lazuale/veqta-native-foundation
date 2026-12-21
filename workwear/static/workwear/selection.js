@@ -15,7 +15,6 @@
     } else {
       const empty = document.querySelector("#workwear-empty-preview");
       if (empty) target.append(empty.content.cloneNode(true));
-      const count = form.querySelector("[data-preview-people]");
       if (count) count.textContent = "0";
     }
   }
@@ -97,14 +96,15 @@
     if (count && selected) count.textContent = selected.dataset.previewSelected;
   });
   function syncRows(card) {
-    const hidden = card.querySelector("form[data-workwear-remove] input[name=employee_ids]");
-    const ids = [...card.querySelectorAll("[data-member]:checked")].map(input => input.value).join(",");
-    if (hidden) hidden.value = ids;
-    const selected = card.querySelector("form[data-selected-people] input[name=employee_ids]");
-    if (selected) selected.value = ids;
-    const all = card.querySelector("[data-select-page]");
     const boxes = [...card.querySelectorAll("[data-member]")];
-    const count = boxes.filter(box => box.checked).length;
+    const checked = boxes.filter(box => box.checked);
+    const ids = checked.map(input => input.value).join(",");
+    const count = checked.length;
+    for (const selector of ["form[data-workwear-remove]", "form[data-selected-people]"]) {
+      const field = card.querySelector(selector + " input[name=employee_ids]");
+      if (field) field.value = ids;
+    }
+    const all = card.querySelector("[data-select-page]");
     const summary = card.querySelector("[data-selected-count]");
     if (summary) summary.textContent = "Выбрано: " + count;
     const add = card.querySelector("[data-add-checked]");

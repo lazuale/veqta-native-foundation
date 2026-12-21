@@ -29,6 +29,7 @@ from shared.http import (
 )
 
 from .access import can_read_work
+from .forms import validate_action_form
 from .models import Priority, Purpose, Work
 from .naming import work_name
 
@@ -45,21 +46,10 @@ def work_for_change(request, pk, *, lock=True):
 
 
 def form_submitted(request, form):
-    """Отличает сохранение от навигации по архиву; проверяет основную и вложенные формы."""
+    """Отличает сохранение от навигации по архиву."""
     if request.method != "POST" or "_document_picker" in request.POST:
         return False
-    valid = form.is_valid()
-    for child in getattr(form, "inline_uploads", {}).values():
-        if child.is_bound:
-            valid = child.is_valid() and valid
-    basis = getattr(form, "inline_uploads", {}).get("basis")
-    if valid and basis and basis.is_bound and form.cleaned_data.get("basis"):
-        form.add_error(
-            "basis",
-            "Выберите основание из архива или загрузите новое, не оба варианта.",
-        )
-        return False
-    return valid
+    return validate_action_form(form)
 
 
 def prepare_document_choices(form, data, *, picker_field=None):
@@ -121,7 +111,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
 def name_preview(request, form):
     """Только чтение: проверяем существующие разрешённые значения справочников."""
     if "operation_kind" not in form.fields:
-        return document_name_preview(request, form)
+        return document_name_preview(request.GET, form)
     try:
         cleaned = clean_name_fields(request.GET, form, ("operation_kind",))
         return work_name(

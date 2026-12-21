@@ -420,6 +420,33 @@ class Workflows(TestCase):
         self.assertEqual(doc.number, "002")
         self.assertEqual(doc.original_name, "secret-original.pdf")
 
+    def test_archive_correction_history_failure_rolls_back_metadata(self):
+        doc = self.upload("correction.pdf")
+        number = doc.number
+        locator = doc.file.name
+        entry_count = doc.entries.count()
+        self.client.force_login(self.corrector)
+        with (
+            patch(
+                "documents.history.DocumentEntry.objects.create",
+                side_effect=IntegrityError("synthetic failed history"),
+            ),
+            self.assertRaises(IntegrityError),
+        ):
+            self.client.post(
+                route("document_edit", doc.pk),
+                {
+                    "direction": self.direction.pk,
+                    "document_kind": self.doc_kind.pk,
+                    "number": "003",
+                    "reason": "Уточнён номер",
+                },
+            )
+        doc.refresh_from_db()
+        self.assertEqual(doc.number, number)
+        self.assertEqual(doc.file.name, locator)
+        self.assertEqual(doc.entries.count(), entry_count)
+
     def test_native_permission_boundaries(self):
         work = self.make_work(self.a)
         for user in (self.staff, self.inactive):
@@ -566,7 +593,7 @@ class Workflows(TestCase):
 
     def test_archive_db_failure_is_not_reported_as_success(self):
         with patch(
-            "documents.views.DocumentEntry.objects.create",
+            "documents.history.DocumentEntry.objects.create",
             side_effect=IntegrityError("synthetic failed history"),
         ):
             response = self.client.post(

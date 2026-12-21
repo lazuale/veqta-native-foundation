@@ -5,25 +5,11 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.shortcuts import redirect
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.html import format_html
 
 from .access import can_read_workwear
+from .forms import CorrectionForm, LineCorrectionForm
 from .models import WorkwearLine, WorkwearRequest
-
-
-class CorrectionForm(forms.ModelForm):
-    class Meta:
-        model = WorkwearRequest
-        fields = ("request_date",)
-
-    def clean_request_date(self):
-        value = self.cleaned_data["request_date"]
-        if not value or value > timezone.localdate():
-            raise forms.ValidationError(
-                "Укажите фактическую дату заявки не позже сегодняшней."
-            )
-        return value
 
 
 @admin.register(WorkwearRequest)
@@ -76,40 +62,6 @@ class WorkwearRequestAdmin(admin.ModelAdmin):
 
 def lock_request(pk):
     WorkwearRequest.objects.select_for_update().filter(pk=pk).first()
-
-
-class LineCorrectionForm(forms.ModelForm):
-    """Факт из истории исправляется независимо от текущей кадровой выгрузки."""
-
-    class Meta:
-        model = WorkwearLine
-        fields = ("request", "employee", "item")
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if "request" in self.fields:
-            self.fields["request"].queryset = WorkwearRequest.objects.filter(
-                registered_at__isnull=False
-            )
-
-    def clean(self):
-        data = super().clean()
-        req = self.instance.request if self.instance.pk else data.get("request")
-        employee, item = data.get("employee"), data.get("item")
-        if not req or not employee or not item:
-            return data
-        if employee.organization_id != req.organization_id:
-            self.add_error(
-                "employee", "Сотрудник должен принадлежать организации заявки."
-            )
-        # На форме коррекции заявка readonly: штатная проверка UNIQUE исключает это поле.
-        if (
-            WorkwearLine.objects.filter(request=req, employee=employee, item=item)
-            .exclude(pk=self.instance.pk)
-            .exists()
-        ):
-            raise ValidationError("Эта позиция для сотрудника уже есть в заявке.")
-        return data
 
 
 @admin.register(WorkwearLine)

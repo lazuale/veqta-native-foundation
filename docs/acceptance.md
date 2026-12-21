@@ -71,11 +71,11 @@ CI использует coverage.py для accounts/activity/config/catalogs/doc
 | Что проверяем | Файл |
 | --- | --- |
 | Владение моделями и маршруты | [test_architecture.py](../tests/test_architecture.py) |
-| Направление импортов и отсутствие HTTP-зависимостей в предметных модулях | [test_import_boundaries.py](../tests/test_import_boundaries.py) |
+| Направление импортов, отсутствие HTTP-зависимостей, явных ORM-записей в выборках и зависимости подбора СИЗ от сервисов записи | [test_import_boundaries.py](../tests/test_import_boundaries.py) |
 | Агрегации, фильтры и ссылки пагинации | [test_registry_queries.py](../tests/test_registry_queries.py) |
 | Данные управленческих графиков | [test_control_charts.py](../tests/test_control_charts.py) |
 | Сверка закрытого хранилища и параметры окружения | [test_operational.py](../tests/test_operational.py) |
-| Реальные рабочие сценарии отдела, история и права | [test_workflows.py](../tests/test_workflows.py) |
+| Реальные рабочие сценарии отдела, история, права и откат коррекции оригинала при ошибке истории | [test_workflows.py](../tests/test_workflows.py) |
 | Матрица HTTP/полномочий и состояний, CHECK/FK/UNIQUE, Admin, конфигурация | [test_department_contracts.py](../tests/test_department_contracts.py) |
 | Гонки состояний и назначений на PostgreSQL | [test_concurrency.py](../tests/test_concurrency.py), [test_transition_races.py](../tests/test_transition_races.py) |
 | Загрузка, выдача, ошибки Storage/SQL, блокировки | [test_context_originals.py](../tests/test_context_originals.py) |
