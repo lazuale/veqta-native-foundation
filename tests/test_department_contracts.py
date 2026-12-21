@@ -1591,8 +1591,8 @@ class ConfigurationAndNativePrimitives(TestCase):
             "VEQTA_NF_MODE": "migration",
             "DB_HOST": "127.0.0.1",
             "DB_PORT": "55440",
-            "DB_NAME": "veqta_nf",
-            "DB_USER": "veqta_nf_migrator",
+            "DB_NAME": "veqta_dev",
+            "DB_USER": "veqta_dev_migrator",
             "DB_PASSWORD": "synthetic",
         }
         # run_path проверяет конфигурацию без подключений и изменения глобальных настроек Django.
@@ -1624,16 +1624,16 @@ class ConfigurationAndNativePrimitives(TestCase):
         with patch.dict(os.environ, env, clear=False):
             self.assertEqual(
                 runpy.run_path(cfg.__file__)["DATABASES"]["default"]["USER"],
-                "veqta_nf_migrator",
+                "veqta_dev_migrator",
             )
         with patch.dict(
             os.environ,
-            {**env, "VEQTA_NF_MODE": "runtime", "DB_USER": "veqta_nf_runtime"},
+            {**env, "VEQTA_NF_MODE": "runtime", "DB_USER": "veqta_dev_runtime"},
             clear=False,
         ):
             self.assertEqual(
                 runpy.run_path(cfg.__file__)["DATABASES"]["default"]["USER"],
-                "veqta_nf_runtime",
+                "veqta_dev_runtime",
             )
         # Проверка отклонения пути хранилища за пределами проекта.
         # Для покрытия исполняем исходный файл с адресной подменой Path.resolve.
