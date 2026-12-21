@@ -21,11 +21,11 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: nf-ci-ephemeral-admin
-          POSTGRES_DB: veqta_nf
+          POSTGRES_DB: veqta_dev
         ports:
           - 127.0.0.1:55440:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d veqta_nf"
+          --health-cmd "pg_isready -U postgres -d veqta_dev"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 15
@@ -35,8 +35,8 @@ jobs:
       DJANGO_SECRET_KEY: nf-ci-ephemeral-synthetic-key-not-for-any-other-environment-0123456789
       DB_HOST: 127.0.0.1
       DB_PORT: "55440"
-      DB_NAME: veqta_nf
-      DB_USER: veqta_nf_migrator
+      DB_NAME: veqta_dev
+      DB_USER: veqta_dev_migrator
       DB_PASSWORD: nf-ci-ephemeral-migrator
     steps:
       - name: Каталог доказательств
@@ -74,12 +74,12 @@ jobs:
         run: |
           mkdir -p "$EVIDENCE"
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
-          CREATE ROLE veqta_nf_migrator LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-migrator';
-          CREATE ROLE veqta_nf_runtime LOGIN NOCREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-runtime';
-          ALTER DATABASE veqta_nf OWNER TO veqta_nf_migrator;
+          CREATE ROLE veqta_dev_migrator LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-migrator';
+          CREATE ROLE veqta_dev_runtime LOGIN NOCREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-runtime';
+          ALTER DATABASE veqta_dev OWNER TO veqta_dev_migrator;
           SQL
-          docker exec "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_nf -c "SELECT version(), current_database();" | tee "$EVIDENCE/postgresql.txt"
-          test "$(docker exec "$PG_CONTAINER" psql -XAt -U postgres -d veqta_nf -c 'SHOW server_version_num')" = 190000
+          docker exec "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_dev -c "SELECT version(), current_database();" | tee "$EVIDENCE/postgresql.txt"
+          test "$(docker exec "$PG_CONTAINER" psql -XAt -U postgres -d veqta_dev -c 'SHOW server_version_num')" = 190000
           python - <<'PY'
           import os
           import psycopg
@@ -89,7 +89,7 @@ jobs:
               with conn.cursor() as cur:
                   cur.execute("SELECT current_database(), current_user, rolsuper, rolcreatedb FROM pg_roles WHERE rolname=current_user")
                   identity = cur.fetchone()
-                  assert identity == ("veqta_nf", "veqta_nf_migrator", False, True), identity
+                  assert identity == ("veqta_dev", "veqta_dev_migrator", False, True), identity
                   print(identity)
           PY
       - name: Проверки Django и начальные миграции
@@ -130,11 +130,11 @@ jobs:
         run: |
           python manage.py shell < tests/browser_seed.py
           python manage.py shell < tests/workwear_browser_seed.py
-          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_nf < deploy/runtime-grants.sql
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_dev < deploy/runtime-grants.sql
       - name: Проверка эффективных прав истории и метаданных
         env:
           VEQTA_NF_MODE: runtime
-          DB_USER: veqta_nf_runtime
+          DB_USER: veqta_dev_runtime
           DB_PASSWORD: nf-ci-ephemeral-runtime
         run: |
           set -o pipefail
@@ -142,7 +142,7 @@ jobs:
       - name: Браузерные проверки под runtime-ролью
         env:
           VEQTA_NF_MODE: runtime
-          DB_USER: veqta_nf_runtime
+          DB_USER: veqta_dev_runtime
           DB_PASSWORD: nf-ci-ephemeral-runtime
         run: |
           set -euo pipefail
@@ -153,7 +153,7 @@ jobs:
                                dbname=os.environ["DB_NAME"], user=os.environ["DB_USER"],
                                password=os.environ["DB_PASSWORD"]) as conn:
               row = conn.execute("SELECT current_database(), current_user, rolsuper, rolcreatedb, rolcreaterole, has_schema_privilege(current_user, 'public', 'CREATE') FROM pg_roles WHERE rolname=current_user").fetchone()
-              assert row == ("veqta_nf", "veqta_nf_runtime", False, False, False, False), row
+              assert row == ("veqta_dev", "veqta_dev_runtime", False, False, False, False), row
               print(row)
           PY
           python -m pip list --format=json > "$EVIDENCE/python-packages.json"
@@ -186,7 +186,7 @@ jobs:
         if: ${{ !cancelled() && steps.synthetic_fixtures.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
-          DB_USER: veqta_nf_runtime
+          DB_USER: veqta_dev_runtime
           DB_PASSWORD: nf-ci-ephemeral-runtime
         run: |
           set -o pipefail
@@ -199,10 +199,10 @@ jobs:
         run: |
           set -euo pipefail
           # Без рабочих данных и новых механизмов продукта: штатные pg_dump/pg_restore и tar.
-          docker exec "$PG_CONTAINER" pg_dump -U postgres -d veqta_nf -Fc > "$RUNNER_TEMP/nf-restore.dump"
+          docker exec "$PG_CONTAINER" pg_dump -U postgres -d veqta_dev -Fc > "$RUNNER_TEMP/nf-restore.dump"
           tar -C private/originals -cf "$RUNNER_TEMP/nf-originals.tar" .
-          docker exec "$PG_CONTAINER" createdb -U postgres veqta_nf_restore
-          docker exec -i "$PG_CONTAINER" pg_restore -U postgres --exit-on-error -d veqta_nf_restore < "$RUNNER_TEMP/nf-restore.dump"
+          docker exec "$PG_CONTAINER" createdb -U postgres veqta_dev_restore
+          docker exec -i "$PG_CONTAINER" pg_restore -U postgres --exit-on-error -d veqta_dev_restore < "$RUNNER_TEMP/nf-restore.dump"
           mkdir -p "$RUNNER_TEMP/nf-restore-originals"
           tar -C "$RUNNER_TEMP/nf-restore-originals" -xf "$RUNNER_TEMP/nf-originals.tar"
           python - <<'PY' | tee "$EVIDENCE/restore.log"
@@ -228,8 +228,8 @@ jobs:
                   actual = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
                   assert actual == set(files), (actual - set(files), set(files) - actual)
                   return rows, files
-          source = snapshot("veqta_nf", Path("private/originals"))
-          restored = snapshot("veqta_nf_restore", Path(os.environ["RUNNER_TEMP"], "nf-restore-originals"))
+          source = snapshot("veqta_dev", Path("private/originals"))
+          restored = snapshot("veqta_dev_restore", Path(os.environ["RUNNER_TEMP"], "nf-restore-originals"))
           assert source == restored, (source, restored)
           print(f"PASS: equal row contents across {len(source[0])} public tables; {len(source[1])} originals restored, all sizes and SHA-256 verified; zero missing or orphan files")
           PY
@@ -237,7 +237,7 @@ jobs:
         if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
-          DB_USER: veqta_nf_runtime
+          DB_USER: veqta_dev_runtime
           DB_PASSWORD: nf-ci-ephemeral-runtime
         run: |
           set -o pipefail
@@ -246,7 +246,7 @@ jobs:
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           VEQTA_NF_MODE: runtime
-          DB_USER: veqta_nf_runtime
+          DB_USER: veqta_dev_runtime
           DB_PASSWORD: nf-ci-ephemeral-runtime
         run: |
           set -euo pipefail
@@ -258,7 +258,7 @@ jobs:
         if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
-          DB_USER: veqta_nf_runtime
+          DB_USER: veqta_dev_runtime
           DB_PASSWORD: nf-ci-ephemeral-runtime
         run: |
           set -o pipefail
@@ -267,7 +267,7 @@ jobs:
         if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
-          DB_USER: veqta_nf_runtime
+          DB_USER: veqta_dev_runtime
           DB_PASSWORD: nf-ci-ephemeral-runtime
         run: |
           set -o pipefail

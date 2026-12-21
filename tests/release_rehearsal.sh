@@ -4,13 +4,13 @@ set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${VEQTA_NF_ENV:-}" = isolated
 test "${DB_PORT:-}" = 55440
-test "${DB_USER:-}" = veqta_nf_runtime
+test "${DB_USER:-}" = veqta_dev_runtime
 test -n "${PG_CONTAINER:-}"
 test -d "$RUNNER_TEMP/nf-restore-originals"
 # Restore verification already compared rows and hashes; source remains separate.
 docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
-ALTER DATABASE veqta_nf RENAME TO veqta_nf_source;
-ALTER DATABASE veqta_nf_restore RENAME TO veqta_nf;
+ALTER DATABASE veqta_dev RENAME TO veqta_dev_source;
+ALTER DATABASE veqta_dev_restore RENAME TO veqta_dev;
 SQL
 export VEQTA_NF_PROFILE=production VEQTA_NF_HOST=nf-ci.test
 export VEQTA_NF_ORIGINALS="$RUNNER_TEMP/nf-restore-originals"
@@ -81,14 +81,14 @@ done
 test "$("${http[@]}" -o /dev/null -w '%{http_code}' http://nf-ci.test:8768/login/)" = 308
 "${https[@]}" --fail -D "$dir/headers" -c "$dir/cookies" "$url/login/" -o /dev/null
 grep -qi '^strict-transport-security: max-age=300' "$dir/headers"
-grep -i '^set-cookie: veqta_nf_csrf=' "$dir/headers" | grep -qi '; Secure'
-csrf=$(awk '$6=="veqta_nf_csrf"{print $7}' "$dir/cookies")
+grep -i '^set-cookie: veqta_dev_csrf=' "$dir/headers" | grep -qi '; Secure'
+csrf=$(awk '$6=="veqta_dev_csrf"{print $7}' "$dir/cookies")
 test -n "$csrf"
 test "$("${https[@]}" -o /dev/null -w '%{http_code}' -X POST "$url/login/" --data 'username=nf-browser')" = 403
 test "$("${https[@]}" -o /dev/null -w '%{http_code}' -H 'Host: wrong.test' "$url/login/")" = 400
 test "$("${https[@]}" -o /dev/null -w '%{http_code}' -b "$dir/cookies" -c "$dir/cookies" -D "$dir/login-headers" -H "Referer: $url/login/" --data-urlencode "csrfmiddlewaretoken=$csrf" --data-urlencode 'username=nf-browser' --data-urlencode 'password=NF-ci-browser-only-2026!' "$url/login/")" = 302
-grep -i '^set-cookie: veqta_nf_session=' "$dir/login-headers" | grep -qi '; Secure'
-grep -i '^set-cookie: veqta_nf_session=' "$dir/login-headers" | grep -qi '; HttpOnly'
+grep -i '^set-cookie: veqta_dev_session=' "$dir/login-headers" | grep -qi '; Secure'
+grep -i '^set-cookie: veqta_dev_session=' "$dir/login-headers" | grep -qi '; HttpOnly'
 "${https[@]}" --fail -b "$dir/cookies" "$url/documents/1/download/" -o "$dir/download"
 cmp "$dir/download" tests/fixtures/context-original.pdf
 # Private archive is neither static nor a public MEDIA alias.
@@ -101,8 +101,8 @@ kill "$app_pid"
 wait "$app_pid" || true
 app_pid=
 docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
-ALTER DATABASE veqta_nf RENAME TO veqta_nf_candidate;
-ALTER DATABASE veqta_nf_source RENAME TO veqta_nf;
+ALTER DATABASE veqta_dev RENAME TO veqta_dev_candidate;
+ALTER DATABASE veqta_dev_source RENAME TO veqta_dev;
 SQL
 VEQTA_NF_PROFILE=isolated python manage.py check_originals
 echo 'PASS: candidate stopped and original DB/archive switched back (first release recovery, not version rollback)'
