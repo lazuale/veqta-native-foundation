@@ -31,23 +31,23 @@ python -m pip check
 
 ```bash
 export VEQTA_NF_ENV=isolated VEQTA_NF_MODE=migration
-export DB_HOST=127.0.0.1 DB_PORT=55440 DB_NAME=veqta_nf
-export DB_USER=veqta_nf_migrator
+export DB_HOST=127.0.0.1 DB_PORT=55440 DB_NAME=veqta_dev
+export DB_USER=veqta_dev_migrator
 export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
 export POSTGRES_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export RUNTIME_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export PG_CONTAINER="veqta-local-$(python -c 'import secrets; print(secrets.token_hex(6))')"
 docker run --rm -d --name "$PG_CONTAINER" \
-  -e POSTGRES_PASSWORD -e POSTGRES_DB=veqta_nf \
+  -e POSTGRES_PASSWORD -e POSTGRES_DB=veqta_dev \
   -p 127.0.0.1:55440:5432 postgres:19.0
 ```
 
 Проверьте запуск и состояние контейнера:
 
 ```bash
-docker exec "$PG_CONTAINER" pg_isready -U postgres -d veqta_nf
-docker exec "$PG_CONTAINER" psql -X -U postgres -d veqta_nf -c 'SHOW server_version;'
+docker exec "$PG_CONTAINER" pg_isready -U postgres -d veqta_dev
+docker exec "$PG_CONTAINER" psql -X -U postgres -d veqta_dev -c 'SHOW server_version;'
 ```
 
 Если сервер ещё запускается, дождитесь готовности по `pg_isready`.
@@ -57,11 +57,11 @@ docker exec "$PG_CONTAINER" psql -X -U postgres -d veqta_nf -c 'SHOW server_vers
 docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 \
   -v migrator_password="$DB_PASSWORD" -v runtime_password="$RUNTIME_PASSWORD" \
   -U postgres -d postgres <<'SQL'
-CREATE ROLE veqta_nf_migrator LOGIN CREATEDB NOSUPERUSER NOCREATEROLE
+CREATE ROLE veqta_dev_migrator LOGIN CREATEDB NOSUPERUSER NOCREATEROLE
   NOREPLICATION NOBYPASSRLS PASSWORD :'migrator_password';
-CREATE ROLE veqta_nf_runtime LOGIN NOCREATEDB NOSUPERUSER NOCREATEROLE
+CREATE ROLE veqta_dev_runtime LOGIN NOCREATEDB NOSUPERUSER NOCREATEROLE
   NOREPLICATION NOBYPASSRLS PASSWORD :'runtime_password';
-ALTER DATABASE veqta_nf OWNER TO veqta_nf_migrator;
+ALTER DATABASE veqta_dev OWNER TO veqta_dev_migrator;
 SQL
 ```
 
@@ -81,14 +81,14 @@ python manage.py collectstatic --noinput
 
 ```bash
 docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 \
-  -U postgres -d veqta_nf < deploy/runtime-grants.sql
+  -U postgres -d veqta_dev < deploy/runtime-grants.sql
 ```
 
 Для локальной работы под ролью приложения запускайте веб-сервер в дочернем
 процессе с другим окружением, не изменяя миграционное окружение оболочки:
 
 ```bash
-VEQTA_NF_MODE=runtime DB_USER=veqta_nf_runtime DB_PASSWORD="$RUNTIME_PASSWORD" \
+VEQTA_NF_MODE=runtime DB_USER=veqta_dev_runtime DB_PASSWORD="$RUNTIME_PASSWORD" \
   python manage.py runserver 127.0.0.1:8766 --insecure
 ```
 
@@ -103,7 +103,7 @@ http://127.0.0.1:8766/login/ и войдите под созданной учё�
 ## Проверки
 
 Остановите локальный веб-сервер (Ctrl+C). Родительская оболочка остаётся в
-режиме migration; Django создаёт и удаляет отдельную БД test_veqta_nf.
+режиме migration; Django создаёт и удаляет отдельную БД test_veqta_dev.
 
 ```bash
 python -m unittest tests.test_import_boundaries
