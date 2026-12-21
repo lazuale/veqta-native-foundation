@@ -12,7 +12,7 @@ no_delete = ("activity_work", "activity_request", "documents_document")
 read_only = ("django_migrations", "django_content_type", "auth_permission")
 with connection.cursor() as cursor:
     cursor.execute("SELECT current_database(), current_user")
-    assert cursor.fetchone() == ("veqta_nf", "veqta_nf_runtime")
+    assert cursor.fetchone() == ("veqta_dev", "veqta_dev_runtime")
     for tables, privileges in (
         (append_only, {"SELECT", "INSERT"}),
         (no_delete, {"SELECT", "INSERT", "UPDATE"}),
@@ -31,6 +31,6 @@ with connection.cursor() as cursor:
                 print(
                     f"{table}: {privilege} {'yes' if privilege in privileges else 'no'}"
                 )
-    cursor.execute("SELECT pg_has_role(current_user, 'veqta_nf_migrator', 'MEMBER')")
+    cursor.execute("SELECT pg_has_role(current_user, 'veqta_dev_migrator', 'MEMBER')")
     assert not cursor.fetchone()[0]
 print("PASS: runtime ACL for 10 protected relations and role membership")
