@@ -238,7 +238,7 @@ async function main() {
     console.log("PASS searchable single catalog, preset dates and shared name preview");
 
     await go("/works/?scope=all");
-    await page.getByText("Дополнительные фильтры",{exact:true}).click();
+    await page.getByText("Фильтры",{exact:true}).click();
     await page.evaluate(()=>window._previousSelect=document.querySelector("#id_operation_kind"));
     const filterPicker = page.locator("#id_operation_kind + .ts-wrapper");
     await filterPicker.locator(".ts-control").click();

@@ -186,6 +186,14 @@ class WorkwearTests(TestCase):
         self.assertEqual(invalid.context["selected_count"], 0)
         self.assertTrue(invalid.context["ambiguous"])
 
+    def test_count_people_before_choosing_items(self):
+        result = self.client.post(url("preview", self.req.pk), {"paste": "001"})
+        self.assertEqual(result.context["selected_count"], 1)
+        self.assertEqual(result.context["new_count"], 0)
+        self.assertContains(result, "Выберите позиции СИЗ")
+        self.assertContains(result, 'type="submit" disabled')
+        self.assertFalse(self.req.lines.exists())
+
     def test_inline_preview_distinguishes_existing_and_historical_pairs(self):
         historical = WorkwearRequest.objects.create(
             organization=self.org, created_by=self.user

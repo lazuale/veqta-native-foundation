@@ -10,7 +10,7 @@
     const count = form.querySelector("[data-preview-people]");
     if (count) count.textContent = "—";
     const hasPeople = form.elements.employee_ids.value || form.elements.paste.value.trim() || form.elements.group.checked;
-    if (hasPeople && form.elements.items.selectedOptions.length) {
+    if (hasPeople) {
       form.dispatchEvent(new CustomEvent("workwear-preview"));
     } else {
       const empty = document.querySelector("#workwear-empty-preview");
@@ -120,6 +120,15 @@
       card.querySelectorAll("[data-member]").forEach(input => { input.checked = event.target.checked; });
     }
     if (card && event.target.matches("[data-select-page],[data-member]")) syncRows(card);
+    if (event.target.matches("[data-exception-filter]")) {
+      const mode = event.target.value;
+      const result = event.target.closest(".workwear-preview-result");
+      for (const row of result.querySelectorAll("[data-exception]")) {
+        row.classList.toggle("d-none", mode !== "all" && !row.hasAttribute("data-" + mode));
+      }
+      result.querySelectorAll("[data-duplicate-column]").forEach(cell => cell.classList.toggle("d-none", mode === "repeated"));
+      result.querySelectorAll("[data-repeated-column]").forEach(cell => cell.classList.toggle("d-none", mode === "duplicate"));
+    }
     if (event.target.matches("[data-resolved]") && event.target.value) {
       const form = document.querySelector("form[data-workwear-selection]");
       if (!form) return;

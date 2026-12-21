@@ -73,6 +73,12 @@ class ContextOriginalForm(DocumentForm):
 class DocumentFilter(FilterForm):
     """Фильтры реквизитов и даты самого документа, а не момента регистрации."""
 
+    q = forms.CharField(
+        label="Поиск",
+        required=False,
+        max_length=200,
+        widget=forms.TextInput(attrs={"placeholder": "Название или имя файла"}),
+    )
     sort = forms.ChoiceField(
         label="Сортировка",
         required=False,

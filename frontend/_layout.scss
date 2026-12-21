@@ -67,7 +67,7 @@ summary { cursor: pointer; }
 .registry-page > section { min-height: 0; display: flex; flex: 1 1 auto; }
 .registry-page > section > .card { min-height: 0; width: 100%; }
 .registry-page .card > :not(.registry-table) { flex-shrink: 0; }
-.registry-table { min-height: 120px; overflow: auto; }
+.registry-table { flex: 1 1 auto; min-height: 120px; overflow: auto; }
 .registry-table thead th, .request-scroll thead th, .workwear-preview-table thead th {
   position: sticky; top: 0; z-index: 1; background: #fafaf9;
 }
@@ -75,7 +75,7 @@ summary { cursor: pointer; }
 @media (max-width: 1199px) {
   .account-name { max-width: 90px; }
 }
-.work-name { width: 37%; } .work-assignee { width: 17%; } .work-state { width: 15%; } .work-priority { width: 12%; } .work-deadlines { width: 19%; }
+.work-name { width: 42%; } .work-assignee { width: 16%; } .work-state { width: 14%; } .work-priority { width: 14%; } .work-deadlines { width: 14%; }
 .doc-name { width: 42%; } .doc-date { width: 13%; } .doc-registered { width: 17%; } .doc-revision { width: 12%; } .doc-original { width: 16%; }
 .workwear-check-column { width: 3rem; }
 .workwear-person-column { width: 35%; }

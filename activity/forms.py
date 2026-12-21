@@ -395,6 +395,12 @@ class CorrectEntryForm(StyledForm, forms.Form):
 class WorkFilter(FilterForm):
     """Фильтры списка работ, включая вычисляемые ожидание и контроль."""
 
+    q = forms.CharField(
+        label="Поиск",
+        required=False,
+        max_length=200,
+        widget=forms.TextInput(attrs={"placeholder": "Название, организация, участок"}),
+    )
     sort = forms.ChoiceField(
         label="Сортировка",
         required=False,

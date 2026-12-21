@@ -10,14 +10,22 @@
   {% include "workwear/preview_metrics.html" %}
   {% if duplicate_inputs %}<p class="small text-body-secondary mb-2">Повторяющиеся строки списка исключены: {{ duplicate_inputs }}.</p>{% endif %}
   {% if missing %}<div class="alert alert-warning py-2"><strong>Не найдено: {{ missing|length }}.</strong> Эти строки не добавятся.<details><summary>Посмотреть список</summary><ul class="mb-0">{% for line in missing %}<li>{{ line }}</li>{% endfor %}</ul></details></div>{% endif %}
+  {% if not items %}<div class="alert alert-light border py-2">Выберите позиции СИЗ — результаты появятся автоматически.</div>{% endif %}
   {% if existing_count or repeat_count %}
-  <h3 class="h6 mb-2">Дубли и повторные запросы</h3>
+  <div class="d-flex align-items-center gap-2 justify-content-between flex-wrap mb-2">
+    <h3 class="h6 mb-0">Дубли и повторные запросы</h3>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Фильтр исключений" data-js-only>
+      <input type="radio" class="btn-check" name="exception_filter" id="exceptions-all" value="all" data-exception-filter checked><label class="btn btn-outline-secondary" for="exceptions-all">Все</label>
+      {% if existing_count %}<input type="radio" class="btn-check" name="exception_filter" id="exceptions-duplicate" value="duplicate" data-exception-filter><label class="btn btn-outline-secondary" for="exceptions-duplicate">Дубли {{ existing_count }}</label>{% endif %}
+      {% if repeat_count %}<input type="radio" class="btn-check" name="exception_filter" id="exceptions-repeated" value="repeated" data-exception-filter><label class="btn btn-outline-secondary" for="exceptions-repeated">Повторы {{ repeat_count }}</label>{% endif %}
+    </div>
+  </div>
   <div class="table-responsive border rounded mb-3 overflow-auto workwear-preview-table">
-    <table class="table table-sm align-middle mb-0"><thead><tr><th>Сотрудник</th><th>Уже в заявке — пропускаются</th><th>Новые повторные запросы</th></tr></thead><tbody>
-    {% for check in known %}{% if check.existing or check.repeated %}<tr>
+    <table class="table table-sm align-middle mb-0"><thead><tr><th>Сотрудник</th><th data-duplicate-column>Уже в заявке — пропускаются</th><th data-repeated-column>Новые повторные запросы</th></tr></thead><tbody>
+    {% for check in known %}{% if check.existing or check.repeated %}<tr data-exception{% if check.existing %} data-duplicate{% endif %}{% if check.repeated %} data-repeated{% endif %}>
       <td>{{ check.person.full_name }}<div class="small text-body-secondary">{{ check.person.personnel_number }} · {{ check.person.position_name }}</div></td>
-      <td>{% for item in check.existing %}<span class="badge text-bg-light border fw-normal me-1">{{ item }}</span>{% empty %}—{% endfor %}</td>
-      <td>{% for repeat in check.repeated %}<div class="small text-warning-emphasis"><strong>{{ repeat.item }}</strong> · {{ repeat.previous|date:"d.m.Y" }} · ещё {{ repeat.remaining }} дн.</div>{% empty %}—{% endfor %}</td>
+      <td data-duplicate-column>{% for item in check.existing %}<span class="badge text-bg-light border fw-normal me-1">{{ item }}</span>{% empty %}—{% endfor %}</td>
+      <td data-repeated-column>{% for repeat in check.repeated %}<div class="small text-warning-emphasis"><strong>{{ repeat.item }}</strong> · {{ repeat.previous|date:"d.m.Y" }} · ещё {{ repeat.remaining }} дн.</div>{% empty %}—{% endfor %}</td>
     </tr>{% endif %}{% endfor %}
     </tbody></table>
   </div>

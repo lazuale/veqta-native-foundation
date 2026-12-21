@@ -70,6 +70,7 @@ class SelectionForm(StyledForm, forms.Form):
     )
     items = forms.ModelMultipleChoiceField(
         label="Позиции СИЗ",
+        required=False,
         queryset=WorkwearItem.objects.none(),
     )
 
@@ -174,4 +175,5 @@ class RegistryFilter(StyledForm, forms.Form):
         label="Сотрудник или № заявки",
         required=False,
         max_length=200,
+        widget=forms.TextInput(attrs={"placeholder": "Сотрудник или № заявки"}),
     )

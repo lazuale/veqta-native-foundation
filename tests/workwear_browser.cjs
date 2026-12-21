@@ -80,6 +80,8 @@ async function main() {
     await page.locator(".ts-dropdown:visible").waitFor({state:"hidden"});
     await page.getByRole("button", {name: "Вставить список из Excel"}).click();
     await page.locator("textarea[name=paste]").fill("SYN002\nSYN003\nSYN002");
+    await page.getByText("Однозначно найдено: 3", {exact:true}).waitFor();
+    assert.equal(await page.locator("[data-new-count]").innerText(), "0");
     // Установить значения через публичный API Tom Select, без подмены формы.
     await page.locator("form[data-workwear-selection] select[name=items]").evaluate(select => {
       select.tomselect.setValue([...select.options].map(option => option.value));
@@ -88,6 +90,9 @@ async function main() {
     await page.getByText("Однозначно найдено: 3", {exact:false}).waitFor();
     assert.equal(await page.locator("[data-new-count]").innerText(), "6");
     assert.equal(await page.locator("[data-repeat-count]").innerText(), "1");
+    await page.locator("label[for=exceptions-repeated]").click();
+    assert.ok(await page.locator("[data-duplicate-column]").first().isHidden());
+    await page.locator("label[for=exceptions-all]").click();
     assert.equal(await page.locator("[data-existing-count]").innerText(), "0");
     // Исключить сотрудника и вернуть его: результат пересчитывается сервером.
     await page.getByText("Все найденные сотрудники (3)", {exact:true}).click();
