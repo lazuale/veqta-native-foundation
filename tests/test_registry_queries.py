@@ -6,6 +6,7 @@ from html import unescape
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode
 
+from django.core.paginator import Paginator
 from django.db import connection
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, TestCase
@@ -21,6 +22,7 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
+from activity.views import WorkPaginator
 from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
 from documents.forms import DocumentFilter
 from documents.models import Document
@@ -450,6 +452,7 @@ class WorkRegistrySearchTests(TestCase):
                         )
                         self.assertEqual(response.status_code, 200)
                         page = response.context["page"]
+                        self.assertIs(type(page.paginator), WorkPaginator)
                         self.assertEqual(page.paginator.count, len(expected))
                         self.assertEqual(
                             page.paginator.num_pages, (len(expected) + 24) // 25
@@ -484,6 +487,7 @@ class WorkRegistrySearchTests(TestCase):
                 },
             )
             page = response.context["page"]
+            self.assertIs(type(page.paginator), WorkPaginator if params else Paginator)
             self.assertEqual(page.paginator.count, 27)
             self.assertEqual(page.number, 2)
             self.assertEqual(

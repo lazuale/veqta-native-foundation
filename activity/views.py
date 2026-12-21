@@ -65,7 +65,10 @@ def work_list(request):
     today = timezone.localdate()
     now = timezone.now()
     qs = work_queryset()
+    paginator_class = Paginator
     if form.is_valid():
+        if form.cleaned_data["q"]:
+            paginator_class = WorkPaginator
         qs = work_filters(qs, form.cleaned_data, request.user)
         qs = qs.annotate(
             urgent=Case(
@@ -96,7 +99,7 @@ def work_list(request):
         qs = qs.order_by(*order)
     else:
         qs = qs.none()
-    paging = page_context(request, qs, paginator_class=WorkPaginator)
+    paging = page_context(request, qs, paginator_class=paginator_class)
     count = paging["page"].paginator.count
     context = {
         "form": form,
