@@ -88,6 +88,20 @@ async function main() {
           assert.ok(await page.getByRole("heading", {name: "Хронология"}).isVisible());
           assert.ok(await page.getByRole("link", {name: "Записать действие"}).isVisible());
         }
+        const layout = await page.evaluate(() => {
+          const main = document.querySelector("#main");
+          const heading = main.querySelector(".page-heading");
+          const card = main.querySelector(".card");
+          const edge = main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft);
+          return {
+            edge, title: heading.getBoundingClientRect().left,
+            card: card.getBoundingClientRect().left, cardWidth: card.getBoundingClientRect().width,
+            formWidth: main.querySelector(".form-surface")?.getBoundingClientRect().width
+          };
+        });
+        assert.ok(Math.abs(layout.edge-layout.title) <= 1, name + " header " + JSON.stringify(layout));
+        assert.ok(Math.abs(layout.edge-layout.card) <= 1, name + " card " + JSON.stringify(layout));
+        if (layout.formWidth !== undefined) assert.ok(layout.formWidth <= 901);
         const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
         await page.screenshot({path:path.join(evidence, `${name}-${width}.png`)});
@@ -483,7 +497,7 @@ async function main() {
     await nativePage.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await nativePage.locator("#id_new_documents-number").fill("CI-NATIVE-ORIGINAL");
     await nativePage.locator("#id_new_documents-file").setInputFiles(path.join(__dirname,"fixtures","context-original.png"));
-    const nativeSubmit = nativePage.locator("form.form-card button[data-save]");
+    const nativeSubmit = nativePage.locator("form.card button[data-save]");
     const nativeValidity = await nativeSubmit.evaluate(button => ({
       invalid: [...button.form.elements].filter(e => e.validity && !e.validity.valid)
         .map(e => ({name:e.name, message:e.validationMessage})),

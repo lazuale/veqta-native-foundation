@@ -1,12 +1,15 @@
-{# Карточка обновляется только после серверного маркера сохранения. Ссылки на документы проверены представлением. #}<article class="card detail-sheet" id="work-card" data-action-refresh hx-get="{{ request.get_full_path }}" hx-trigger="veqta-card-saved from:body" hx-target="this" hx-swap="outerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
-<div class="card-body">
+{# Карточка обновляется только после серверного маркера сохранения. Ссылки на документы проверены представлением. #}<article class="work-detail" id="work-card" data-action-refresh hx-get="{{ request.get_full_path }}" hx-trigger="veqta-card-saved from:body" hx-target="this" hx-swap="outerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
   {% if card_partial %}{% include "components/messages.html" %}{% endif %}
-  <a href="{{ back }}" class="btn btn-link btn-sm ps-0 mb-2">{% include "components/icon.html" with name="arrow-left" only %} {% if back|slice:":11" == "/documents/" %}Документы{% else %}Работы{% endif %}</a>
-  <header class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-    <h1 class="page-title mb-0">{{ work.display_name }}</h1>
-    {% if work.status == 'open' and pending %}<span class="badge status-badge text-warning-emphasis bg-warning-subtle">Открыта · Ожидает ответ</span>{% else %}{% include "activity/work_status.html" %}{% endif %}
+  <header class="page-heading">
+    {% if back|slice:":11" == "/documents/" %}{% include "components/page_back.html" with back_label="Документы" %}{% else %}{% include "components/page_back.html" with back_label="Работы" %}{% endif %}
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div class="page-title-copy">{% include "components/page_title.html" with heading=work.display_name %}</div>
+      {% if work.status == 'open' and pending %}<span class="badge status-badge text-warning-emphasis bg-warning-subtle">Открыта · Ожидает ответ</span>{% else %}{% include "activity/work_status.html" %}{% endif %}
+    </div>
   </header>
-  <div class="detail-summary row g-3 my-2">
+  <section class="card mb-3">
+    <div class="card-body">
+  <div class="detail-summary row g-3">
     <div class="col-4"><div class="small">Ответственный</div>{% if work.assignee %}{{ work.assignee.get_full_name|default:work.assignee.username }}{% else %}Не назначен{% endif %}</div>
     <div class="col-4"><div class="small">Срок</div>{{ work.due_date|date:"d.m.Y"|default:"Без срока" }}{% if work.status == 'open' and work.due_date and work.due_date < today %}<div class="small text-danger">Просрочено</div>{% endif %}</div>
     <div class="col-4"><div class="small">Приоритет</div>{{ work.get_priority_display }}</div>
@@ -14,9 +17,10 @@
     {% if work.organizations.all|length > 1 %}<div class="col-12"><div class="small">Организации</div>{% for x in work.organizations.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
     {% if work.sites.all|length > 1 %}<div class="col-12"><div class="small">Участки</div>{% for x in work.sites.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   </div>
-  {% if work.description %}<p class="text-body-secondary mb-3 text-break">{{ work.description|linebreaksbr }}</p>{% endif %}
+  {% if work.description %}<p class="text-body-secondary readable-text mt-3 mb-0 text-break">{{ work.description|linebreaksbr }}</p>{% endif %}
+    </div>
   {% if perms.activity.change_work %}
-  <div class="detail-actions d-flex flex-wrap align-items-center gap-2 py-3 mt-3">
+  <div class="card-footer d-flex flex-wrap align-items-center gap-2">
     {% if work.status == 'open' %}
       {% if not work.assignee %}<form method="post" action="{% url 'activity:work_claim' work.pk %}?return={{ back|urlencode }}">{% csrf_token %}<input type="hidden" name="anchor" value="{{ anchor }}"><button class="btn btn-primary" type="submit">{% include "components/icon.html" with name="user-round" only %} Принять</button></form>{% endif %}
       <a class="btn {% if work.assignee %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="message-square-plus" only %} Записать действие</a>
@@ -39,25 +43,30 @@
     {% endif %}
   </div>
   {% endif %}
+  </section>
   {% if result %}
-  <section class="bg-success-subtle rounded-3 p-3 mt-4">
+  <section class="card bg-success-subtle p-3 mb-3">
     <h2 class="section-title mb-2">Результат завершения</h2>
     {% if result.text %}<p class="mb-2">{{ result.text|linebreaksbr }}</p>{% endif %}
     {% if show_docs %}{% for doc in result.documents.all %}<div><a href="{% url 'documents:document_detail' doc.pk %}?return={{ back|urlencode }}">{{ doc.display_name }}</a> {% include "documents/preview_link.html" with original=doc compact=True %}</div>{% endfor %}{% endif %}
     {% for correction in result_corrections %}<div class="border-top mt-2 pt-2"><strong>Уточнение результата</strong> · {{ correction.actor.username }} · {{ correction.recorded_at|date:"d.m.Y H:i" }}<div>{{ correction.text|linebreaksbr }}</div></div>{% endfor %}
   </section>
   {% endif %}
-  <section class="mt-4">
-    <header class="d-flex justify-content-between align-items-center gap-2 mb-2">
+  <div class="row g-3 align-items-start">
+  <div class="col-xl-8 d-grid gap-3">
+  <section class="card">
+    <header class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h2 class="section-title mb-0">Ожидаемые ответы</h2>
       {% if perms.activity.change_work and work.status == 'open' %}<a class="btn btn-link btn-sm pe-0" href="{% url 'activity:request_create' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:request_create' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="plus" only %} Запрос</a>{% endif %}
     </header>
+    <div class="card-body">
     {% for item in pending %}{% include "activity/request_row.html" %}{% empty %}<p class="text-body-secondary small mb-1">Ожидающих запросов нет.</p>{% endfor %}
     {% if closed_requests %}<details class="mt-2"><summary class="text-body-secondary small">Закрытые запросы</summary>{% for item in closed_requests %}{% include "activity/request_row.html" %}{% endfor %}</details>{% endif %}
+    </div>
   </section>
   {% if show_docs %}
-  <section class="mt-4">
-    <header class="d-flex justify-content-between align-items-center gap-2 mb-2">
+  <section class="card">
+    <header class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h2 class="section-title mb-0">Документы</h2>
       {% if perms.activity.change_work %}
       <div class="d-flex gap-1">
@@ -66,6 +75,7 @@
       </div>
       {% endif %}
     </header>
+    <div class="card-body">
     {% for row in attachments %}
       <div class="d-flex align-items-start gap-2 py-2 text-break">
         <span class="text-body-secondary mt-1">{% include "components/icon.html" with name="file-text" only %}</span>
@@ -78,10 +88,14 @@
         <a class="btn btn-link btn-sm flex-shrink-0" aria-label="Скачать {{ row.document.display_name }}" href="{% url 'documents:document_download' row.document.pk %}">{% include "components/icon.html" with name="download" only %}</a>
       </div>
     {% empty %}<p class="mb-0 text-body-secondary small">Документы не добавлены.</p>{% endfor %}
+    </div>
   </section>
   {% endif %}
-  <section class="history-panel border-top pt-4 mt-4">
-    <h2 class="section-title mb-3">Хронология</h2>
+  </div>
+  <div class="col-xl-4">
+  <section class="card">
+    <header class="card-header"><h2 class="section-title mb-0">Хронология</h2></header>
+    <div class="card-body history-panel">
     {% for entry in page %}
       <article class="text-break">
         <div class="fw-medium">{{ entry.recorded_at|date:"d.m.Y H:i" }} — {{ entry.get_kind_display }}</div>
@@ -95,6 +109,8 @@
       </article>
     {% empty %}<p class="text-body-secondary">Нет записей.</p>{% endfor %}
     {% include "components/pagination.html" %}
+    </div>
   </section>
-</div>
+  </div>
+  </div>
 </article>

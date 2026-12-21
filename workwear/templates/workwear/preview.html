@@ -1,9 +1,0 @@
-{% extends "base.html" %}
-{% load static %}
-{% block title %}Подбор сотрудников — VEQTA{% endblock %}
-{% block extra_head %}<script src="{% static 'workwear/selection.js' %}" defer></script>{% endblock %}
-{% block content %}
-<a href="{% url 'workwear:detail' req.pk %}" class="btn btn-link btn-sm ps-0">{% include "components/icon.html" with name="arrow-left" only %} Заявка № {{ req.pk }}</a>
-<h1 class="page-title my-3">Подбор сотрудников</h1>
-{% include "workwear/preview_result.html" %}
-{% endblock %}

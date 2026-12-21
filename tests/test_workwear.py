@@ -183,7 +183,7 @@ class WorkwearTests(TestCase):
         }
         response = self.client.post(url("preview", self.req.pk), data, headers=headers)
         self.assertTemplateUsed(response, "workwear/preview_result.html")
-        self.assertTemplateNotUsed(response, "workwear/preview.html")
+        self.assertTemplateNotUsed(response, "workwear/selection_page.html")
         self.assertEqual(response.context["existing_count"], 1)
         self.assertEqual(response.context["new_count"], 3)
         self.assertEqual(response.context["repeat_count"], 1)
@@ -197,9 +197,9 @@ class WorkwearTests(TestCase):
                 "employee_ids": f"{self.employee.pk},{self.second.pk}",
                 "items": [self.item.pk, self.suit.pk],
             },
-            headers={**headers, "HX-Target": "#action-modal-content"},
+            follow=True,
         )
-        self.assertTemplateUsed(result, "components/action_saved.html")
+        self.assertRedirects(result, url("detail", self.req.pk))
         self.assertContains(result, "Добавлено строк: 3.")
         self.assertEqual(self.req.lines.count(), 4)
         response = self.client.post(url("preview", self.req.pk), data, headers=headers)

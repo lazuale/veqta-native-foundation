@@ -1,11 +1,11 @@
 <div class="card">
-  <div class="card-body"><h2 class="h6 mb-0">История зарегистрированных запросов</h2></div>
-  <div class="table-responsive"><table class="table mb-0">
+  <div class="card-header"><h2 class="section-title mb-0">История зарегистрированных запросов</h2><p class="small text-body-secondary mt-1 mb-0">Учитываются заявки, а не факт выдачи.</p></div>
+  <div class="table-responsive request-scroll"><table class="table mb-0">
     <thead><tr><th>Дата заявки</th><th>СИЗ</th><th>Организация</th><th>Заявка</th></tr></thead>
     <tbody>{% for line in page %}<tr>
       <td>{{ line.request.request_date|date:"d.m.Y" }}</td><td>{{ line.item.name }}</td><td>{{ line.request.organization }}</td>
       <td><a href="{% url 'workwear:detail' line.request_id %}">№ {{ line.request_id }}</a></td>
     </tr>{% empty %}<tr><td colspan="4" class="text-body-secondary">Запросов нет.</td></tr>{% endfor %}</tbody>
   </table></div>
+{% if page.paginator.num_pages > 1 %}<div class="card-footer">{% include "components/pagination.html" %}</div>{% endif %}
 </div>
-{% include "components/pagination.html" with target=history_target %}

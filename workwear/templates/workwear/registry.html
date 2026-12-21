@@ -2,7 +2,7 @@
 {% block title %}Спецодежда — VEQTA{% endblock %}
 {% block content %}
 <header class="page-heading d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-  <h1 class="page-title mb-0">Спецодежда</h1>
+  {% include "components/page_title.html" with heading="Спецодежда" %}
   {% if perms.workwear.add_workwearrequest %}
   <a class="btn btn-primary" href="{% url 'workwear:create' %}" hx-get="{% url 'workwear:create' %}" hx-target="#action-modal-content" hx-swap="innerHTML" hx-sync="#action-modal-content:drop">{% include "components/icon.html" with name="plus" only %} Новая заявка</a>
   {% endif %}

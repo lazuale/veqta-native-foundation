@@ -175,12 +175,6 @@
       }
       document.body.dispatchEvent(new CustomEvent("veqta-card-saved", {bubbles:true}));
     } else {
-      if (element.matches(".modal")) {
-        const size = target.querySelector("[data-modal-size]")?.dataset.modalSize;
-        for (const value of ["sm", "lg", "xl"]) {
-          element.querySelector(".modal-dialog").classList.toggle("modal-" + value, size === value);
-        }
-      }
       instance.show();
     }
   });

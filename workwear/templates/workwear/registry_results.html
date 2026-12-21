@@ -47,9 +47,9 @@
             <td>{{ req.line_count }}</td>
             <td>
               {% if req.registered %}
-              <span class="badge status-badge text-bg-success">Зарегистрирована</span>
+              <span class="badge status-badge status-badge bg-success-subtle text-success-emphasis">Зарегистрирована</span>
               {% else %}
-              <span class="badge status-badge text-bg-light">Черновик</span>
+              <span class="badge status-badge status-badge bg-body-secondary text-body-secondary">Черновик</span>
               {% endif %}
             </td>
           </tr>
@@ -59,6 +59,6 @@
         </tbody>
       </table>
     </div>
-  </div>
-  {% include "components/pagination.html" with target="#workwear-results" %}
+  {% if page.paginator.num_pages > 1 %}<div class="card-footer">{% include "components/pagination.html" with target="#workwear-results" %}</div>{% endif %}
+</div>
 </section>

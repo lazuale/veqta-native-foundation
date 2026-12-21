@@ -202,9 +202,8 @@ def employee_options(request, pk):
     )
 
 
-def selection_response(request, req, form, *, error="", mode="people"):
-    """Одна форма для полной страницы и общего Bootstrap Modal."""
-    shell = action_shell(request)
+def selection_response(request, req, form, *, error="", result=None):
+    """Единая страница подбора; результат проверки не изменяет заявку."""
     raw_ids = (
         form.data.get("employee_ids")
         if form.is_bound
@@ -222,23 +221,16 @@ def selection_response(request, req, form, *, error="", mode="people"):
         form.initial["employee_ids"] = ",".join(
             str(person.pk) for person in selected_objects
         )
-    elif form.data.get("paste"):
-        mode = "paste"
-    elif form.data.get("group"):
-        mode = "group"
     return variant(
         render(
             request,
-            "workwear/selection_modal.html"
-            if shell == "action-modal"
-            else "workwear/selection_page.html",
+            "workwear/selection_page.html",
             {
                 "req": req,
                 "selection": form,
                 "selected_objects": selected_objects,
-                "mode": mode,
-                "shell": shell,
                 "error": error,
+                **(result or {}),
             },
         )
     )
@@ -253,15 +245,12 @@ def preview(request, pk):
     partial = fragment(request)
     if req.registered:
         error = "Заявка уже зарегистрирована. Обновите карточку."
-        if partial and not action_shell(request):
+        if partial and request.method == "POST":
             return render(request, "workwear/preview_result.html", {"error": error})
         return selection_response(
             request, req, SelectionForm(req=req, auto_id="pick_%s"), error=error
         )
     if request.method == "GET":
-        mode = request.GET.get("mode", "people")
-        if mode not in {"people", "paste", "group"}:
-            mode = "people"
         return selection_response(
             request,
             req,
@@ -270,7 +259,6 @@ def preview(request, pk):
                 auto_id="pick_%s",
                 initial={"employee_ids": request.GET.get("employee_ids", "")},
             ),
-            mode=mode,
         )
     form = SelectionForm(request.POST, req=req, auto_id="pick_%s")
     if form.is_valid():
@@ -300,28 +288,29 @@ def preview(request, pk):
     candidates.update({person.pk: person for person in known})
     checks = services.inspect_selection(req, candidates.values(), items)
     known_checks = [checks[person.pk] for person in known]
-    return render(
-        request,
-        "workwear/preview_result.html" if partial else "workwear/preview.html",
-        {
-            "req": req,
-            "partial": partial,
-            "add": add,
-            "known": known_checks,
-            "selected_count": len(known),
-            "items": items,
-            "ambiguous": [
-                (term, [checks[person.pk] for person in matches])
-                for term, matches in ambiguous
-            ],
-            "missing": missing,
-            "duplicate_inputs": duplicate_inputs,
-            "existing_count": sum(len(check["existing"]) for check in known_checks),
-            "new_count": sum(check["new_count"] for check in known_checks),
-            "repeat_count": sum(len(check["repeated"]) for check in known_checks),
-            "as_of": timezone.localdate(),
-        },
-    )
+    result = {
+        "req": req,
+        "add": add,
+        "known": known_checks,
+        "selected_count": len(known),
+        "excluded_people": services.eligible(req).filter(
+            pk__in=form.cleaned_data["excluded_ids"]
+        ),
+        "items": items,
+        "ambiguous": [
+            (term, [checks[person.pk] for person in matches])
+            for term, matches in ambiguous
+        ],
+        "missing": missing,
+        "duplicate_inputs": duplicate_inputs,
+        "existing_count": sum(len(check["existing"]) for check in known_checks),
+        "new_count": sum(check["new_count"] for check in known_checks),
+        "repeat_count": sum(len(check["repeated"]) for check in known_checks),
+        "as_of": timezone.localdate(),
+    }
+    if partial:
+        return render(request, "workwear/preview_result.html", result)
+    return selection_response(request, req, form, result=result)
 
 
 @login_required
@@ -350,10 +339,6 @@ def add(request, pk):
             error=error,
         )
     message = f"Добавлено строк: {count}."
-    if action_shell(request):
-        return variant(
-            render(request, "components/action_saved.html", {"message": message})
-        )
     messages.success(request, message)
     return redirect("workwear:detail", pk=pk)
 
@@ -491,17 +476,9 @@ def employee_history(request, pk):
     )
     return render(
         request,
-        "workwear/history_panel.html"
-        if action_shell(request) == "action-panel"
-        else "workwear/history.html",
+        "workwear/history.html",
         {
             "employee": employee,
-            "history_target": "#action-panel-content"
-            if action_shell(request) == "action-panel"
-            else "",
-            "pagination_path": request.path
-            if action_shell(request) == "action-panel"
-            else "",
             **page_context(request, lines, 50),
         },
     )

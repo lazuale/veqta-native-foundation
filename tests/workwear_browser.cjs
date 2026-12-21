@@ -46,7 +46,7 @@ async function main() {
     await page.screenshot({path: path.join(evidence, "workwear-registry-1366.png")});
     await page.getByRole("link", {name: "№ " + seed.request_id, exact: true}).click();
     await page.getByRole("link", {name: "Добавить сотрудников", exact: true}).click();
-    await page.locator("#action-modal.show").waitFor();
+    await page.locator("#workwear-preview").waitFor();
     await page.waitForFunction(() => !!document.querySelector("#workwear-employees")?.tomselect);
     // Ввод через штатный компонент, реальный удалённый поиск, выбранное значение.
     // dropdown_input переносит поле в раскрывающуюся панель. Ждём именно
@@ -67,7 +67,7 @@ async function main() {
     await page.locator(".ts-dropdown .option").filter({hasText: "Иванов Иван Иванович"}).click();
     assert.ok(await page.locator("form[data-workwear-selection] input[name=employee_ids]").inputValue());
     assert.equal(await page.locator("#workwear-employees").evaluate(select => select.tomselect.settings.closeAfterSelect), false);
-    await page.getByRole("tab", {name: "Из Excel"}).click();
+    await page.getByRole("button", {name: "Вставить список из Excel"}).click();
     await page.locator("textarea[name=paste]").fill("SYN002\nSYN003\nSYN002");
     // Установить значения через публичный API Tom Select, без подмены формы.
     await page.locator("form[data-workwear-selection] select[name=items]").evaluate(select => {
@@ -78,28 +78,53 @@ async function main() {
     assert.equal(await page.locator("[data-new-count]").innerText(), "6");
     assert.equal(await page.locator("[data-repeat-count]").innerText(), "1");
     assert.equal(await page.locator("[data-existing-count]").innerText(), "0");
+    // Исключить сотрудника и вернуть его: результат пересчитывается сервером.
+    await page.getByText("Все найденные сотрудники (3)", {exact:true}).click();
+    await page.locator("[data-exclude-person]").first().click();
+    await page.getByText("Однозначно найдено: 2", {exact:true}).waitFor();
+    assert.equal(await page.locator("[data-new-count]").innerText(), "4");
+    await page.getByText("Исключены (1)", {exact:true}).click();
+    await page.locator("[data-restore-person]").first().click();
+    await page.getByText("Однозначно найдено: 3", {exact:true}).waitFor();
+    assert.equal(await page.locator("[data-new-count]").innerText(), "6");
     for (const width of [1024,1366,1440,1920]) {
       await page.setViewportSize({width,height:768});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), "Горизонтальный скролл " + width);
       await page.screenshot({path: path.join(evidence,"workwear-preview-"+width+".png")});
     }
     await page.setViewportSize({width:1366,height:768});
-    await page.getByRole("button",{name:"Добавить выбранных"}).click();
+    await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:"Добавить выбранных"}).click()]);
     await page.getByText("3 сотрудников · 6 позиций", {exact:false}).waitFor();
-    await page.locator("#action-modal").waitFor({state:"hidden"});
-    await page.locator(".modal-backdrop").waitFor({state:"detached"});
     assert.ok(await page.locator("#workwear-card th").first().evaluate(th => th.getBoundingClientRect().width <= 52));
     await page.screenshot({path:path.join(evidence,"workwear-draft-1366.png")});
+    const requestUrl = page.url();
     await page.getByRole("link", {name:"Иванов Иван Иванович", exact:true}).click();
-    await page.locator("#action-panel.show").waitFor();
-    await page.locator("#action-panel").getByText("Каска (тест)", {exact:true}).waitFor();
+    await page.getByRole("heading", {name:"Иванов Иван Иванович", exact:true}).waitFor();
+    await page.getByText("Каска (тест)", {exact:true}).waitFor();
     await page.screenshot({path:path.join(evidence,"workwear-history-1366.png")});
-    await page.locator("#action-panel .btn-close").click();
-    await page.locator("#action-panel").waitFor({state:"hidden"});
+    // Карточки заявки и сотрудника имеют одну координату и ширину.
+    for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
+      await page.setViewportSize({width,height});
+      const geometry = async () => page.evaluate(() => {
+        const heading = document.querySelector(".page-heading");
+        const card = document.querySelector("#main .card");
+        return [heading.getBoundingClientRect().left, card.getBoundingClientRect().left,
+                card.getBoundingClientRect().width];
+      });
+      const employeeUrl = page.url();
+      const employee = await geometry();
+      await page.goto(requestUrl);
+      const requestCard = await geometry();
+      employee.forEach((value, i) => assert.ok(Math.abs(value-requestCard[i]) <= 1,
+        "Единая геометрия карточек: " + width + " " + i));
+      await page.goto(employeeUrl);
+    }
+    await page.setViewportSize({width:1366,height:768});
+    await page.goto(requestUrl);
     // Повторное назначение существующих позиций не должно менять состав.
     await page.locator("[data-member]").first().check();
     await page.getByRole("button", {name: "Назначить СИЗ выбранным"}).click();
-    await page.locator("#action-modal.show").waitFor();
+    await page.locator("#workwear-preview").waitFor();
     await page.waitForFunction(() => document.querySelector("#workwear-employees")?.tomselect?.items?.length === 1);
     await page.locator("form[data-workwear-selection] select[name=items]").evaluate(select => {
       select.tomselect.setValue([...select.options].map(option => option.value));
@@ -109,9 +134,9 @@ async function main() {
     assert.equal(await page.locator("[data-new-count]").innerText(), "0");
     assert.ok(await page.getByRole("button", {name: "Добавить выбранных"}).isDisabled());
     await page.screenshot({path: path.join(evidence,"workwear-duplicates-1366.png")});
-    await page.locator("#action-modal .btn-close").click();
-    await page.locator("#action-modal").waitFor({state:"hidden"});
+    await page.goto(requestUrl);
     // Удалить две позиции у одного выбранного сотрудника через HTMX.
+    await page.locator("[data-member]").first().check();
     await page.getByRole("button", {name: "Убрать позиции", exact: true}).click();
     await page.locator("form[data-workwear-remove] input[name=all_items]").check();
     const [removed] = await Promise.all([
@@ -140,8 +165,9 @@ async function main() {
     await page.setViewportSize({width:1366,height:768});
     for (const count of [50,100,500]) {
       await page.goto(root + "/workwear/" + seed.mass_requests[count] + "/");
-      await page.getByRole("link", {name:"Вставить список",exact:true}).click();
-      await page.locator("#action-modal.show").waitFor();
+      await page.getByRole("link", {name:"Добавить сотрудников",exact:true}).click();
+      await page.locator("#workwear-preview").waitFor();
+      await page.getByRole("button", {name:"Вставить список из Excel"}).click();
       await page.locator("textarea[name=paste]").fill(Array.from({length:count}, (_, index) =>
         "BULK" + String(index+1).padStart(4,"0")).join("\n"));
       await page.locator("form[data-workwear-selection] select[name=items]").evaluate(select => {
@@ -151,9 +177,8 @@ async function main() {
       assert.equal(await page.locator("[data-new-count]").innerText(), String(count*2));
       assert.equal(await page.locator("[data-existing-count]").innerText(), "0");
       if (count === 500) await page.screenshot({path:path.join(evidence,"workwear-mass-500-1366.png")});
-      await page.getByRole("button",{name:"Добавить выбранных"}).click();
+      await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:"Добавить выбранных"}).click()]);
       await page.getByText(count + " сотрудников · " + count*2 + " позиций", {exact:false}).waitFor();
-      await page.locator("#action-modal").waitFor({state:"hidden"});
     }
     assert.deepEqual(errors,[]);
     console.log("PASS: общая форма, HTMX-реестр, удалённый поиск, вставка списка, массовое добавление, HTMX-удаление, регистрация и desktop reflow");

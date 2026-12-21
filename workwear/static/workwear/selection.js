@@ -9,6 +9,11 @@
     const hasPeople = form.elements.employee_ids.value || form.elements.paste.value.trim() || form.elements.group.checked;
     if (hasPeople && form.elements.items.selectedOptions.length) {
       form.dispatchEvent(new CustomEvent("workwear-preview"));
+    } else {
+      const hint = document.createElement("p");
+      hint.className = "text-body-secondary mb-0";
+      hint.textContent = "Выберите сотрудников и позиции СИЗ.";
+      target.append(hint);
     }
   }
   document.addEventListener("htmx:before:request", event => {
@@ -80,7 +85,10 @@
   document.addEventListener("htmx:after:swap", () => mount(document));
   function syncRows(card) {
     const hidden = card.querySelector("form[data-workwear-remove] input[name=employee_ids]");
-    if (hidden) hidden.value = [...card.querySelectorAll("[data-member]:checked")].map(input => input.value).join(",");
+    const ids = [...card.querySelectorAll("[data-member]:checked")].map(input => input.value).join(",");
+    if (hidden) hidden.value = ids;
+    const selected = card.querySelector("form[data-selected-people] input[name=employee_ids]");
+    if (selected) selected.value = ids;
     const all = card.querySelector("[data-select-page]");
     const boxes = [...card.querySelectorAll("[data-member]")];
     const count = boxes.filter(box => box.checked).length;
@@ -104,6 +112,18 @@
       preview.elements.resolved_ids.value = [...preview.querySelectorAll("[data-resolved]")]
         .map(select => select.value).filter(Boolean).join(",");
     }
+  });
+  // Исключения изменяют только исходные значения формы. Итоги заново считает сервер.
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-exclude-person], [data-restore-person]");
+    const form = document.querySelector("form[data-workwear-selection]");
+    if (!button || !form) return;
+    const field = form.elements.excluded_ids;
+    const ids = new Set(field.value.split(",").filter(Boolean));
+    if (button.dataset.excludePerson) ids.add(button.dataset.excludePerson);
+    else ids.delete(button.dataset.restorePerson);
+    field.value = [...ids].join(",");
+    schedulePreview(form);
   });
   document.addEventListener("submit", event => {
     if (event.target.matches("form[data-confirm]") && !window.confirm(event.target.dataset.confirm)) event.preventDefault();

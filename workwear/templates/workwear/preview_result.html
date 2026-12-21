@@ -7,10 +7,10 @@
     <span class="small text-body-secondary">Предыдущие запросы на {{ as_of|date:"d.m.Y" }}</span>
   </div>
   <div class="row g-2 mb-3" role="status">
-    <div class="col-6"><div class="border rounded p-2"><div class="small text-body-secondary">Однозначно найдено: {{ selected_count }}</div><strong>{{ selected_count }} чел.</strong></div></div>
-    <div class="col-6"><div class="border rounded p-2"><div class="small text-body-secondary">Новые позиции</div><strong data-new-count>{{ new_count }}</strong></div></div>
-    <div class="col-6"><div class="bg-body-tertiary rounded p-2"><div class="small text-body-secondary">Уже в заявке</div><strong data-existing-count>{{ existing_count }}</strong></div></div>
-    <div class="col-6"><div class="bg-warning-subtle rounded p-2"><div class="small text-warning-emphasis">Из новых — повторы</div><strong data-repeat-count>{{ repeat_count }}</strong></div></div>
+    <div class="col-6"><div class="border rounded p-2"><div class="small text-body-secondary">Однозначно найдено: {{ selected_count }}</div><strong class="fs-4 fw-semibold">{{ selected_count }} чел.</strong></div></div>
+    <div class="col-6"><div class="border rounded p-2"><div class="small text-body-secondary">Новые позиции</div><strong class="fs-4 fw-semibold" data-new-count>{{ new_count }}</strong></div></div>
+    <div class="col-6"><div class="bg-body-tertiary rounded p-2"><div class="small text-body-secondary">Уже в заявке</div><strong class="fs-4 fw-semibold" data-existing-count>{{ existing_count }}</strong></div></div>
+    <div class="col-6"><div class="bg-warning-subtle rounded p-2"><div class="small text-warning-emphasis">Из новых — повторы</div><strong class="fs-4 fw-semibold" data-repeat-count>{{ repeat_count }}</strong></div></div>
   </div>
   {% if duplicate_inputs %}<p class="small text-body-secondary mb-2">Повторяющиеся строки списка исключены: {{ duplicate_inputs }}.</p>{% endif %}
   {% if missing %}<div class="alert alert-warning py-2"><strong>Не найдено: {{ missing|length }}.</strong> Эти строки не добавятся.<details><summary>Посмотреть список</summary><ul class="mb-0">{% for line in missing %}<li>{{ line }}</li>{% endfor %}</ul></details></div>{% endif %}
@@ -25,8 +25,15 @@
     </tbody></table>
   </div>
   {% endif %}
-  {% if known %}<details class="mb-3"><summary class="small">Все найденные сотрудники ({{ selected_count }})</summary><ul class="small mb-0 mt-2 overflow-auto workwear-preview-list">{% for check in known %}<li>{{ check.person.full_name }} · {{ check.person.personnel_number }} · новых позиций: {{ check.new_count }}</li>{% endfor %}</ul></details>{% endif %}
-  <form method="post" action="{% url 'workwear:add' req.pk %}" {% if partial %}hx-post="{% url 'workwear:add' req.pk %}" hx-target="#action-modal-content" hx-swap="innerHTML" hx-sync="#action-modal-content:drop" hx-disable="find button" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %} data-workwear-preview>
+  {% if known %}<details class="mb-3"><summary class="small">Все найденные сотрудники ({{ selected_count }})</summary>
+    <div class="table-responsive workwear-preview-list"><table class="table table-sm mb-0"><thead><tr><th>Сотрудник</th><th>Новых позиций</th><th><span class="visually-hidden">Исключение</span></th></tr></thead><tbody>
+      {% for check in known %}<tr><td>{{ check.person.full_name }}<div class="small text-body-secondary">{{ check.person.personnel_number }}</div></td><td>{{ check.new_count }}</td><td class="text-end"><button type="button" class="btn btn-link btn-sm" data-exclude-person="{{ check.person.pk }}" aria-label="Исключить {{ check.person.full_name }}">Исключить</button></td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>{% endif %}
+  {% if excluded_people %}<details class="mb-3"><summary class="small">Исключены ({{ excluded_people|length }})</summary>
+    <ul class="list-group list-group-flush">{% for person in excluded_people %}<li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2"><span>{{ person.full_name }} · {{ person.personnel_number }}</span><button type="button" class="btn btn-link btn-sm" data-restore-person="{{ person.pk }}" aria-label="Вернуть {{ person.full_name }}">Вернуть</button></li>{% endfor %}</ul>
+  </details>{% endif %}
+  <form method="post" action="{% url 'workwear:add' req.pk %}" data-workwear-preview>
     {% csrf_token %}{{ add }}
     {% if ambiguous %}
     <h3 class="h6">Уточнить совпадения: {{ ambiguous|length }}</h3>
@@ -43,4 +50,6 @@
     </div>
   </form>
 </div>
+{% else %}
+<p class="text-body-secondary mb-0">Выберите сотрудников и позиции СИЗ. Здесь появятся новые позиции, дубли и повторные запросы.</p>
 {% endif %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="card detail-sheet"><div class="card-body">
-  <h1 class="page-title mb-3">Действие не выполнено</h1>
+<header class="page-heading">{% include "components/page_title.html" with heading="Действие не выполнено" %}</header>
+<div class="card form-surface"><div class="card-body">
   <p class="text-body-secondary">{{ text }}</p>
   <a class="btn btn-primary" href="{{ back }}">Открыть актуальную карточку</a>
 </div></div>

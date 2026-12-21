@@ -1,8 +1,8 @@
 <div class="row g-3 mt-0">
   <div class="col-6">
-    <section class="card p-3 h-100">
-      <h2 class="section-title mb-1">Открытые работы по направлениям</h2>
-      <p class="small text-secondary mb-3">Просроченные входят в число открытых.</p>
+    <section class="card h-100">
+      <header class="card-header"><h2 class="section-title mb-1">Открытые работы по направлениям</h2>
+      <p class="small text-body-secondary mb-0">Просроченные входят в число открытых.</p></header><div class="card-body">
       {% if direction_rows %}
       <div class="control-chart mb-2" hidden>
         <canvas id="control-directions" role="img" aria-label="Открытые и просроченные работы по направлениям"></canvas>
@@ -18,12 +18,13 @@
       {% else %}
       <p class="text-secondary mb-0">Открытых работ нет.</p>
       {% endif %}
+      </div>
     </section>
   </div>
   <div class="col-6">
-    <section class="card p-3 h-100">
-      <h2 class="section-title mb-1">Динамика работ</h2>
-      <p class="small text-secondary mb-3">14 календарных дней · даты регистрации и записи фактов завершения</p>
+    <section class="card h-100">
+      <header class="card-header"><h2 class="section-title mb-1">Динамика работ</h2>
+      <p class="small text-body-secondary mb-0">14 календарных дней · даты регистрации и записи фактов завершения</p></header><div class="card-body">
       <div class="control-chart mb-2" hidden>
         <canvas id="control-trend" role="img" aria-label="Регистрации работ и факты завершения за 14 календарных дней"></canvas>
       </div>
@@ -36,6 +37,7 @@
         </table>
       </details>
       <p class="small text-secondary mb-0 mt-2">По текущим реквизитам работ. Повторные завершения учитываются отдельно.</p>
+      </div>
     </section>
   </div>
 </div>

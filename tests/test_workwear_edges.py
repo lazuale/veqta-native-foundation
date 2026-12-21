@@ -108,17 +108,15 @@ class WorkwearEdges(TestCase):
         )
         self.assertEqual(WorkwearRequest.objects.count(), before)
 
-    def test_modal_selection_and_history_use_shared_shell(self):
-        modal = {"HX-Request": "true", "HX-Target": "#action-modal-content"}
+    def test_selection_and_history_use_shared_page(self):
         endpoint = url("preview", self.req.pk)
-        response = self.client.get(endpoint, {"mode": "paste"}, headers=modal)
-        self.assertTemplateUsed(response, "workwear/selection_modal.html")
-        self.assertEqual(response.context["mode"], "paste")
-        self.assertContains(response, 'data-bs-toggle="pill"')
+        response = self.client.get(endpoint)
+        self.assertTemplateUsed(response, "workwear/selection_page.html")
+        self.assertContains(response, 'data-bs-toggle="collapse"')
+        self.assertContains(response, 'id="workwear-preview"')
         response = self.client.get(
             endpoint,
             {"employee_ids": f"{self.employee.pk},{self.outsider.pk}"},
-            headers=modal,
         )
         self.assertEqual(response.context["selected_objects"], [self.employee])
         self.assertContains(response, "недоступные сотрудники")
@@ -128,16 +126,47 @@ class WorkwearEdges(TestCase):
         self.assertFalse(self.req.lines.exists())
         services.add_lines(self.req.pk, [self.employee.pk], [self.item.pk])
         services.register(self.req.pk, self.user, timezone.localdate())
-        response = self.client.get(endpoint, headers=modal)
+        response = self.client.get(endpoint)
         self.assertContains(response, "уже зарегистрирована")
         self.assertNotContains(response, "data-workwear-selection")
         history = self.client.get(
             url("employee_history", self.employee.pk),
-            headers={"HX-Request": "true", "HX-Target": "#action-panel-content"},
         )
-        self.assertTemplateUsed(history, "workwear/history_panel.html")
+        self.assertTemplateUsed(history, "workwear/history.html")
         self.assertTemplateUsed(history, "workwear/history_table.html")
         self.assertContains(history, self.item.name)
+
+    def test_full_page_preview_preserves_selection(self):
+        response = self.client.post(
+            url("preview", self.req.pk),
+            {"paste": self.employee.personnel_number, "items": [self.item.pk]},
+        )
+        self.assertTemplateUsed(response, "workwear/selection_page.html")
+        self.assertTemplateUsed(response, "workwear/preview_result.html")
+        self.assertEqual(response.context["new_count"], 1)
+        self.assertEqual(
+            response.context["selection"].data["paste"], self.employee.personnel_number
+        )
+        self.assertContains(response, 'id="workwear-preview"')
+        self.assertFalse(self.req.lines.exists())
+
+    def test_exclusion_from_group_recalculates_selection_without_writes(self):
+        response = self.client.post(
+            url("preview", self.req.pk),
+            {
+                "group": "on",
+                "excluded_ids": str(self.employee.pk),
+                "items": [self.item.pk],
+            },
+            headers={"HX-Request": "true", "HX-Target": "#workwear-preview"},
+        )
+        self.assertEqual(response.context["new_count"], 1)
+        self.assertEqual(response.context["selected_count"], 1)
+        self.assertEqual(list(response.context["excluded_people"]), [self.employee])
+        self.assertEqual(
+            response.context["add"].initial["employee_ids"], str(self.second.pk)
+        )
+        self.assertFalse(self.req.lines.exists())
 
     def test_date_preview_is_read_only_and_registration_returns_marker(self):
         day = timezone.localdate()

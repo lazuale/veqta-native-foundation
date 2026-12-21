@@ -59,4 +59,15 @@ def resolve(req, data):
                 ambiguous.append((line, matches))
             else:
                 missing.append(line)
-    return selected, ambiguous, missing, len(raw_lines) - len(lines)
+    excluded = data["excluded_ids"]
+    selected.difference_update(excluded)
+    ambiguous = [
+        (line, [person for person in matches if person.pk not in excluded])
+        for line, matches in ambiguous
+    ]
+    return (
+        selected,
+        [(line, matches) for line, matches in ambiguous if matches],
+        missing,
+        len(raw_lines) - len(lines),
+    )

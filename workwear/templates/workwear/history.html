@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}История запросов — VEQTA{% endblock %}
 {% block content %}
-<a class="btn btn-link btn-sm ps-0" href="{% url 'workwear:registry' %}">{% include "components/icon.html" with name="arrow-left" only %} Спецодежда</a>
-<h1 class="page-title mt-3 mb-1">{{ employee.full_name }}</h1>
-<p class="text-body-secondary">{{ employee.personnel_number }} · {{ employee.organization }} · {{ employee.position_name }}</p>
+<header class="page-heading">
+  {% url "workwear:registry" as back %}{% include "components/page_back.html" with back_label="Спецодежда" %}
+  {% include "components/page_title.html" with heading=employee.full_name %}
+  <p class="text-body-secondary small mt-1 mb-0">{{ employee.personnel_number }} · {{ employee.organization }} · {{ employee.position_name }}{% if employee.department_name %} · {{ employee.department_name }}{% endif %}</p>
+</header>
 {% include "workwear/history_table.html" %}
 {% endblock %}

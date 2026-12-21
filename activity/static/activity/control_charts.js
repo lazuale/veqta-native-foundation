@@ -48,11 +48,11 @@
     }
   };
   render("control-directions", true, "name", [
-    ["Открыто", "opened", "--veqta-primary"],
+    ["Открыто", "opened", "--bs-primary"],
     ["Просрочено", "overdue", "--bs-warning-text-emphasis"]
   ]);
   render("control-trend", false, "label", [
-    ["Регистрации", "registered", "--veqta-primary"],
+    ["Регистрации", "registered", "--bs-primary"],
     ["Факты завершения", "completed", "--bs-success-text-emphasis"]
   ]);
 })();
