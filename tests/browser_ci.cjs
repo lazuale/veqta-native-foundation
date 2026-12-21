@@ -136,14 +136,14 @@ async function main() {
 
     // Штатные ссылки querystring Django и фрагменты HTMX сохраняют область и поиск.
     await go("/works/?scope=mine&status=open&q=Путевые");
-    const allLink = page.getByRole("navigation", {name:"Область работ"}).getByRole("link", {name:"Все", exact:true});
+    const allLink = page.getByRole("navigation", {name:"Область работ"}).getByRole("link", {name:"Все работы", exact:true});
     const scopeResponse = page.waitForResponse(r => r.url().includes("scope=all") && r.request().headers()["hx-request"] === "true");
     await allLink.click();
     assert.equal((await scopeResponse).status(), 200);
     await page.waitForFunction(() => new URL(location.href).searchParams.get("scope")==="all");
     assert.equal(new URL(page.url()).searchParams.get("q"), "Путевые");
     assert.equal(await page.locator(".app-navbar").count(), 1);
-    await page.getByRole("navigation",{name:"Быстрые фильтры"}).getByRole("link",{name:"Ожидают ответ",exact:true}).click();
+    await page.getByRole("navigation",{name:"Быстрые фильтры"}).getByRole("link",{name:"Ожидают ответа",exact:true}).click();
     await page.waitForFunction(() => new URL(location.href).searchParams.get("focus")==="waiting");
     assert.equal(new URL(page.url()).searchParams.get("scope"),"all");
     assert.equal(new URL(page.url()).searchParams.get("q"),"Путевые");
@@ -267,7 +267,7 @@ async function main() {
     await page.waitForFunction(()=>new URL(location.href).searchParams.get("sort")==="old");
     assert.equal(new URL(page.url()).searchParams.get("q"),"Путевые");
     const origin = page.url();
-    await page.locator("#work-results").getByRole("link",{name:"Исправление Путевые листы"}).first().click();
+    await page.locator("#work-results").getByRole("link",{name:"Исправление · Путевые листы"}).first().click();
     await page.locator("#work-card").getByRole("link",{name:"CI-001"}).first().click();
     await page.getByRole("link",{name:"Работы",exact:true}).last().click();
     assert.equal(page.url(),origin);
@@ -510,7 +510,7 @@ async function main() {
     await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("button",{name:"Найти"}).click()]);
     assert.ok(await nativePage.locator("#document-results tbody").getByText("Служебная записка № CI-000",{exact:true}).isVisible());
     await nativePage.goto(root + "/works/?scope=mine&status=open&q=Путевые");
-    await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("navigation",{name:"Область работ"}).getByRole("link",{name:"Все",exact:true}).click()]);
+    await Promise.all([nativePage.waitForNavigation(),nativePage.getByRole("navigation",{name:"Область работ"}).getByRole("link",{name:"Все работы",exact:true}).click()]);
     assert.equal(new URL(nativePage.url()).searchParams.get("scope"),"all");
     assert.equal(new URL(nativePage.url()).searchParams.get("q"),"Путевые");
     assert.ok(await nativePage.getByRole("button",{name:"Выйти"}).isVisible());

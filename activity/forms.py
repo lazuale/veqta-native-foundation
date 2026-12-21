@@ -423,7 +423,11 @@ class WorkFilter(FilterForm):
         required=False,
         max_length=200,
         widget=forms.TextInput(
-            attrs={"type": "search", "placeholder": "Название, организация, участок"}
+            attrs={
+                "type": "search",
+                "placeholder": "Поиск по названию, организации, участку",
+                "class": "form-control border-start-0",
+            }
         ),
     )
     sort = forms.ChoiceField(
@@ -438,7 +442,9 @@ class WorkFilter(FilterForm):
         ],
     )
     scope = forms.ChoiceField(
-        label="Работы", choices=[("mine", "Мои"), ("all", "Все")], required=False
+        label="Работы",
+        choices=[("mine", "Мои"), ("all", "Все работы")],
+        required=False,
     )
     status = forms.ChoiceField(
         label="Состояние",
@@ -467,10 +473,10 @@ class WorkFilter(FilterForm):
         label="Контроль",
         choices=[
             ("", "Все"),
-            ("unassigned", "Неназначенные"),
-            ("overdue", "Просроченные"),
-            ("today", "Срок сегодня"),
-            ("waiting", "Ожидают ответ"),
+            ("overdue", "Просрочено"),
+            ("today", "На сегодня"),
+            ("waiting", "Ожидают ответа"),
+            ("unassigned", "Не назначены"),
             ("attention", "Требуют внимания"),
             ("no_due", "Без срока"),
         ],

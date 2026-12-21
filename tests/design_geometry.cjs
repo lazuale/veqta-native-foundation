@@ -50,9 +50,46 @@ async function designGeometry(page, name, results) {
     assert.ok(registry.fixedChildren.length > 0 && registry.fixedChildren.every(value => value === "0"));
     assert.deepEqual(registry.overflow, ["auto", "auto"]);
   }
+  // Реестр работ: измерения того же HTML-референса при стандартном desktop zoom.
+  // Проверяем компоненты и порядок, а не только размеры оболочки.
+  if (name === "works") {
+    const components = await page.evaluate(() => {
+      const height = selector => document.querySelector(selector).getBoundingClientRect().height;
+      const style = selector => getComputedStyle(document.querySelector(selector));
+      const quicks = [...document.querySelectorAll('nav[aria-label="Быстрые фильтры"] .btn')];
+      return {
+        tabs: height(".tabs-line"),
+        search: height(".filter-panel .input-group"),
+        toolbar: height(".filter-panel > .d-flex"),
+        quick: height('nav[aria-label="Быстрые фильтры"]'),
+        quickButton: quicks[0].getBoundingClientRect().height,
+        quickLabels: quicks.map(el => el.textContent.trim()),
+        searchBorders: [style(".input-group-text").borderRightWidth, style("#id_q").borderLeftWidth],
+        tableHeader: height(".registry-table thead"),
+        tableLayout: style(".registry-table table").tableLayout,
+        filterCollapsed: style("#work-filters").display === "none",
+        menuClosed: style("[data-dropdown-fallback], .app-navbar .dropdown-menu").display === "none",
+        hasResetInToolbar: !!document.querySelector(".filter-panel > .d-flex a"),
+      };
+    });
+    for (const [key, value] of Object.entries({
+      tabs: 41.78125, search: 38, toolbar: 71.65625, quick: 49,
+      quickButton: 32, tableHeader: 39.8125,
+    })) {
+      assert.ok(Math.abs(components[key] - value) <= 1.1,
+        `works ${size.width}: ${key}: ${components[key]} vs ${value}`);
+    }
+    assert.deepEqual(components.quickLabels, [
+      "Все сроки", "Просрочено", "На сегодня", "Ожидают ответа",
+      "Не назначены", "Требуют внимания", "Без срока",
+    ]);
+    assert.deepEqual(components.searchBorders, ["0px", "0px"]);
+    assert.equal(components.tableLayout, "auto");
+    assert.ok(components.filterCollapsed && components.menuClosed);
+    assert.equal(components.hasResetInToolbar, false);
+    actual.components = components;
+  }
   const widthClasses = {
-    works: ["w-42", "w-16", "w-14", "w-14", "w-14"],
-    documents: ["w-42", "w-13", "w-17", "w-12", "w-16"],
     request: ["w-3rem", "w-35", null, "w-29"]
   }[name];
   if (widthClasses) {

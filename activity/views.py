@@ -21,6 +21,7 @@ from documents.access import can_correct_document, can_read_document
 from documents.queries import document_queryset
 from shared.access import require
 from shared.http import fragment, hx_target, page_context, safe_list_return
+from shared.presentation import work_count_label
 
 from .access import can_manage, can_read_work
 from .forms import ControlFilter, WorkFilter
@@ -85,12 +86,15 @@ def work_list(request):
         qs = qs.order_by(*order)
     else:
         qs = qs.none()
+    paging = page_context(request, qs)
+    count = paging["page"].paginator.count
     context = {
         "form": form,
+        "work_count": work_count_label(count),
         "today": today,
         "now": now,
         "return_url": request.get_full_path(),
-        **page_context(request, qs),
+        **paging,
     }
     return render(
         request,

@@ -71,3 +71,7 @@ class ProductionProfileTests(TestCase):
             self.assertEqual(settings["SECURE_HSTS_SECONDS"], 300)
             self.assertEqual(settings["FILE_UPLOAD_PERMISSIONS"], 0o600)
             self.assertEqual(settings["FILE_UPLOAD_DIRECTORY_PERMISSIONS"], 0o700)
+            self.assertEqual(
+                settings["STORAGES"]["staticfiles"]["BACKEND"],
+                "shared.staticfiles.VersionedStaticFilesStorage",
+            )
