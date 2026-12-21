@@ -4,6 +4,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 
+from django.core.files.base import ContentFile
+
 from activity.naming import work_name
 from shared.presentation import work_count_label
 from shared.staticfiles import VersionedStaticFilesStorage
@@ -54,3 +56,13 @@ class PresentationTests(TestCase):
             )
             self.assertEqual(first.url("ui.css"), first.url("ui.css"))
             self.assertNotEqual(first.url("ui.css"), second.url("ui.css"))
+
+    def test_public_static_permissions_are_independent_of_private_uploads(self):
+        with TemporaryDirectory() as directory:
+            storage = VersionedStaticFilesStorage(
+                location=directory, base_url="/static/"
+            )
+            name = storage.save("veqta/ui.css", ContentFile(b"public"))
+            asset = Path(storage.path(name))
+            self.assertEqual(asset.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(asset.parent.stat().st_mode & 0o777, 0o755)

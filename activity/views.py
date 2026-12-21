@@ -227,9 +227,10 @@ def control(request):
         return "?" + urlencode({**params, "requests": scope})
 
     counts = [
-        ("Открытые", work_counts["opened"], work_link(status="open")),
-        ("Не назначены", work_counts["unassigned"], work_link(focus="unassigned")),
-        ("Просрочены", work_counts["overdue"], work_link(focus="overdue")),
+        ("Открытые работы", work_counts["opened"], work_link(status="open")),
+        ("Просрочено", work_counts["overdue"], work_link(focus="overdue")),
+        ("Ожидают ответа", work_counts["waiting"], work_link(focus="waiting")),
+        ("Не назначено", work_counts["unassigned"], work_link(focus="unassigned")),
         ("Срок сегодня", work_counts["today"], work_link(focus="today")),
         ("Требуют внимания", work_counts["attention"], work_link(focus="attention")),
         ("Без срока", work_counts["no_due"], work_link(focus="no_due")),
@@ -247,6 +248,8 @@ def control(request):
         {
             "form": form,
             "counts": counts,
+            "request_total": request_counts["total"],
+            "request_scope": selected,
             **data,
             "overdue_url": work_link(focus="overdue"),
             "scopes": [

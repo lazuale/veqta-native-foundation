@@ -59,11 +59,18 @@ async function main() {
           expected: ["registered", "completed"].map(key => data.map(row => row[key])),
           drawn: chart.data.datasets.map(item => item.data),
           visible: chart.width > 0 && chart.height > 0,
-          collapsed: !element.closest("section").querySelector("details").open
+          collapsed: !document.getElementById("control-trend-fallback").open,
+          labels: chart.data.datasets.map(item => item.label),
+          lineStyles: chart.data.datasets.map(item => [item.tension, item.borderWidth, item.pointRadius]),
+          fill: chart.data.datasets[0].fill,
+          legend: chart.options.plugins.legend.labels.usePointStyle
         };
       });
       assert.deepEqual(actual.drawn, actual.expected);
       assert.ok(actual.visible && actual.collapsed);
+      assert.deepEqual(actual.labels, ["Зарегистрировано", "Завершено"]);
+      assert.deepEqual(actual.lineStyles, [[.2, 2, 2], [.2, 2, 2]]);
+      assert.ok(actual.fill && actual.legend);
       const directions = await page.locator("[data-direction-id]").evaluateAll(items => items.map(item => {
         const progress = item.querySelector("[role=progressbar]");
         return {

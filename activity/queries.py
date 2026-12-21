@@ -117,7 +117,7 @@ def control_charts(base, opened, today):
             opened=Count("pk", distinct=True),
             overdue=Count("pk", filter=Q(due_date__lt=today), distinct=True),
         )
-        .order_by("-opened", "name", "direction_id")
+        .order_by("-opened", "direction_id")
     )
     first = today - timedelta(days=13)
     zone = timezone.get_current_timezone()
@@ -178,8 +178,12 @@ def control_data(filters, now, selected):
 
     # Две независимые агрегации: запросы не умножают количество работ.
     is_open = Q(status=WorkStatus.OPEN)
-    work_counts = base.aggregate(
+    waiting = Exists(
+        Request.objects.filter(work_id=OuterRef("pk"), status=RequestStatus.PENDING)
+    )
+    work_counts = base.annotate(awaiting=waiting).aggregate(
         opened=Count("pk", filter=is_open),
+        waiting=Count("pk", filter=is_open & Q(awaiting=True)),
         unassigned=Count("pk", filter=is_open & Q(assignee__isnull=True)),
         overdue=Count("pk", filter=is_open & Q(due_date__lt=today)),
         today=Count("pk", filter=is_open & Q(due_date=today)),

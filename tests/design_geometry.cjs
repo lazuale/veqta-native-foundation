@@ -89,6 +89,55 @@ async function designGeometry(page, name, results) {
     assert.equal(components.hasResetInToolbar, false);
     actual.components = components;
   }
+  if (name === "control") {
+    const components = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const height = selector => rect(selector).height;
+      const gap = (a, b) => rect(b).top - rect(a).bottom;
+      const metricLabels = [...document.querySelectorAll(".metric-link .small")].map(el => el.textContent.trim());
+      const metricColors = [...document.querySelectorAll(".metric-link .fs-1")].map(el => getComputedStyle(el).color);
+      const columns = selector => [...document.querySelectorAll(selector)].map(el => el.textContent.trim());
+      return {
+        heading: height(".page-heading"), filter: height(".control-filter"),
+        metric: height(".metric-link"), quick: height(".control-quick"),
+        chartHeader: height("#control-directions .card-header"),
+        canvas: height("#control-trend"), progress: height("#control-directions .progress"),
+        overdueHeader: height("#control-overdue .card-header"),
+        panelDifference: height("#control-directions") - height("#control-dynamics"),
+        gaps: [
+          gap(".page-heading", ".control-filter"),
+          gap(".control-filter", ".metric-link"),
+          gap(".metric-link", ".control-quick"),
+          gap(".control-quick", "#control-directions"),
+          gap("#control-directions", "#control-overdue"),
+        ],
+        metricLabels, metricColors,
+        quickLabels: [...document.querySelectorAll(".control-quick a")].map(el => el.textContent.trim().split(" · ")[0]),
+        overdueColumns: columns("#control-overdue thead th"),
+        requestColumns: columns("#control-requests thead th"),
+        waitingFocus: new URL(document.querySelectorAll(".metric-link a")[2].href).searchParams.get("focus")
+      };
+    });
+    for (const [key, value] of Object.entries({
+      heading: 54.21875, metric: 91.5, quick: 32, chartHeader: 79.53125,
+      canvas: 255, progress: 7, overdueHeader: 65, panelDifference: 0,
+    })) {
+      assert.ok(Math.abs(components[key] - value) <= 1.1,
+        `control ${size.width}: ${key}: ${components[key]} vs ${value}`);
+    }
+    // Date may wrap on the narrowest viewport, depending on real catalog names.
+    const allowedFilterHeights = size.width === 1024 ? [72.65625, 100.15625] : [72.65625];
+    assert.ok(allowedFilterHeights.some(value => Math.abs(components.filter - value) <= 1.1));
+    assert.ok(components.gaps.every(value => Math.abs(value - 16) <= 1.1));
+    assert.deepEqual(components.metricLabels, ["Открытые работы", "Просрочено", "Ожидают ответа", "Не назначено"]);
+    assert.notEqual(components.metricColors[0], components.metricColors[1]);
+    assert.notEqual(components.metricColors[0], components.metricColors[2]);
+    assert.deepEqual(components.quickLabels, ["Срок сегодня", "Требуют внимания", "Без срока"]);
+    assert.deepEqual(components.overdueColumns, ["Работа", "Ответственный", "Срок"]);
+    assert.deepEqual(components.requestColumns, ["Запрос", "Работа", "Срок"]);
+    assert.equal(components.waitingFocus, "waiting");
+    actual.components = components;
+  }
   const widthClasses = {
     request: ["w-3rem", "w-35", null, "w-29"]
   }[name];

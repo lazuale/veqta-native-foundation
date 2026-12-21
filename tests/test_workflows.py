@@ -510,7 +510,9 @@ class Workflows(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["counts"][0][1], 1)
         self.assertEqual(response.context["scopes"][0][1], 2)
-        self.assertEqual(response.context["counts"][2][1], 0)
+        self.assertEqual(response.context["counts"][1][1], 0)
+        self.assertEqual(response.context["counts"][2][1], 1)
+        self.assertEqual(response.context["request_total"], 2)
         response = self.client.get(route("work_list"), {"scope": "all", "q": "АЛМАЗ"})
         self.assertEqual(response.context["page"].paginator.count, 1)
 
