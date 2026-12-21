@@ -5,7 +5,8 @@ const reference = require("./fixtures/design-reference-geometry.json");
 async function designGeometry(page, name, results) {
   const size = page.viewportSize();
   const expected = reference.measurements.find(row => row.name === name && row.w === size.width && row.h === size.height);
-  if (!expected) return;
+  assert.ok(expected, `Missing design reference: ${name} ${size.width}×${size.height}`);
+  assert.ok(!results.some(row => row.name === name && row.size.width === size.width && row.size.height === size.height), `Duplicate design comparison: ${name} ${size.width}×${size.height}`);
   const actual = await page.evaluate(() => {
     const main = document.querySelector("#main");
     const title = main.querySelector("h1");

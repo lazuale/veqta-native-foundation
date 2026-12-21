@@ -215,6 +215,7 @@ def form_page(
         danger=danger,
         related_request=related_request,
         entry=entry,
+        fields_template="activity/fields.html",
         action_context_template="activity/action_context.html",
         purpose=purpose,
         purposes=(("basis", "Основание"), ("material", "Материал")),

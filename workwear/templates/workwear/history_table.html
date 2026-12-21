@@ -1,11 +1,62 @@
 <div class="card">
-  <div class="card-header"><h2 class="section-title mb-0">История запросов СИЗ</h2><p class="small text-body-secondary mt-1 mb-0">Контрольный срок рассчитан по текущему интервалу справочника СИЗ. Учитываются заявки, а не факт выдачи.</p></div>
-  <div class="table-responsive request-scroll"><table class="table mb-0">
-    <thead><tr><th>СИЗ</th><th>Дата запроса</th><th>Заявка</th><th>Контрольный срок</th></tr></thead>
-    <tbody>{% for line in page %}<tr>
-      <td>{{ line.item.name }}</td><td>{{ line.request.request_date|date:"d.m.Y" }}</td>
-      <td><a href="{% url 'workwear:detail' line.request_id %}">№ {{ line.request_id }}</a><div class="small text-body-secondary">{{ line.request.organization }}</div></td><td>{{ line.control_date|date:"d.m.Y"|default:"—" }}</td>
-    </tr>{% empty %}<tr><td colspan="4" class="text-body-secondary">Запросов нет.</td></tr>{% endfor %}</tbody>
-  </table></div>
-{% if page.paginator.num_pages > 1 %}<div class="card-footer">{% include "components/pagination.html" %}</div>{% endif %}
+  <div class="card-header">
+    <h2 class="mb-0">
+      История запросов СИЗ
+    </h2>
+    <p class="small text-body-secondary mt-1 mb-0">
+      Контрольный срок рассчитан по текущему интервалу справочника СИЗ. Учитываются заявки, а не факт выдачи.
+    </p>
+  </div>
+  <div class="table-responsive request-scroll">
+    <table class="table mb-0">
+      <thead>
+        <tr>
+          <th>
+            СИЗ
+          </th>
+          <th>
+            Дата запроса
+          </th>
+          <th>
+            Заявка
+          </th>
+          <th>
+            Контрольный срок
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in page %}
+          <tr>
+            <td>
+              {{ line.item.name }}
+            </td>
+            <td>
+              {{ line.request.request_date|date:"d.m.Y" }}
+            </td>
+            <td>
+              <a href="{% url 'workwear:detail' line.request_id %}">№ {{ line.request_id }}</a>
+              <div class="small text-body-secondary">
+                {{ line.request.organization }}
+              </div>
+            </td>
+            <td>
+              {{ line.control_date|date:"d.m.Y"|default:"—" }}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4" class="text-body-secondary">
+              Запросов нет.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <div class="card-footer">
+      {% include "components/pagination.html" %}
+    </div>
+  {% endif %}
 </div>

@@ -1,10 +1,42 @@
-{% if related_request %}<div class="bg-body-tertiary rounded-3 p-3 mb-3"><strong>{{ related_request.subject }}</strong><div class="small text-body-secondary">{{ related_request.recipient }} · Срок {{ related_request.due_date|date:"d.m.Y" }} · {{ related_request.get_status_display }}</div></div>{% endif %}
-{% if entry %}<div class="bg-body-tertiary rounded-3 p-3 mb-3"><strong>{{ entry.get_kind_display }}</strong><div class="small">{{ entry.recorded_at|date:"d.m.Y H:i" }} · {{ entry.actor }}</div>{{ entry.text|linebreaksbr }}</div>{% endif %}
+{% if related_request %}
+  <div class="bg-body-tertiary rounded-3 p-3 mb-3">
+    <strong>{{ related_request.subject }}</strong>
+    <div class="small text-body-secondary">
+      {{ related_request.recipient }} · Срок {{ related_request.due_date|date:"d.m.Y" }} · {{ related_request.get_status_display }}
+    </div>
+  </div>
+{% endif %}
+{% if entry %}
+  <div class="bg-body-tertiary rounded-3 p-3 mb-3">
+    <strong>{{ entry.get_kind_display }}</strong>
+    <div class="small">
+      {{ entry.recorded_at|date:"d.m.Y H:i" }} · {{ entry.actor }}
+    </div>
+    {{ entry.text|linebreaksbr }}
+  </div>
+{% endif %}
 {% if purpose and work %}
-<div class="mb-3"><label class="form-label d-block">Назначение документа</label><div class="btn-group" role="group" aria-label="Назначение документа">
-{% for value,label in purposes %}
-{% if attach_mode == 'upload' %}{% url 'activity:attachment_upload' work.pk value as route %}{% else %}{% url 'activity:attachment_create' work.pk value as route %}{% endif %}
-<a data-purpose-choice class="btn btn-outline-secondary{% if purpose == value %} active{% endif %}" {% if purpose == value %}aria-current="true"{% endif %} href="{{ route }}?return={{ list_return|urlencode }}">{{ label }}</a>
-{% endfor %}</div></div>
-{% if work.status != 'open' %}<div class="alert alert-info py-2 small">Документ будет отражён в хронологии закрытой работы.</div>{% endif %}
+  <div class="mb-3">
+    <label class="form-label d-block">
+      Назначение документа
+    </label>
+    <div class="btn-group" role="group" aria-label="Назначение документа">
+      {% for value,label in purposes %}
+        {% if attach_mode == 'upload' %}
+{% url 'activity:attachment_upload' work.pk value as route %}
+        {% else %}
+{% url 'activity:attachment_create' work.pk value as route %}
+        {% endif %}
+        <a data-purpose-choice
+           class="btn btn-outline-secondary{% if purpose == value %} active{% endif %}"
+           {% if purpose == value %}aria-current="true"{% endif %}
+           href="{{ route }}?return={{ list_return|urlencode }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  {% if work.status != 'open' %}
+    <div class="alert alert-info py-2 small">
+      Документ будет отражён в хронологии закрытой работы.
+    </div>
+  {% endif %}
 {% endif %}

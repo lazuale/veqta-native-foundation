@@ -1,0 +1,73 @@
+{% with picker=field.field.document_picker %}
+  {% if picker %}
+    {% if not field.field.required %}
+      <div class="mb-1">
+        <button class="btn btn-outline-secondary btn-sm"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#{{ field.auto_id }}_archive"
+                aria-controls="{{ field.auto_id }}_archive"
+                aria-expanded="{% if picker.selected or picker.query or field.errors %}true{% else %}false{% endif %}">
+                  {% include "components/icon.html" with name="files" only %}
+          Выбрать из архива
+        </button>
+        {% if field.field.inline_original %}
+          <button class="btn btn-outline-primary btn-sm"
+                  type="button"
+                  data-bs-toggle="collapse"
+                  data-bs-target="#{{ field.auto_id }}_upload"
+                  aria-controls="{{ field.auto_id }}_upload"
+                  aria-expanded="{% if field.field.inline_original.is_bound %}true{% else %}false{% endif %}">
+                    {% include "components/icon.html" with name="plus" only %}
+            Загрузить оригинал
+          </button>
+        {% endif %}
+        <span class="small text-body-secondary" data-picker-count></span>
+        {% if field.field.inline_original %}
+          <span class="small text-body-secondary" data-upload-summary aria-live="polite"></span>
+        {% endif %}
+      </div>
+      <div class="collapse optional-archive{% if picker.selected or picker.query or field.errors %} show{% endif %}"
+           id="{{ field.auto_id }}_archive">
+      {% endif %}
+      <div class="input-group input-group-sm mb-2">
+        <input type="search"
+               class="form-control"
+               name="{{ field.name }}_q"
+               maxlength="200"
+               value="{{ picker.query }}"
+               aria-label="Поиск: {{ field.label }}"
+               placeholder="Номер, имя файла, организация…"
+               hx-get="{{ request.path }}?_picker={{ field.name }}"
+               hx-trigger="input changed delay:350ms"
+               hx-include="#{{ field.auto_id }}_choices .picker-options"
+               hx-target="#{{ field.auto_id }}_choices"
+               hx-sync="#{{ field.auto_id }}_choices:replace"
+               hx-swap="innerHTML">
+        <button class="btn btn-outline-secondary"
+                type="submit"
+                name="_document_picker"
+                value="{{ field.name }}:1"
+                formnovalidate
+                hx-get="{{ request.path }}?_picker={{ field.name }}"
+                hx-include="[name='{{ field.name }}_q'], #{{ field.auto_id }}_choices .picker-options"
+                hx-target="#{{ field.auto_id }}_choices"
+                hx-sync="#{{ field.auto_id }}_choices:replace"
+                hx-swap="innerHTML">
+                  {% include "components/icon.html" with name="search" only %}
+          Найти
+        </button>
+      </div>
+      <div id="{{ field.auto_id }}_choices">
+        {% include "activity/picker_choices.html" %}
+      </div>
+      {% if not field.field.required %}
+      </div>
+    {% endif %}
+    {% if field.field.inline_original %}
+      {% include "activity/context_original.html" with upload=field.field.inline_original slot_id=field.auto_id %}
+    {% endif %}
+  {% else %}
+    {{ field }}
+  {% endif %}
+{% endwith %}

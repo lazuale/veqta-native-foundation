@@ -1,0 +1,13 @@
+{% extends "components/fields.html" %}
+{% block visible_fields %}
+  {% for field in form.visible_fields %}
+    {% if field.name == "period_start" and form.period_end %}
+      {% include "components/period_presets.html" %}
+    {% endif %}
+    {% if field.name == 'direction' or field.name == 'document_kind' or field.name == 'organizations' or field.name == 'sites' or field.name == 'period_start' or field.name == 'period_end' or field.name == 'document_date' or field.name == 'number' %}
+      {% include "components/field.html" with column="col-md-6" %}
+    {% else %}
+      {% include "components/field.html" %}
+    {% endif %}
+  {% endfor %}
+{% endblock %}

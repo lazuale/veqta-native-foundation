@@ -201,6 +201,7 @@ async function main() {
       await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:/Добавить позиции:/}).click()]);
       await page.getByText(count + " сотрудников · " + count*2 + " позиций", {exact:false}).waitFor();
     }
+    assert.equal(designResults.length, 16);
     fs.writeFileSync(path.join(evidence, "workwear-design-geometry.json"), JSON.stringify(designResults, null, 2));
     assert.deepEqual(errors,[]);
     console.log("PASS: общая форма, HTMX-реестр, удалённый поиск, вставка списка, массовое добавление, HTMX-удаление, регистрация и desktop reflow");

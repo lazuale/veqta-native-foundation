@@ -173,7 +173,13 @@ def document_form_page(request, title, form, *, back, document=None, attach_mode
     if request.method == "GET" and hx_target(request) and request.GET.get("_picker"):
         raise Http404
     return form_response(
-        request, title, form, back=back, document=document, attach_mode=attach_mode
+        request,
+        title,
+        form,
+        back=back,
+        document=document,
+        attach_mode=attach_mode,
+        fields_template="documents/fields.html",
     )
 
 

@@ -1,1 +1,6 @@
-<div class="page-back"><a href="{{ back }}" class="d-inline-flex align-items-center gap-1 small link-secondary link-underline-opacity-0 link-underline-opacity-100-hover">{% include "components/icon.html" with name="arrow-left" only %} {{ back_label|default:"Назад" }}</a></div>
+<div class="mb-3">
+  <a href="{{ back }}"
+     class="d-inline-flex align-items-center gap-1 small link-secondary link-underline-opacity-0 link-underline-opacity-100-hover">
+       {% include "components/icon.html" with name="arrow-left" only %}
+   {{ back_label|default:"Назад" }}</a>
+</div>

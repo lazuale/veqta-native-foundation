@@ -1,21 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Вход — VEQTA{% endblock %}
+{% block title %}
+  Вход — VEQTA
+{% endblock %}
 {% block content %}
-<div class="login-card card w-100 mw-login p-4">
-  <div class="mb-3 d-flex align-items-center gap-2"><span class="brand-mark d-inline-grid align-items-center text-center text-bg-dark fw-bold" aria-hidden="true">V</span><span class="fw-semibold">VEQTA</span></div>
-  <h1 class="page-title mb-4">Вход</h1>
-  <form method="post">{% csrf_token %}
+  <div class="card w-100 mw-login p-4">
+    <div class="mb-3 d-flex align-items-center gap-2">
+      <span class="brand-mark d-inline-grid align-items-center text-center text-bg-dark fw-bold" aria-hidden="true">V</span><span class="fw-semibold">VEQTA</span>
+    </div>
+    <h1 class="page-title mb-4">
+      Вход
+    </h1>
+    <form method="post">
+      {% csrf_token %}
     {{ form.non_field_errors }}
-    {% for field in form.visible_fields %}
-    <div class="mb-3">
-      <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {% for field in form.visible_fields %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ field.id_for_label }}">
+            {{ field.label }}
+          </label>
       {{ field }}
       {{ field.errors }}
-    </div>
-    {% endfor %}
-    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
-    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-    <button type="submit" class="btn btn-primary w-100 mt-4">Войти</button>
-  </form>
-</div>
+        </div>
+      {% endfor %}
+      {% for field in form.hidden_fields %}
+        {{ field }}
+      {% endfor %}
+      {% if next %}
+        <input type="hidden" name="next" value="{{ next }}">
+      {% endif %}
+      <button type="submit" class="btn btn-primary w-100 mt-4">
+        Войти
+      </button>
+    </form>
+  </div>
 {% endblock %}

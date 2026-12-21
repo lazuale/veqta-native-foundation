@@ -13,22 +13,21 @@ h1, h2, h3, h4 { letter-spacing: -.025em; }
 .veqta-icon { vertical-align: -3px; flex-shrink: 0; }
 .page-title, .page-title-copy { min-width: 0; overflow-wrap: anywhere; }
 .page-title-copy { flex: 1 1 20rem; }
-.page-back, .page-heading { margin-bottom: 1rem; }
 
 // Варианты кнопок — штатные локальные переменные Bootstrap, а не новая разметка.
 .btn-primary {
-  @include button-variant($primary, $primary, white, #1e52a1, #1e52a1,
-    white, #194887, #194887);
+  @include button-variant($primary, $primary, white, $veqta-primary-hover, $veqta-primary-hover,
+    white, $link-hover-color, $link-hover-color);
 }
 .btn-outline-secondary {
   --bs-btn-color: #{$body-color};
-  --bs-btn-border-color: #d6d6d3;
+  --bs-btn-border-color: #{$veqta-secondary-outline};
   --bs-btn-hover-color: #{$body-color};
   --bs-btn-hover-bg: #{$body-secondary-bg};
-  --bs-btn-hover-border-color: #bdbdb8;
+  --bs-btn-hover-border-color: #{$veqta-secondary-outline-hover};
   --bs-btn-active-color: #{$body-color};
   --bs-btn-active-bg: #{$body-secondary-bg};
-  --bs-btn-active-border-color: #bdbdb8;
+  --bs-btn-active-border-color: #{$veqta-secondary-outline-hover};
 }
 .btn-link {
   text-decoration: none;
@@ -37,17 +36,15 @@ h1, h2, h3, h4 { letter-spacing: -.025em; }
 }
 .btn-link:hover { text-decoration: underline; }
 
-.form-control, .form-select { min-height: 38px; }
-.form-label { margin-bottom: .35rem; }
+.form-control, .form-select, .btn { min-height: $veqta-control-min-height; }
+.btn-sm { min-height: $veqta-control-sm-min-height; }
 .form-field .errorlist { padding-left: 1.15rem; margin-bottom: 0; }
 .form-field [aria-invalid="true"], .ts-wrapper.invalid .ts-control, .ts-control[aria-invalid="true"] { border-color: $danger; }
-.form-actions { position: sticky; bottom: 0; background: white; z-index: 1; }
 summary { cursor: pointer; }
-.htmx-indicator { opacity: 0; }
-.htmx-request.htmx-indicator { opacity: 1; }
+.no-js .htmx-indicator { visibility: hidden; }
 
-.table thead { background-color: #fafaf9; }
-.table th { color: $secondary; font-size: .8125rem; }
+.table thead { background-color: $veqta-table-heading-bg; }
+.table th { color: $secondary; font-size: $font-size-sm; }
 .table td, .table th { overflow-wrap: anywhere; }
 .table tbody tr:last-child td { border-bottom: 0; }
 .record-link { color: $body-color; font-weight: 500; text-decoration: none; }
@@ -62,16 +59,15 @@ summary { cursor: pointer; }
 }
 .history-panel article:last-child { padding-bottom: 0; }
 
-.registry-page { height: calc(100dvh - 60px); min-height: 0; display: flex; flex-direction: column; }
-.registry-page > .page-heading { flex-shrink: 0; }
-.registry-page > section { min-height: 0; display: flex; flex: 1 1 auto; }
-.registry-page > section > .card { min-height: 0; width: 100%; }
-.registry-page .card > :not(.registry-table) { flex-shrink: 0; }
-.registry-table { flex: 1 1 auto; min-height: 120px; overflow: auto; }
-.registry-table thead th, .request-scroll thead th, .workwear-preview-table thead th {
-  position: sticky; top: 0; z-index: 1; background: #fafaf9;
+.registry-page, .registry-page > section, .registry-page > section > .card { min-height: 0; }
+@media (min-height: 701px) {
+  .min-vh-100:has(> .registry-page) { height: 100dvh; }
 }
-@media (max-height: 700px) { .registry-page { height: auto; } }
+.registry-page .card > :not(.registry-table) { flex-shrink: 0; }
+.registry-table { min-height: 120px; }
+.registry-table thead th, .request-scroll thead th, .workwear-preview-table thead th {
+  position: sticky; top: 0; z-index: 1; background: $veqta-table-heading-bg;
+}
 @media (max-width: 1199px) {
   .account-name { max-width: 90px; }
 }
@@ -96,9 +92,9 @@ summary { cursor: pointer; }
 .selection-toggle[aria-expanded="true"] .veqta-icon:last-child { transform: rotate(180deg); }
 
 // Адаптация штатной темы Tom Select Bootstrap 5 к тем же токенам.
-.ts-wrapper .ts-control { min-height: 38px; border-color: $input-border-color; border-radius: $border-radius; font-size: $font-size-base; }
-.ts-wrapper.focus .ts-control { border-color: $primary; box-shadow: 0 0 0 2px $primary; }
-.ts-wrapper.multi .ts-control > div { background: $body-secondary-bg; color: $body-color; border: 0; border-radius: 4px; }
+.ts-wrapper .ts-control { min-height: $veqta-control-min-height; border-color: $input-border-color; border-radius: $border-radius; font-size: $font-size-base; }
+.ts-wrapper.focus .ts-control { border-color: $primary; box-shadow: 0 0 0 $focus-ring-width $focus-ring-color; }
+.ts-wrapper.multi .ts-control > div { background: $body-secondary-bg; color: $body-color; border: 0; border-radius: $veqta-chip-radius; }
 .ts-wrapper .clear-button { border: 0; color: inherit; padding: 0 .25rem; }
 .ts-wrapper .clear-button:focus-visible { opacity: 1; pointer-events: auto; }
 .workwear-selection .ts-control { max-height: 150px; overflow: auto; }
@@ -109,8 +105,6 @@ summary { cursor: pointer; }
 .no-js [data-exclude-person], .no-js [data-restore-person], .no-js [data-js-only] { display: none !important; }
 .no-js .optional-archive, .no-js .context-original, .no-js .workwear-selection .collapse,
 .no-js #workwear-remove-panel, .no-js .filter-panel .collapse { display: block !important; }
-.btn { min-height: 38px; }
-.btn-sm { min-height: 32px; }
 .workwear-composition { table-layout: fixed; }
 .no-js .delete-confirm { position: static; display: block; opacity: 1; }
 .no-js .delete-confirm .modal-dialog { transform: none; }

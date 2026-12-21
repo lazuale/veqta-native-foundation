@@ -53,6 +53,9 @@ jobs:
           npm run build:css
           git diff --exit-code -- static/veqta/veqta.min.css
           cmp node_modules/bootstrap/dist/js/bootstrap.bundle.min.js static/veqta/vendor/bootstrap/5.3.9/bootstrap.bundle.min.js
+          node --check static/veqta/ui.js
+          node --check activity/static/activity/control_charts.js
+          node --check workwear/static/workwear/selection.js
           sha256sum static/veqta/veqta.min.css static/veqta/vendor/bootstrap/5.3.9/bootstrap.bundle.min.js | tee "$EVIDENCE/frontend-build.sha256"
       - name: Закреплённая версия Python
         run: |

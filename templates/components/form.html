@@ -1,13 +1,25 @@
 {% extends "base.html" %}
-{% block title %}{{ title }} — VEQTA{% endblock %}
+{% block title %}
+{{ title }} — VEQTA
+{% endblock %}
 {% block content %}
-<div>
-  <header class="page-heading">
-    {% include "components/page_back.html" %}
-    {% include "components/page_title.html" with heading=title %}
-    {% if work %}<p class="text-body-secondary mb-0 mt-1">{{ work.display_name }}</p>{% endif %}
-    {% if document %}<p class="text-body-secondary mb-0 mt-1">{{ document.display_name }}</p>{% endif %}
-  </header>
-  <div class="form-surface mw-form">{% include "components/form_body.html" %}</div>
-</div>
+  <div>
+    <header class="page-heading mb-3">
+      {% include "components/page_back.html" %}
+      {% include "components/page_title.html" with heading=title %}
+      {% if work %}
+        <p class="text-body-secondary mb-0 mt-1">
+          {{ work.display_name }}
+        </p>
+      {% endif %}
+      {% if document %}
+        <p class="text-body-secondary mb-0 mt-1">
+          {{ document.display_name }}
+        </p>
+      {% endif %}
+    </header>
+    <div class="mw-form">
+      {% include "components/form_body.html" %}
+    </div>
+  </div>
 {% endblock %}

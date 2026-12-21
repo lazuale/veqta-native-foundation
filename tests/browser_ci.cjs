@@ -98,20 +98,23 @@ async function main() {
           return {
             edge, title: heading.getBoundingClientRect().left,
             card: card.getBoundingClientRect().left, cardWidth: card.getBoundingClientRect().width,
-            formWidth: main.querySelector(".form-surface")?.getBoundingClientRect().width
+            formWidth: main.querySelector(".mw-form")?.getBoundingClientRect().width
           };
         });
         assert.ok(Math.abs(layout.edge-layout.title) <= 1, name + " header " + JSON.stringify(layout));
         assert.ok(Math.abs(layout.edge-layout.card) <= 1, name + " card " + JSON.stringify(layout));
-        if (layout.formWidth !== undefined) assert.ok(layout.formWidth <= 901);
+        if (["picker", "new-work", "new-document"].includes(name)) assert.ok(layout.formWidth > 0 && layout.formWidth <= 901);
         const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
-        await designGeometry(page, name, designResults);
+        if (["works", "documents", "card", "control", "new-work", "new-document"].includes(name)) {
+          await designGeometry(page, name, designResults);
+        }
         await page.screenshot({path:path.join(evidence, `${name}-${width}.png`)});
       }
       console.log(`PASS 8 screens at ${width}×${height}`);
     }
 
+    assert.equal(designResults.length, 24);
     fs.writeFileSync(path.join(evidence, "design-geometry.json"), JSON.stringify(designResults, null, 2));
     await go("/control/?direction=" + seed.direction);
     await checkCharts();

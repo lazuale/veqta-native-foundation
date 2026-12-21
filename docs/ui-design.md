@@ -144,7 +144,20 @@ Modal — короткое подтверждение или компактны�
 только собранная тема и штатная тема Tom Select для Bootstrap 5. Общие элементы шапки —
 `components/page_title.html` и `components/page_back.html`. Сетки Bootstrap
 определяют компоновку; общей темой управляются геометрия и оформление.
-Формы используют серверные поля Django и общие шаблоны. Массовый подбор
+Формы используют серверные поля Django и общие шаблоны. Общие шаблоны
+`components/fields.html` и `components/field.html` отвечают только за сетку,
+подписи, виджеты и ошибки. Компоновку реквизитов и предметные варианты
+виджетов задают `activity/fields.html` и `documents/fields.html`.
+Шаблон выбирает сервер, а не параметр запроса. Для обычных форм используется
+общая реализация без предметных исключений.
+
+Реестры используют Bootstrap flex и overflow utilities: при достаточной
+высоте окна таблица прокручивается внутри карточки, шапка и пагинация
+остаются на месте. Высота определяется доступным пространством, а не
+вычитанием фиксированного размера навигации. Индикаторы запросов использует
+штатный HTMX; CSS темы только скрывает их в режиме без JS.
+
+Массовый подбор
 имеет одну страницу: HTMX обновляет результат проверки, обычный POST
 сохраняет состав и возвращает карточку. Без HTMX проверка отображается на
 той же странице. История сотрудника — полная карточка на общей сетке.
@@ -181,9 +194,19 @@ flowchart TD
     FB --> CT["action_context.html"]
     FB --> F["fields.html"]
     FB --> N["name_preview.html"]
-    F --> PC["picker_choices.html"]
-    F --> CO["context_original.html"]
-    F --> PP["period_presets.html"]
+    FB --> ACT["activity/fields.html"]
+    FB --> DOC["documents/fields.html"]
+    ACT -->|"extends"| F
+    DOC -->|"extends"| F
+    F --> FIELD["components/field.html"]
+    ACT --> FIELD
+    DOC --> FIELD
+    ACT --> OF["activity/occurrence_fields.html"]
+    FIELD -->|"widget template"| AW["activity/field_widget.html"]
+    AW --> PC["picker_choices.html"]
+    AW --> CO["context_original.html"]
+    ACT --> PP["period_presets.html"]
+    DOC --> PP
     PC --> CH["activity/checkboxes.html"]
     WC --> PAG["pagination.html"]
     WR --> PAG

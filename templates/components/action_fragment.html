@@ -1,6 +1,23 @@
 <div class="{% if shell == 'action-modal' %}modal-header{% else %}offcanvas-header{% endif %}">
-<h2 class="section-title mb-0">{{ title }}</h2><button class="btn-close" type="button" data-bs-dismiss="{% if shell == 'action-modal' %}modal{% else %}offcanvas{% endif %}" aria-label="Закрыть"></button></div>
+  <h2 class="mb-0">
+    {{ title }}
+  </h2>
+  <button class="btn-close"
+          type="button"
+          data-bs-dismiss="{% if shell == 'action-modal' %}modal{% else %}offcanvas{% endif %}"
+          aria-label="Закрыть">
+  </button>
+</div>
 <div class="{% if shell == 'action-modal' %}modal-body{% else %}offcanvas-body{% endif %}">
-{% if work %}<p class="small text-body-secondary mb-3">{{ work.display_name }}</p>{% endif %}{% if document %}<p class="small text-body-secondary mb-3">{{ document.display_name }}</p>{% endif %}
-{% include "components/form_body.html" %}
+  {% if work %}
+    <p class="small text-body-secondary mb-3">
+      {{ work.display_name }}
+    </p>
+  {% endif %}
+  {% if document %}
+    <p class="small text-body-secondary mb-3">
+      {{ document.display_name }}
+    </p>
+  {% endif %}
+  {% include "components/form_body.html" %}
 </div>

@@ -1,26 +1,160 @@
-<section id="document-results">
-<div class="card">
-<form method="get" action="{% url 'documents:document_list' %}" hx-get="{% url 'documents:document_list' %}" hx-target="#document-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#document-results-loading" hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select" hx-sync="#document-results:replace" class="filter-panel p-3">
-<div class="row g-2 align-items-center">
-<div class="col-12 col-xl"><label class="visually-hidden" for="{{ form.q.id_for_label }}">Поиск</label><div class="input-group"><span class="input-group-text text-body-secondary">{% include "components/icon.html" with name="search" only %}</span>{{ form.q }}</div></div>
-<div class="col-auto"><label class="visually-hidden" for="{{ form.document_kind.id_for_label }}">Вид</label>{{ form.document_kind }}</div>
-<div class="col-2"><label class="visually-hidden" for="{{ form.number.id_for_label }}">Номер</label>{{ form.number }}</div>
-<div class="col-auto"><label class="visually-hidden" for="{{ form.sort.id_for_label }}">Сортировка</label>{{ form.sort }}</div>
-<div class="col-auto"><button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#document-filters" aria-controls="document-filters" aria-expanded="{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}">Фильтры {% include "components/icon.html" with name="chevron-down" only %}</button></div>
-<div class="col-auto"><button type="submit" class="btn btn-outline-secondary">Найти</button></div>
-<div class="col-auto"><a class="small link-secondary text-nowrap" href="{% url 'documents:document_list' %}">Сбросить</a></div>
-</div>
-<div class="collapse{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}" id="document-filters">
-<div class="row g-2 mt-1">{% for field in form %}{% if field.name != 'sort' and field.name != 'q' and field.name != 'document_kind' and field.name != 'number' %}<div class="col-4"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endif %}{% endfor %}</div>
-</div>
-{% if form.errors %}<div class="text-danger" role="alert">{{ form.errors }}</div>{% endif %}
+<section class="d-flex flex-grow-1" id="document-results">
+  <div class="card w-100">
+    <form method="get"
+          action="{% url 'documents:document_list' %}"
+          hx-get="{% url 'documents:document_list' %}"
+          hx-target="#document-results"
+          hx-swap="outerHTML"
+          hx-push-url="true"
+          hx-indicator="#document-results-loading"
+          hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select"
+          hx-sync="#document-results:replace"
+          class="filter-panel p-3">
+      <div class="row g-2 align-items-center">
+        <div class="col-12 col-xl">
+          <label class="visually-hidden" for="{{ form.q.id_for_label }}">
+            Поиск
+          </label>
+          <div class="input-group">
+            <span class="input-group-text text-body-secondary">
+              {% include "components/icon.html" with name="search" only %}
+            </span>{{ form.q }}
+          </div>
+        </div>
+        <div class="col-auto">
+          <label class="visually-hidden" for="{{ form.document_kind.id_for_label }}">
+            Вид
+          </label>
+          {{ form.document_kind }}
+        </div>
+        <div class="col-2">
+          <label class="visually-hidden" for="{{ form.number.id_for_label }}">
+            Номер
+          </label>
+          {{ form.number }}
+        </div>
+        <div class="col-auto">
+          <label class="visually-hidden" for="{{ form.sort.id_for_label }}">
+            Сортировка
+          </label>
+          {{ form.sort }}
+        </div>
+        <div class="col-auto">
+          <button class="btn btn-outline-secondary"
+                  type="button"
+                  data-bs-toggle="collapse"
+                  data-bs-target="#document-filters"
+                  aria-controls="document-filters"
+                  aria-expanded="{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}">
+                  Фильтры
+{% include "components/icon.html" with name="chevron-down" only %}
+          </button>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-outline-secondary">
+            Найти
+          </button>
+        </div>
+        <div class="col-auto">
+          <a class="small link-secondary text-nowrap" href="{% url 'documents:document_list' %}">Сбросить</a>
+        </div>
+      </div>
+      <div class="collapse{% if form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
+           id="document-filters">
+        <div class="row g-2 mt-1">
+          {% for field in form %}
+            {% if field.name != 'sort' and field.name != 'q' and field.name != 'document_kind' and field.name != 'number' %}
+              <div class="col-4">
+                <label class="form-label" for="{{ field.id_for_label }}">
+                  {{ field.label }}
+                </label>
+                {{ field }}
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+      {% if form.errors %}
+        <div class="text-danger" role="alert">
+          {{ form.errors }}
+        </div>
+      {% endif %}
 
-</form>
+    </form>
 
-<div class="table-responsive registry-table"><table class="table table-sm table-hover mb-0">
-<thead><tr><th scope="col" class="doc-name">Документ</th><th scope="col" class="doc-date">Дата оригинала</th><th scope="col" class="doc-registered">Регистрация</th><th scope="col" class="doc-revision">Редакция</th><th scope="col" class="doc-original">Оригинал</th></tr></thead>
-<tbody>{% for doc in page %}<tr><td><a class="record-link" href="{% url 'documents:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{% include "components/icon.html" with name="file-text" only %} {{ doc.display_name }}</a></td><td>{{ doc.document_date|date:"d.m.Y"|default:"—" }}</td><td>{{ doc.registered_at|date:"d.m.Y" }}<div class="small">{{ doc.registrar.get_full_name|default:doc.registrar.username }}</div></td><td>{% if doc.supersedes_id %}Новая{% else %}—{% endif %}</td><td><div class="d-flex align-items-center flex-wrap gap-1">{% include "documents/preview_link.html" with original=doc compact=True %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'documents:document_download' doc.pk %}">{% include "components/icon.html" with name="download" only %} Скачать</a></div></td></tr>
-{% empty %}<tr><td colspan="5" class="p-3 text-body-secondary">Документы не найдены.</td></tr>{% endfor %}</tbody></table></div>
-<div class="card-footer"><div class="small text-body-secondary d-flex align-items-center justify-content-between gap-2"><span role="status">Найдено: {{ page.paginator.count }}</span><span id="document-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span></div>{% if page.paginator.num_pages > 1 %}<div class="mt-2">{% include "components/pagination.html" with target="#document-results" %}</div>{% endif %}</div>
-</div>
+    <div class="table-responsive registry-table flex-grow-1 overflow-auto">
+      <table class="table table-sm table-hover mb-0">
+        <thead>
+          <tr>
+            <th scope="col" class="doc-name">
+              Документ
+            </th>
+            <th scope="col" class="doc-date">
+              Дата оригинала
+            </th>
+            <th scope="col" class="doc-registered">
+              Регистрация
+            </th>
+            <th scope="col" class="doc-revision">
+              Редакция
+            </th>
+            <th scope="col" class="doc-original">
+              Оригинал
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for doc in page %}
+            <tr>
+              <td>
+                <a class="record-link" href="{% url 'documents:document_detail' doc.pk %}?return={{ return_url|urlencode }}">
+                  {% include "components/icon.html" with name="file-text" only %}
+                 {{ doc.display_name }}</a>
+              </td>
+              <td>
+                {{ doc.document_date|date:"d.m.Y"|default:"—" }}
+              </td>
+              <td>
+                {{ doc.registered_at|date:"d.m.Y" }}
+                <div class="small">
+                  {{ doc.registrar.get_full_name|default:doc.registrar.username }}
+                </div>
+              </td>
+              <td>
+                {% if doc.supersedes_id %}
+                  Новая
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>
+                <div class="d-flex align-items-center flex-wrap gap-1">
+                  {% include "documents/preview_link.html" with original=doc compact=True %}
+                  <a class="btn btn-outline-secondary btn-sm" href="{% url 'documents:document_download' doc.pk %}">
+                    {% include "components/icon.html" with name="download" only %}
+                   Скачать</a>
+                </div>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5" class="p-3 text-body-secondary">
+                Документы не найдены.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer">
+      <div class="small text-body-secondary d-flex align-items-center justify-content-between gap-2">
+        <span role="status">Найдено: {{ page.paginator.count }}</span><span id="document-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span>
+      </div>
+      {% if page.paginator.num_pages > 1 %}
+        <div class="mt-2">
+          {% include "components/pagination.html" with target="#document-results" %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
 </section>

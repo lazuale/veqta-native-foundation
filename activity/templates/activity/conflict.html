@@ -1,8 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-heading">{% include "components/page_title.html" with heading="Действие не выполнено" %}</header>
-<div class="card form-surface mw-form"><div class="card-body">
-  <p class="text-body-secondary">{{ text }}</p>
-  <a class="btn btn-primary" href="{{ back }}">Открыть актуальную карточку</a>
-</div></div>
+  <header class="page-heading mb-3">
+    {% include "components/page_title.html" with heading="Действие не выполнено" %}
+  </header>
+  <div class="card mw-form">
+    <div class="card-body">
+      <p class="text-body-secondary">
+        {{ text }}
+      </p>
+      <a class="btn btn-primary" href="{{ back }}">Открыть актуальную карточку</a>
+    </div>
+  </div>
 {% endblock %}

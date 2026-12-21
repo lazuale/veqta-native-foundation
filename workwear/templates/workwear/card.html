@@ -1,84 +1,273 @@
-<section id="workwear-card" data-action-refresh hx-get="{% url 'workwear:detail' req.pk %}?repeat={% if repeat_only %}1{% else %}0{% endif %}&amp;page={{ page.number }}" hx-trigger="veqta-card-saved from:body" hx-target="this" hx-swap="outerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
-  <header class="page-heading">
-    {% url "workwear:registry" as back %}{% include "components/page_back.html" with back_label="Спецодежда" %}
+<section id="workwear-card"
+         data-action-refresh
+         hx-get="{% url 'workwear:detail' req.pk %}?repeat={% if repeat_only %}1{% else %}0{% endif %}&amp;page={{ page.number }}"
+         hx-trigger="veqta-card-saved from:body"
+         hx-target="this"
+         hx-swap="outerHTML"
+         hx-status:4xx="swap:none"
+         hx-status:5xx="swap:none">
+  <header class="page-heading mb-3">
+{% url "workwear:registry" as back %}
+{% include "components/page_back.html" with back_label="Спецодежда" %}
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-    <div class="page-title-copy">
-      <h1 class="page-title mb-1">Заявка № {{ req.pk }} — {{ req.organization }}</h1>
-      <div class="text-body-secondary small">
+      <div class="page-title-copy">
+        <h1 class="page-title mb-1">
+          Заявка № {{ req.pk }} — {{ req.organization }}
+        </h1>
+        <div class="text-body-secondary small">
         {{ employee_count }} сотрудников · {{ line_count }} позиций
-        {% if req.registered %} · Дата заявки: {{ req.request_date|date:"d.m.Y" }}{% endif %}
+          {% if req.registered %}
+            · Дата заявки: {{ req.request_date|date:"d.m.Y" }}
+          {% endif %}
+        </div>
+        {% if latest %}
+          <div class="text-body-secondary small">
+            Кадровая выгрузка: {{ latest.source_date|date:"d.m.Y" }}
+          </div>
+        {% else %}
+          <div class="text-warning-emphasis small">
+            Кадровая выгрузка не принята.
+          </div>
+        {% endif %}
       </div>
-      {% if latest %}<div class="text-body-secondary small">Кадровая выгрузка: {{ latest.source_date|date:"d.m.Y" }}</div>{% else %}<div class="text-warning-emphasis small">Кадровая выгрузка не принята.</div>{% endif %}
-    </div>
-    {% if req.registered %}<span class="badge status-badge bg-success-subtle text-success-emphasis">Зарегистрирована</span>{% else %}<span class="badge status-badge bg-body-secondary text-body-secondary">Черновик</span>{% endif %}
+      {% if req.registered %}
+        <span class="badge status-badge bg-success-subtle text-success-emphasis">Зарегистрирована</span>
+      {% else %}
+        <span class="badge status-badge bg-body-secondary text-body-secondary">Черновик</span>
+      {% endif %}
     </div>
   </header>
-  {% if notice %}<div class="alert alert-success" role="status">{{ notice }}</div>{% endif %}
-  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  {% if notice %}
+    <div class="alert alert-success" role="status">
+      {{ notice }}
+    </div>
+  {% endif %}
+  {% if error %}
+    <div class="alert alert-danger" role="alert">
+      {{ error }}
+    </div>
+  {% endif %}
 
 
   <div class="card mb-3">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between">
-      <h2 class="section-title mb-0">Состав заявки</h2>
-      <div class="d-flex flex-wrap align-items-center gap-2"><span class="text-body-secondary small">Контроль повторов на {{ as_of|date:"d.m.Y" }} · <a href="?{% if repeat_only %}repeat=0{% else %}repeat=1{% endif %}" hx-get="{% url 'workwear:detail' req.pk %}?{% if repeat_only %}repeat=0{% else %}repeat=1{% endif %}" hx-target="#workwear-card" hx-swap="outerHTML" hx-push-url="true">{% if repeat_only %}Показать весь состав{% else %}Повторы: {{ repeat_count }}{% endif %}</a></span>{% if select %}<a class="btn btn-primary btn-sm" href="{% url 'workwear:preview' req.pk %}">{% include "components/icon.html" with name="plus" only %} Добавить сотрудников</a>{% endif %}</div>
+      <h2 class="mb-0">
+        Состав заявки
+      </h2>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="text-body-secondary small">Контроль повторов на {{ as_of|date:"d.m.Y" }} · <a href="?{% if repeat_only %}repeat=0{% else %}repeat=1{% endif %}"
+    hx-get="{% url 'workwear:detail' req.pk %}?{% if repeat_only %}repeat=0{% else %}repeat=1{% endif %}"
+    hx-target="#workwear-card"
+    hx-swap="outerHTML"
+    hx-push-url="true">
+          {% if repeat_only %}
+            Показать весь состав
+          {% else %}
+            Повторы: {{ repeat_count }}
+          {% endif %}
+        </a></span>
+        {% if select %}
+          <a class="btn btn-primary btn-sm" href="{% url 'workwear:preview' req.pk %}">
+            {% include "components/icon.html" with name="plus" only %}
+           Добавить сотрудников</a>
+        {% endif %}
+      </div>
     </div>
     {% if edit %}
-    <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom flex-wrap">
-      <span class="small text-body-secondary" data-selected-count>Выбрано: 0</span>
-      {% if select %}<form method="get" action="{% url 'workwear:preview' req.pk %}" data-selected-people><input type="hidden" name="employee_ids" value=""><button type="submit" class="btn btn-outline-primary btn-sm" data-add-checked disabled>{% include "components/icon.html" with name="plus" only %} Назначить СИЗ выбранным</button></form>{% endif %}
-      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#workwear-remove-panel" aria-controls="workwear-remove-panel" aria-expanded="{% if remove.is_bound %}true{% else %}false{% endif %}">Убрать позиции</button>
-    </div>
-    <div class="collapse{% if remove.is_bound %} show{% endif %}" id="workwear-remove-panel">
-    <form class="card-body pt-1 pb-2 border-bottom" data-workwear-remove id="workwear-remove" method="post" action="{% url 'workwear:remove' req.pk %}" hx-post="{% url 'workwear:remove' req.pk %}" hx-target="#workwear-card" hx-swap="outerHTML" hx-sync="#workwear-card:drop">
-      {% csrf_token %}{{ remove.employee_ids }}{{ remove.errors }}
-      <div class="row g-2 align-items-end">
-        <div class="col-md-6"><label class="form-label small" for="{{ remove.items.id_for_label }}">{{ remove.items.label }}</label>{{ remove.items }}</div>
-        <div class="col-md-4">
-          <div class="form-check">{{ remove.all_employees }} <label for="{{ remove.all_employees.id_for_label }}">Все сотрудники заявки</label></div>
-          <div class="form-check">{{ remove.all_items }} <label for="{{ remove.all_items.id_for_label }}">Убрать все позиции</label></div>
-        </div>
-        <div class="col-md-2 d-flex justify-content-end"><button type="submit" class="btn btn-outline-danger">Убрать</button></div>
+      <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom flex-wrap">
+        <span class="small text-body-secondary" data-selected-count>Выбрано: 0</span>
+        {% if select %}
+          <form method="get" action="{% url 'workwear:preview' req.pk %}" data-selected-people>
+            <input type="hidden" name="employee_ids" value="">
+            <button type="submit" class="btn btn-outline-primary btn-sm" data-add-checked disabled>
+              {% include "components/icon.html" with name="plus" only %}
+              Назначить СИЗ выбранным
+            </button>
+          </form>
+        {% endif %}
+        <button type="button"
+                class="btn btn-outline-secondary btn-sm"
+                data-bs-toggle="collapse"
+                data-bs-target="#workwear-remove-panel"
+                aria-controls="workwear-remove-panel"
+                aria-expanded="{% if remove.is_bound %}true{% else %}false{% endif %}">
+          Убрать позиции
+        </button>
       </div>
-    </form>
-    </div>
+      <div class="collapse{% if remove.is_bound %} show{% endif %}" id="workwear-remove-panel">
+        <form class="card-body pt-1 pb-2 border-bottom"
+              data-workwear-remove
+              id="workwear-remove"
+              method="post"
+              action="{% url 'workwear:remove' req.pk %}"
+              hx-post="{% url 'workwear:remove' req.pk %}"
+              hx-target="#workwear-card"
+              hx-swap="outerHTML"
+              hx-sync="#workwear-card:drop">
+                {% csrf_token %}{{ remove.employee_ids }}{{ remove.errors }}
+          <div class="row g-2 align-items-end">
+            <div class="col-md-6">
+              <label class="form-label small" for="{{ remove.items.id_for_label }}">
+                {{ remove.items.label }}
+              </label>
+              {{ remove.items }}
+            </div>
+            <div class="col-md-4">
+              <div class="form-check">
+                {{ remove.all_employees }}
+                <label for="{{ remove.all_employees.id_for_label }}">
+                  Все сотрудники заявки
+                </label>
+              </div>
+              <div class="form-check">
+                {{ remove.all_items }}
+                <label for="{{ remove.all_items.id_for_label }}">
+                  Убрать все позиции
+                </label>
+              </div>
+            </div>
+            <div class="col-md-2 d-flex justify-content-end">
+              <button type="submit" class="btn btn-outline-danger">
+                Убрать
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
     {% endif %}
     <div class="table-responsive request-scroll">
       <table class="table table-sm table-hover align-middle mb-0 workwear-composition">
-        <colgroup>{% if edit %}<col class="workwear-check-column">{% endif %}<col class="workwear-person-column"><col><col class="workwear-repeat-column"></colgroup>
-        <thead><tr>{% if edit %}<th class="text-center"><input type="checkbox" class="form-check-input" data-select-page aria-label="Выбрать сотрудников на странице"></th>{% endif %}<th>Сотрудник</th><th>Запрошенные СИЗ</th><th>Повторные запросы</th></tr></thead>
+        <colgroup>
+          {% if edit %}
+            <col class="workwear-check-column">
+          {% endif %}
+          <col class="workwear-person-column">
+          <col>
+          <col class="workwear-repeat-column">
+        </colgroup>
+        <thead>
+          <tr>
+            {% if edit %}
+              <th class="text-center">
+                <input type="checkbox" class="form-check-input" data-select-page aria-label="Выбрать сотрудников на странице">
+              </th>
+            {% endif %}
+            <th>
+              Сотрудник
+            </th>
+            <th>
+              Запрошенные СИЗ
+            </th>
+            <th>
+              Повторные запросы
+            </th>
+          </tr>
+        </thead>
         <tbody>
           {% for employee, lines in rows %}
-          <tr>
-            {% if edit %}<td class="text-center"><input type="checkbox" class="form-check-input" data-member value="{{ employee.pk }}" aria-label="Выбрать {{ employee.full_name }}"></td>{% endif %}
-            <td class="py-2">
-              {% if perms.catalogs.view_employee %}<a class="record-link" href="{% url 'workwear:employee_history' employee.pk %}">{{ employee.full_name }}</a>{% else %}{{ employee.full_name }}{% endif %}
-              <div class="text-body-secondary small">{{ employee.personnel_number }} · {{ employee.position_name }}{% if employee.department_name %} · {{ employee.department_name }}{% endif %}</div>
-            </td>
-            <td><div class="d-flex gap-1 flex-wrap">
-              {% for line in lines %}<span class="badge status-badge bg-body-secondary text-body-secondary">{{ line.item.name }}</span>{% endfor %}
-            </div></td>
-            <td>{% for line in lines %}{% if line.remaining_days %}<div class="small text-warning-emphasis"><span class="fw-medium">{{ line.item.name }}</span> · {{ line.previous_date|date:"d.m.Y" }} · ещё {{ line.remaining_days }} дн.</div>{% endif %}{% endfor %}</td>
-          </tr>{% empty %}<tr><td colspan="{% if edit %}4{% else %}3{% endif %}" class="text-body-secondary p-3">{% if repeat_only %}Повторных запросов нет.{% else %}В заявке пока нет позиций.{% endif %}</td></tr>{% endfor %}
+            <tr>
+              {% if edit %}
+                <td class="text-center">
+                  <input type="checkbox"
+                         class="form-check-input"
+                         data-member
+                         value="{{ employee.pk }}"
+                         aria-label="Выбрать {{ employee.full_name }}">
+                </td>
+              {% endif %}
+              <td class="py-2">
+                {% if perms.catalogs.view_employee %}
+                  <a class="record-link" href="{% url 'workwear:employee_history' employee.pk %}">{{ employee.full_name }}</a>
+                {% else %}
+                  {{ employee.full_name }}
+                {% endif %}
+                <div class="text-body-secondary small">
+                  {{ employee.personnel_number }} · {{ employee.position_name }}
+                  {% if employee.department_name %}
+                    · {{ employee.department_name }}
+                  {% endif %}
+                </div>
+              </td>
+              <td>
+                <div class="d-flex gap-1 flex-wrap">
+                  {% for line in lines %}
+                    <span class="badge status-badge bg-body-secondary text-body-secondary">{{ line.item.name }}</span>
+                  {% endfor %}
+                </div>
+              </td>
+              <td>
+                {% for line in lines %}
+                  {% if line.remaining_days %}
+                    <div class="small text-warning-emphasis">
+                      <span class="fw-medium">{{ line.item.name }}</span> · {{ line.previous_date|date:"d.m.Y" }} · ещё {{ line.remaining_days }} дн.
+                    </div>
+                  {% endif %}
+                {% endfor %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="{% if edit %}4{% else %}3{% endif %}" class="text-body-secondary p-3">
+                {% if repeat_only %}
+                  Повторных запросов нет.
+                {% else %}
+                  В заявке пока нет позиций.
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
         </tbody>
       </table>
     </div>
-    {% if page.paginator.num_pages > 1 %}<div class="card-footer">{% include "components/pagination.html" with target="#workwear-card" %}</div>{% endif %}
+    {% if page.paginator.num_pages > 1 %}
+      <div class="card-footer">
+        {% include "components/pagination.html" with target="#workwear-card" %}
+      </div>
+    {% endif %}
   </div>
   {% if edit %}
-  <div class="card card-body d-flex flex-row flex-wrap gap-3 align-items-end justify-content-between">
-    {% if can_delete %}<button class="btn btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#delete-draft-modal" data-js-only>Удалить черновик</button>{% endif %}
-    <a class="btn btn-primary ms-auto{% if not line_count %} disabled{% endif %}" href="{% url 'workwear:register' req.pk %}" hx-get="{% url 'workwear:register' req.pk %}" hx-target="#action-modal-content" hx-swap="innerHTML" hx-sync="#action-modal-content:drop"{% if not line_count %} aria-disabled="true" tabindex="-1"{% endif %}>Зарегистрировать заявку</a>
-  </div>
-  {% if can_delete %}
-  <div class="modal fade delete-confirm" id="delete-draft-modal" tabindex="-1" aria-labelledby="delete-draft-title">
-    <div class="modal-dialog"><div class="modal-content">
-      <div class="modal-header"><h2 class="mb-0" id="delete-draft-title">Удалить черновик?</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Закрыть" data-js-only></button></div>
-      <form method="post" action="{% url 'workwear:delete' req.pk %}">{% csrf_token %}
-        <div class="modal-body">Заявка № {{ req.pk }} и все её позиции будут удалены.</div>
-        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-js-only>Отмена</button><button type="submit" class="btn btn-danger">Удалить черновик</button></div>
-      </form>
-    </div></div>
-  </div>
-  {% endif %}
+    <div class="card card-body d-flex flex-row flex-wrap gap-3 align-items-end justify-content-between">
+      {% if can_delete %}
+        <button class="btn btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#delete-draft-modal" data-js-only>
+          Удалить черновик
+        </button>
+      {% endif %}
+      <a class="btn btn-primary ms-auto{% if not line_count %} disabled{% endif %}"
+         href="{% url 'workwear:register' req.pk %}"
+         hx-get="{% url 'workwear:register' req.pk %}"
+         hx-target="#action-modal-content"
+         hx-swap="innerHTML"
+         hx-sync="#action-modal-content:drop"
+         {% if not line_count %} aria-disabled="true" tabindex="-1"{% endif %}>Зарегистрировать заявку</a>
+    </div>
+    {% if can_delete %}
+      <div class="modal fade delete-confirm" id="delete-draft-modal" tabindex="-1" aria-labelledby="delete-draft-title">
+        <div class="modal-dialog">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h2 class="mb-0" id="delete-draft-title">
+                Удалить черновик?
+              </h2>
+              <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Закрыть" data-js-only>
+              </button>
+            </div>
+            <form method="post" action="{% url 'workwear:delete' req.pk %}">
+              {% csrf_token %}
+              <div class="modal-body">
+                Заявка № {{ req.pk }} и все её позиции будут удалены.
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-js-only>
+                  Отмена
+                </button>
+                <button type="submit" class="btn btn-danger">
+                  Удалить черновик
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    {% endif %}
   {% endif %}
 </section>

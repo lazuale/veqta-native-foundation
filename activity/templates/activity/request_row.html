@@ -3,18 +3,63 @@
     <span class="fw-medium">{{ item.subject }}</span>
     <span class="badge status-badge {% if item.status == 'pending' %}text-warning-emphasis bg-warning-subtle{% elif item.status == 'fulfilled' %}text-success-emphasis bg-success-subtle{% else %}text-secondary-emphasis bg-secondary-subtle{% endif %}">{{ item.get_status_display }}</span>
   </div>
-  <div class="small text-body-secondary mt-1">{{ item.recipient }} · Срок {{ item.due_date|date:"d.m.Y" }}{% if item.status == 'pending' and item.due_date < today %} <span class="text-danger">Просрочено</span>{% endif %}
-  {% if item.next_check_at %} · Контроль: {{ item.next_check_at|date:"d.m H:i" }}{% endif %}</div>
-  {% if perms.activity.change_work %}
-  <div class="d-flex flex-wrap align-items-center gap-3 mt-2 small">
-    <a class="link-secondary" href="{% url 'activity:request_answer' work.pk item.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:request_answer' work.pk item.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% if item.status == 'pending' %}Зафиксировать ответ{% else %}Поздний ответ{% endif %}</a>
-    <a class="link-secondary" href="{% url 'activity:request_contact' work.pk item.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:request_contact' work.pk item.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>Записать обращение</a>
-    {% if manage and work.status == 'open' %}
-      {% if item.status == 'pending' %}
-      <div class="dropdown"><button type="button" data-bs-toggle="dropdown" aria-expanded="false" class="btn btn-link btn-sm p-0" aria-label="Дополнительные действия запроса">{% include "components/icon.html" with name="ellipsis" only %}</button>
-        <div class="dropdown-menu shadow-sm"><a class="dropdown-item" href="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>Срок / контроль</a><a class="dropdown-item text-danger" href="{% url 'activity:request_cancel' work.pk item.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:request_cancel' work.pk item.pk %}?return={{ back|urlencode }}" hx-target="#action-modal-content" {% include "activity/action_attrs.html" %}>Отменить запрос</a></div>
-      </div>
-      {% elif item.status == 'fulfilled' %}<a class="link-secondary" href="{% url 'activity:request_correct' work.pk item.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:request_correct' work.pk item.pk %}?return={{ back|urlencode }}" hx-target="#action-modal-content" {% include "activity/action_attrs.html" %}>Исправить достаточность</a>{% endif %}
+  <div class="small text-body-secondary mt-1">
+    {{ item.recipient }} · Срок {{ item.due_date|date:"d.m.Y" }}
+    {% if item.status == 'pending' and item.due_date < today %}
+      <span class="text-danger">Просрочено</span>
     {% endif %}
-  </div>{% endif %}
+    {% if item.next_check_at %}
+      · Контроль: {{ item.next_check_at|date:"d.m H:i" }}
+    {% endif %}
+  </div>
+  {% if perms.activity.change_work %}
+    <div class="d-flex flex-wrap align-items-center gap-3 mt-2 small">
+      <a class="link-secondary"
+         href="{% url 'activity:request_answer' work.pk item.pk %}?return={{ back|urlencode }}"
+         hx-get="{% url 'activity:request_answer' work.pk item.pk %}?return={{ back|urlencode }}"
+         hx-target="#action-panel-content"
+         {% include "activity/action_attrs.html" %}>
+        {% if item.status == 'pending' %}
+          Зафиксировать ответ
+        {% else %}
+          Поздний ответ
+        {% endif %}
+      </a>
+      <a class="link-secondary"
+         href="{% url 'activity:request_contact' work.pk item.pk %}?return={{ back|urlencode }}"
+         hx-get="{% url 'activity:request_contact' work.pk item.pk %}?return={{ back|urlencode }}"
+         hx-target="#action-panel-content"
+         {% include "activity/action_attrs.html" %}>Записать обращение</a>
+      {% if manage and work.status == 'open' %}
+        {% if item.status == 'pending' %}
+          <div class="dropdown">
+            <button type="button"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    class="btn btn-link btn-sm p-0"
+                    aria-label="Дополнительные действия запроса">
+                      {% include "components/icon.html" with name="ellipsis" only %}
+            </button>
+            <div class="dropdown-menu shadow-sm">
+              <a class="dropdown-item"
+                 href="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}"
+                 hx-get="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}"
+                 hx-target="#action-panel-content"
+                 {% include "activity/action_attrs.html" %}>Срок / контроль</a><a class="dropdown-item text-danger"
+   href="{% url 'activity:request_cancel' work.pk item.pk %}?return={{ back|urlencode }}"
+   hx-get="{% url 'activity:request_cancel' work.pk item.pk %}?return={{ back|urlencode }}"
+   hx-target="#action-modal-content"
+   {% include "activity/action_attrs.html" %}>Отменить запрос</a>
+            </div>
+          </div>
+        {% elif item.status == 'fulfilled' %}
+          <a class="link-secondary"
+             href="{% url 'activity:request_correct' work.pk item.pk %}?return={{ back|urlencode }}"
+             hx-get="{% url 'activity:request_correct' work.pk item.pk %}?return={{ back|urlencode }}"
+             hx-target="#action-modal-content"
+             {% include "activity/action_attrs.html" %}>Исправить достаточность</a>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% endif %}
 </div>

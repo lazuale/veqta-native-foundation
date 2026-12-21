@@ -1,0 +1,29 @@
+{% if form.occurred_on or form.sent_on %}
+  <div class="col-12">
+    <details {% if form.occurred_on.value or form.occurred_at.value or form.sent_on.value or form.sent_at.value or form.occurred_on.errors or form.occurred_at.errors or form.sent_on.errors or form.sent_at.errors or form.non_field_errors %} open{% endif %}>
+      <summary class="text-body-secondary small">
+        Указать фактическую дату или время
+      </summary>
+      <p class="small text-body-secondary mt-2 mb-2">
+        Оставьте пустым, если фиксируете действие сейчас. Укажите дату либо точный момент.
+      </p>
+      <div class="row g-2">
+        {% for field in form.visible_fields %}
+          {% if field.name == "occurred_on" or field.name == "occurred_at" or field.name == "sent_on" or field.name == "sent_at" %}
+            <div class="col-md-6">
+              <label class="form-label" for="{{ field.id_for_label }}">
+                {{ field.label }}
+              </label>
+              {{ field }}
+              {% if not picker_navigation and field.errors %}
+                <div class="text-danger small">
+                  {{ field.errors }}
+                </div>
+              {% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </details>
+  </div>
+{% endif %}

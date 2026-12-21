@@ -1,3 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Регистрация заявки — VEQTA{% endblock %}
-{% block content %}<header class="page-heading">{% url "workwear:detail" req.pk as back %}{% include "components/page_back.html" %}<h1 class="page-title mb-0">Регистрация заявки № {{ req.pk }}</h1></header><div class="form-surface mw-form card"><div class="card-body">{% include "workwear/registration_body.html" %}</div></div>{% endblock %}
+{% block title %}
+  Регистрация заявки — VEQTA
+{% endblock %}
+{% block content %}
+  <header class="page-heading mb-3">
+{% url "workwear:detail" req.pk as back %}
+{% include "components/page_back.html" %}
+    <h1 class="page-title mb-0">
+      Регистрация заявки № {{ req.pk }}
+    </h1>
+  </header>
+  <div class="mw-form card">
+    <div class="card-body">
+      {% include "workwear/registration_body.html" %}
+    </div>
+  </div>
+{% endblock %}

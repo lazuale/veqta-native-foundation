@@ -1,12 +1,21 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Назначение СИЗ — VEQTA{% endblock %}
-{% block extra_head %}<script src="{% static 'workwear/selection.js' %}" defer></script>{% endblock %}
+{% block title %}
+  Назначение СИЗ — VEQTA
+{% endblock %}
+{% block extra_head %}
+  <script src="{% static 'workwear/selection.js' %}" defer></script>
+{% endblock %}
 {% block content %}
-<header class="page-heading">
-  {% url "workwear:detail" req.pk as back %}{% include "components/page_back.html" %}
-  <h1 class="page-title mb-0">Добавить позиции СИЗ</h1>
-  <div class="small text-body-secondary mt-1">{{ req.organization }} · Заявка № {{ req.pk }} · Черновик</div>
-</header>
-{% include "workwear/selection_body.html" %}
+  <header class="page-heading mb-3">
+{% url "workwear:detail" req.pk as back %}
+{% include "components/page_back.html" %}
+    <h1 class="page-title mb-0">
+      Добавить позиции СИЗ
+    </h1>
+    <div class="small text-body-secondary mt-1">
+      {{ req.organization }} · Заявка № {{ req.pk }} · Черновик
+    </div>
+  </header>
+  {% include "workwear/selection_body.html" %}
 {% endblock %}

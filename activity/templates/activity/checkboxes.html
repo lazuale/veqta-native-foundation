@@ -1,1 +1,12 @@
-{% for choice in field %}<div class="form-check">{{ choice.tag }}<label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label></div>{% empty %}<p class="small text-body-secondary mb-0">Нет доступных значений.</p>{% endfor %}
+{% for choice in field %}
+  <div class="form-check">
+    {{ choice.tag }}
+    <label class="form-check-label" for="{{ choice.id_for_label }}">
+      {{ choice.choice_label }}
+    </label>
+  </div>
+{% empty %}
+  <p class="small text-body-secondary mb-0">
+    Нет доступных значений.
+  </p>
+{% endfor %}

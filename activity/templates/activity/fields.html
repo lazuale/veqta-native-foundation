@@ -1,0 +1,16 @@
+{% extends "components/fields.html" %}
+{% block visible_fields %}
+  {% for field in form.visible_fields %}
+    {% if field.name == "period_start" and form.period_end %}
+      {% include "components/period_presets.html" %}
+    {% endif %}
+    {% if field.name != "occurred_on" and field.name != "occurred_at" and field.name != "sent_on" and field.name != "sent_at" %}
+      {% if field.name == 'direction' or field.name == 'operation_kind' or field.name == 'document_kind' or field.name == 'organizations' or field.name == 'sites' or field.name == 'period_start' or field.name == 'period_end' or field.name == 'due_date' or field.name == 'priority' or field.name == 'document_date' or field.name == 'number' %}
+        {% include "components/field.html" with column="col-md-6" widget_template="activity/field_widget.html" %}
+      {% else %}
+        {% include "components/field.html" with widget_template="activity/field_widget.html" %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% include "activity/occurrence_fields.html" %}
+{% endblock %}

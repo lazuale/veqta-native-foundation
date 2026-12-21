@@ -1,42 +1,116 @@
 <div class="row g-3 mt-0">
   <div class="col-6">
     <section class="card h-100">
-      <header class="card-header"><h2 class="section-title mb-1">Открытые работы по направлениям</h2>
-      <p class="small text-body-secondary mb-0">Просроченные входят в число открытых.</p></header><div class="card-body">
-      {% if direction_rows %}
-      <div class="control-chart position-relative mb-2" hidden>
-        <canvas id="control-directions" role="img" aria-label="Открытые и просроченные работы по направлениям"></canvas>
-      </div>
+      <header class="card-header">
+        <h2 class="mb-1">
+          Открытые работы по направлениям
+        </h2>
+        <p class="small text-body-secondary mb-0">
+          Просроченные входят в число открытых.
+        </p>
+      </header>
+      <div class="card-body">
+        {% if direction_rows %}
+          <div class="control-chart position-relative mb-2" hidden>
+            <canvas id="control-directions" role="img" aria-label="Открытые и просроченные работы по направлениям"></canvas>
+          </div>
       {{ direction_rows|json_script:"control-directions-data" }}
-      <details open>
-        <summary class="small text-secondary">Данные по направлениям</summary>
-        <table class="table table-sm mb-0 mt-2">
-          <thead><tr><th scope="col">Направление</th><th scope="col" class="text-end">Открыто</th><th scope="col" class="text-end">Просрочено</th></tr></thead>
-          <tbody>{% for row in direction_rows %}<tr><th scope="row">{{ row.name }}</th><td class="text-end">{{ row.opened }}</td><td class="text-end">{{ row.overdue }}</td></tr>{% endfor %}</tbody>
-        </table>
-      </details>
-      {% else %}
-      <p class="text-secondary mb-0">Открытых работ нет.</p>
-      {% endif %}
+          <details open>
+            <summary class="small text-secondary">
+              Данные по направлениям
+            </summary>
+            <table class="table table-sm mb-0 mt-2">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    Направление
+                  </th>
+                  <th scope="col" class="text-end">
+                    Открыто
+                  </th>
+                  <th scope="col" class="text-end">
+                    Просрочено
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in direction_rows %}
+                  <tr>
+                    <th scope="row">
+                      {{ row.name }}
+                    </th>
+                    <td class="text-end">
+                      {{ row.opened }}
+                    </td>
+                    <td class="text-end">
+                      {{ row.overdue }}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </details>
+        {% else %}
+          <p class="text-secondary mb-0">
+            Открытых работ нет.
+          </p>
+        {% endif %}
       </div>
     </section>
   </div>
   <div class="col-6">
     <section class="card h-100">
-      <header class="card-header"><h2 class="section-title mb-1">Динамика работ</h2>
-      <p class="small text-body-secondary mb-0">14 календарных дней · даты регистрации и записи фактов завершения</p></header><div class="card-body">
-      <div class="control-chart position-relative mb-2" hidden>
-        <canvas id="control-trend" role="img" aria-label="Регистрации работ и факты завершения за 14 календарных дней"></canvas>
-      </div>
+      <header class="card-header">
+        <h2 class="mb-1">
+          Динамика работ
+        </h2>
+        <p class="small text-body-secondary mb-0">
+          14 календарных дней · даты регистрации и записи фактов завершения
+        </p>
+      </header>
+      <div class="card-body">
+        <div class="control-chart position-relative mb-2" hidden>
+          <canvas id="control-trend" role="img" aria-label="Регистрации работ и факты завершения за 14 календарных дней"></canvas>
+        </div>
       {{ trend_rows|json_script:"control-trend-data" }}
-      <details open>
-        <summary class="small text-secondary">Данные по дням</summary>
-        <table class="table table-sm mb-0 mt-2">
-          <thead><tr><th scope="col">Дата</th><th scope="col" class="text-end">Регистрации</th><th scope="col" class="text-end">Факты завершения</th></tr></thead>
-          <tbody>{% for row in trend_rows %}<tr><th scope="row">{{ row.label }}</th><td class="text-end">{{ row.registered }}</td><td class="text-end">{{ row.completed }}</td></tr>{% endfor %}</tbody>
-        </table>
-      </details>
-      <p class="small text-secondary mb-0 mt-2">По текущим реквизитам работ. Повторные завершения учитываются отдельно.</p>
+        <details open>
+          <summary class="small text-secondary">
+            Данные по дням
+          </summary>
+          <table class="table table-sm mb-0 mt-2">
+            <thead>
+              <tr>
+                <th scope="col">
+                  Дата
+                </th>
+                <th scope="col" class="text-end">
+                  Регистрации
+                </th>
+                <th scope="col" class="text-end">
+                  Факты завершения
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in trend_rows %}
+                <tr>
+                  <th scope="row">
+                    {{ row.label }}
+                  </th>
+                  <td class="text-end">
+                    {{ row.registered }}
+                  </td>
+                  <td class="text-end">
+                    {{ row.completed }}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </details>
+        <p class="small text-secondary mb-0 mt-2">
+          По текущим реквизитам работ. Повторные завершения учитываются отдельно.
+        </p>
       </div>
     </section>
   </div>

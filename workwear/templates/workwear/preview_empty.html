@@ -1,6 +1,10 @@
 {% include "workwear/preview_metrics.html" with add=None %}
-<p class="text-body-secondary mb-3">Выберите сотрудников и позиции СИЗ.</p>
+<p class="text-body-secondary mb-3">
+  Выберите сотрудников и позиции СИЗ.
+</p>
 <div class="border-top pt-3 d-flex gap-2 justify-content-end">
   <a class="btn btn-outline-secondary" href="{% url 'workwear:detail' req.pk %}">Отмена</a>
-  <button type="button" class="btn btn-primary" disabled>Добавить позиции: 0</button>
+  <button type="button" class="btn btn-primary" disabled>
+    Добавить позиции: 0
+  </button>
 </div>

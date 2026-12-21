@@ -1,116 +1,405 @@
-{# Карточка обновляется только после серверного маркера сохранения. Ссылки на документы проверены представлением. #}<article class="work-detail" id="work-card" data-action-refresh hx-get="{{ request.get_full_path }}" hx-trigger="veqta-card-saved from:body" hx-target="this" hx-swap="outerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
-  {% if card_partial %}{% include "components/messages.html" %}{% endif %}
-  <header class="page-heading">
-    {% if back|slice:":11" == "/documents/" %}{% include "components/page_back.html" with back_label="Документы" %}{% else %}{% include "components/page_back.html" with back_label="Работы" %}{% endif %}
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-      <div class="page-title-copy">{% include "components/page_title.html" with heading=work.display_name %}</div>
-      {% if work.status == 'open' and pending %}<span class="badge status-badge text-warning-emphasis bg-warning-subtle">Открыта · Ожидает ответ</span>{% else %}{% include "activity/work_status.html" %}{% endif %}
+{# Карточка обновляется только после серверного маркера сохранения. Ссылки на документы проверены представлением. #}<article class=""
+         id="work-card"
+         data-action-refresh
+         hx-get="{{ request.get_full_path }}"
+         hx-trigger="veqta-card-saved from:body"
+         hx-target="this"
+         hx-swap="outerHTML"
+         hx-status:4xx="swap:none"
+         hx-status:5xx="swap:none">
+{% if card_partial %}
+  {% include "components/messages.html" %}
+{% endif %}
+<header class="page-heading mb-3">
+  {% if back|slice:":11" == "/documents/" %}
+    {% include "components/page_back.html" with back_label="Документы" %}
+  {% else %}
+    {% include "components/page_back.html" with back_label="Работы" %}
+  {% endif %}
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div class="page-title-copy">
+      {% include "components/page_title.html" with heading=work.display_name %}
     </div>
-  </header>
-  <section class="card mb-3">
-    <div class="card-body">
-  <div class="detail-summary row g-3">
-    <div class="col-4"><div class="small">Ответственный</div>{% if work.assignee %}{{ work.assignee.get_full_name|default:work.assignee.username }}{% else %}Не назначен{% endif %}</div>
-    <div class="col-4"><div class="small">Срок</div>{{ work.due_date|date:"d.m.Y"|default:"Без срока" }}{% if work.status == 'open' and work.due_date and work.due_date < today %}<div class="small text-danger">Просрочено</div>{% endif %}</div>
-    <div class="col-4"><div class="small">Приоритет</div>{{ work.get_priority_display }}</div>
-    {% if work.next_check_at %}<div class="col-12"><div class="small">Следующий контроль</div><span{% if work.next_check_at <= now %} class="text-danger"{% endif %}>{{ work.next_check_at|date:"d.m.Y H:i" }}</span></div>{% endif %}
-    {% if work.organizations.all|length > 1 %}<div class="col-12"><div class="small">Организации</div>{% for x in work.organizations.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
-    {% if work.sites.all|length > 1 %}<div class="col-12"><div class="small">Участки</div>{% for x in work.sites.all %}{{ x.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
-  </div>
-  {% if work.description %}<p class="text-body-secondary mw-readable mt-3 mb-0 text-break">{{ work.description|linebreaksbr }}</p>{% endif %}
-    </div>
-  {% if perms.activity.change_work %}
-  <div class="card-footer d-flex flex-wrap align-items-center gap-2">
-    {% if work.status == 'open' %}
-      {% if not work.assignee %}<form method="post" action="{% url 'activity:work_claim' work.pk %}?return={{ back|urlencode }}">{% csrf_token %}<input type="hidden" name="anchor" value="{{ anchor }}"><button class="btn btn-primary" type="submit">{% include "components/icon.html" with name="user-round" only %} Принять</button></form>{% endif %}
-      <a class="btn {% if work.assignee %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="message-square-plus" only %} Записать действие</a>
-      {% if manage %}
-        <a class="btn btn-outline-secondary" href="{% url 'activity:work_assign' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_assign' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>Передать / назначить</a>
-        {% if pending %}<button type="button" class="btn btn-outline-secondary" disabled>{% include "components/icon.html" with name="circle-check" only %} Завершить</button><span class="small text-body-secondary">Сначала закройте ожидаемые запросы</span>{% else %}<a class="btn btn-outline-secondary" href="{% url 'activity:work_complete' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_complete' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="circle-check" only %} Завершить</a>{% endif %}
-        <div class="dropdown">
-          <button type="button" data-bs-toggle="dropdown" aria-expanded="false" class="btn btn-link" aria-label="Дополнительные действия">{% include "components/icon.html" with name="ellipsis" only %}</button>
-          <div class="dropdown-menu shadow-sm">
-            <a class="dropdown-item" href="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="pencil" only %} Изменить сведения</a>
-            <a class="dropdown-item" href="{% url 'activity:work_attention' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_attention' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="calendar-clock" only %} Следующий контроль</a>
-            <div class="dropdown-divider"></div>
-            <a class="dropdown-item text-danger" href="{% url 'activity:work_cancel' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_cancel' work.pk %}?return={{ back|urlencode }}" hx-target="#action-modal-content" {% include "activity/action_attrs.html" %}>Отменить работу</a>
-          </div>
-        </div>
-      {% endif %}
+    {% if work.status == 'open' and pending %}
+      <span class="badge status-badge text-warning-emphasis bg-warning-subtle">Открыта · Ожидает ответ</span>
     {% else %}
-      <a class="btn btn-primary" href="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="message-square-plus" only %} Записать действие</a>
-      {% if manage %}<a class="btn btn-outline-secondary" href="{% url 'activity:work_reopen' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_reopen' work.pk %}?return={{ back|urlencode }}" hx-target="#action-modal-content" {% include "activity/action_attrs.html" %}>Возобновить</a><a class="btn btn-outline-secondary" href="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>Изменить сведения</a>{% endif %}
+      {% include "activity/work_status.html" %}
     {% endif %}
   </div>
-  {% endif %}
-  </section>
-  {% if result %}
-  <section class="card bg-success-subtle p-3 mb-3">
-    <h2 class="section-title mb-2">Результат завершения</h2>
-    {% if result.text %}<p class="mb-2">{{ result.text|linebreaksbr }}</p>{% endif %}
-    {% if show_docs %}{% for doc in result.documents.all %}<div><a href="{% url 'documents:document_detail' doc.pk %}?return={{ back|urlencode }}">{{ doc.display_name }}</a> {% include "documents/preview_link.html" with original=doc compact=True %}</div>{% endfor %}{% endif %}
-    {% for correction in result_corrections %}<div class="border-top mt-2 pt-2"><strong>Уточнение результата</strong> · {{ correction.actor.username }} · {{ correction.recorded_at|date:"d.m.Y H:i" }}<div>{{ correction.text|linebreaksbr }}</div></div>{% endfor %}
-  </section>
-  {% endif %}
-  <div class="row g-3 align-items-start">
-  <div class="col-xl-8 d-grid gap-3">
-  <section class="card">
-    <header class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <h2 class="section-title mb-0">Ожидаемые ответы</h2>
-      {% if perms.activity.change_work and work.status == 'open' %}<a class="btn btn-link btn-sm pe-0" href="{% url 'activity:request_create' work.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:request_create' work.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="plus" only %} Запрос</a>{% endif %}
-    </header>
-    <div class="card-body">
-    {% for item in pending %}{% include "activity/request_row.html" %}{% empty %}<p class="text-body-secondary small mb-1">Ожидающих запросов нет.</p>{% endfor %}
-    {% if closed_requests %}<details class="mt-2"><summary class="text-body-secondary small">Закрытые запросы</summary>{% for item in closed_requests %}{% include "activity/request_row.html" %}{% endfor %}</details>{% endif %}
-    </div>
-  </section>
-  {% if show_docs %}
-  <section class="card">
-    <header class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <h2 class="section-title mb-0">Документы</h2>
-      {% if perms.activity.change_work %}
-      <div class="d-flex gap-1">
-        {% if perms.documents.add_document %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:attachment_upload' work.pk 'material' %}?return={{ back|urlencode }}" hx-get="{% url 'activity:attachment_upload' work.pk 'material' %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="plus" only %} Загрузить файл</a>{% endif %}
-        <a class="btn btn-link btn-sm" href="{% url 'activity:attachment_create' work.pk 'material' %}?return={{ back|urlencode }}" hx-get="{% url 'activity:attachment_create' work.pk 'material' %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>{% include "components/icon.html" with name="files" only %} Из архива</a>
-      </div>
-      {% endif %}
-    </header>
-    <div class="card-body">
-    {% for row in attachments %}
-      <div class="d-flex align-items-start gap-2 py-2 text-break">
-        <span class="text-body-secondary mt-1">{% include "components/icon.html" with name="file-text" only %}</span>
-        <div class="flex-grow-1 text-break">
-          <a class="record-link" href="{% url 'documents:document_detail' row.document.pk %}?return={{ back|urlencode }}">{{ row.document.display_name }}</a>
-          <div class="small text-body-secondary mt-1">{% for link in row.links %}{{ link.get_purpose_display }}{% if not forloop.last %} / {% endif %}{% endfor %}{% if row.document.document_date %} · {{ row.document.document_date|date:"d.m.Y" }}{% endif %} · {{ row.document.size_bytes|filesizeformat }}</div>
-          {% if manage %}<details class="small mt-1"><summary class="text-body-secondary">Исправить связь</summary>{% for link in row.links %}<div><a href="{% url 'activity:attachment_correct' work.pk link.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:attachment_correct' work.pk link.pk %}?return={{ back|urlencode }}" hx-target="#action-modal-content" {% include "activity/action_attrs.html" %}>{{ link.get_purpose_display }}</a></div>{% endfor %}</details>{% endif %}
+</header>
+<section class="card mb-3">
+  <div class="card-body">
+    <div class="detail-summary row g-3">
+      <div class="col-4">
+        <div class="small">
+          Ответственный
         </div>
-        {% include "documents/preview_link.html" with original=row.document compact=True %}
-        <a class="btn btn-link btn-sm flex-shrink-0" aria-label="Скачать {{ row.document.display_name }}" href="{% url 'documents:document_download' row.document.pk %}">{% include "components/icon.html" with name="download" only %}</a>
+        {% if work.assignee %}
+          {{ work.assignee.get_full_name|default:work.assignee.username }}
+        {% else %}
+          Не назначен
+        {% endif %}
       </div>
-    {% empty %}<p class="mb-0 text-body-secondary small">Документы не добавлены.</p>{% endfor %}
+      <div class="col-4">
+        <div class="small">
+          Срок
+        </div>
+        {{ work.due_date|date:"d.m.Y"|default:"Без срока" }}
+        {% if work.status == 'open' and work.due_date and work.due_date < today %}
+          <div class="small text-danger">
+            Просрочено
+          </div>
+        {% endif %}
+      </div>
+      <div class="col-4">
+        <div class="small">
+          Приоритет
+        </div>
+        {{ work.get_priority_display }}
+      </div>
+      {% if work.next_check_at %}
+        <div class="col-12">
+          <div class="small">
+            Следующий контроль
+          </div>
+          <span {% if work.next_check_at <= now %} class="text-danger"{% endif %}>{{ work.next_check_at|date:"d.m.Y H:i" }}</span>
+        </div>
+      {% endif %}
+      {% if work.organizations.all|length > 1 %}
+        <div class="col-12">
+          <div class="small">
+            Организации
+          </div>
+          {% for x in work.organizations.all %}
+            {{ x.name }}
+            {% if not forloop.last %}
+              ,
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% if work.sites.all|length > 1 %}
+        <div class="col-12">
+          <div class="small">
+            Участки
+          </div>
+          {% for x in work.sites.all %}
+            {{ x.name }}
+            {% if not forloop.last %}
+              ,
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endif %}
     </div>
-  </section>
+    {% if work.description %}
+      <p class="text-body-secondary mw-readable mt-3 mb-0 text-break">
+        {{ work.description|linebreaksbr }}
+      </p>
+    {% endif %}
+  </div>
+  {% if perms.activity.change_work %}
+    <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+      {% if work.status == 'open' %}
+        {% if not work.assignee %}
+          <form method="post" action="{% url 'activity:work_claim' work.pk %}?return={{ back|urlencode }}">
+            {% csrf_token %}
+            <input type="hidden" name="anchor" value="{{ anchor }}">
+            <button class="btn btn-primary" type="submit">
+              {% include "components/icon.html" with name="user-round" only %}
+              Принять
+            </button>
+          </form>
+        {% endif %}
+        <a class="btn {% if work.assignee %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+           href="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}"
+           hx-get="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}"
+           hx-target="#action-panel-content"
+           {% include "activity/action_attrs.html" %}>
+             {% include "components/icon.html" with name="message-square-plus" only %}
+         Записать действие</a>
+        {% if manage %}
+          <a class="btn btn-outline-secondary"
+             href="{% url 'activity:work_assign' work.pk %}?return={{ back|urlencode }}"
+             hx-get="{% url 'activity:work_assign' work.pk %}?return={{ back|urlencode }}"
+             hx-target="#action-panel-content"
+             {% include "activity/action_attrs.html" %}>Передать / назначить</a>
+          {% if pending %}
+            <button type="button" class="btn btn-outline-secondary" disabled>
+              {% include "components/icon.html" with name="circle-check" only %}
+              Завершить
+            </button>
+            <span class="small text-body-secondary">Сначала закройте ожидаемые запросы</span>
+          {% else %}
+            <a class="btn btn-outline-secondary"
+               href="{% url 'activity:work_complete' work.pk %}?return={{ back|urlencode }}"
+               hx-get="{% url 'activity:work_complete' work.pk %}?return={{ back|urlencode }}"
+               hx-target="#action-panel-content"
+               {% include "activity/action_attrs.html" %}>
+                 {% include "components/icon.html" with name="circle-check" only %}
+             Завершить</a>
+          {% endif %}
+          <div class="dropdown">
+            <button type="button" data-bs-toggle="dropdown" aria-expanded="false" class="btn btn-link" aria-label="Дополнительные действия">
+              {% include "components/icon.html" with name="ellipsis" only %}
+            </button>
+            <div class="dropdown-menu shadow-sm">
+              <a class="dropdown-item"
+                 href="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}"
+                 hx-get="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}"
+                 hx-target="#action-panel-content"
+                 {% include "activity/action_attrs.html" %}>
+                   {% include "components/icon.html" with name="pencil" only %}
+               Изменить сведения</a>
+              <a class="dropdown-item"
+                 href="{% url 'activity:work_attention' work.pk %}?return={{ back|urlencode }}"
+                 hx-get="{% url 'activity:work_attention' work.pk %}?return={{ back|urlencode }}"
+                 hx-target="#action-panel-content"
+                 {% include "activity/action_attrs.html" %}>
+                   {% include "components/icon.html" with name="calendar-clock" only %}
+               Следующий контроль</a>
+              <div class="dropdown-divider">
+              </div>
+              <a class="dropdown-item text-danger"
+                 href="{% url 'activity:work_cancel' work.pk %}?return={{ back|urlencode }}"
+                 hx-get="{% url 'activity:work_cancel' work.pk %}?return={{ back|urlencode }}"
+                 hx-target="#action-modal-content"
+                 {% include "activity/action_attrs.html" %}>Отменить работу</a>
+            </div>
+          </div>
+        {% endif %}
+      {% else %}
+        <a class="btn btn-primary"
+           href="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}"
+           hx-get="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}"
+           hx-target="#action-panel-content"
+           {% include "activity/action_attrs.html" %}>
+             {% include "components/icon.html" with name="message-square-plus" only %}
+         Записать действие</a>
+        {% if manage %}
+          <a class="btn btn-outline-secondary"
+             href="{% url 'activity:work_reopen' work.pk %}?return={{ back|urlencode }}"
+             hx-get="{% url 'activity:work_reopen' work.pk %}?return={{ back|urlencode }}"
+             hx-target="#action-modal-content"
+             {% include "activity/action_attrs.html" %}>Возобновить</a><a class="btn btn-outline-secondary"
+   href="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}"
+   hx-get="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}"
+   hx-target="#action-panel-content"
+   {% include "activity/action_attrs.html" %}>Изменить сведения</a>
+        {% endif %}
+      {% endif %}
+    </div>
   {% endif %}
+</section>
+{% if result %}
+  <section class="card bg-success-subtle p-3 mb-3">
+    <h2 class="mb-2">
+      Результат завершения
+    </h2>
+    {% if result.text %}
+      <p class="mb-2">
+        {{ result.text|linebreaksbr }}
+      </p>
+    {% endif %}
+    {% if show_docs %}
+      {% for doc in result.documents.all %}
+        <div>
+          <a href="{% url 'documents:document_detail' doc.pk %}?return={{ back|urlencode }}">{{ doc.display_name }}</a>
+            {% include "documents/preview_link.html" with original=doc compact=True %}
+        </div>
+      {% endfor %}
+    {% endif %}
+    {% for correction in result_corrections %}
+      <div class="border-top mt-2 pt-2">
+        <strong>Уточнение результата</strong> · {{ correction.actor.username }} · {{ correction.recorded_at|date:"d.m.Y H:i" }}
+        <div>
+          {{ correction.text|linebreaksbr }}
+        </div>
+      </div>
+    {% endfor %}
+  </section>
+{% endif %}
+<div class="row g-3 align-items-start">
+  <div class="col-xl-8 d-grid gap-3">
+    <section class="card">
+      <header class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h2 class="mb-0">
+          Ожидаемые ответы
+        </h2>
+        {% if perms.activity.change_work and work.status == 'open' %}
+          <a class="btn btn-link btn-sm pe-0"
+             href="{% url 'activity:request_create' work.pk %}?return={{ back|urlencode }}"
+             hx-get="{% url 'activity:request_create' work.pk %}?return={{ back|urlencode }}"
+             hx-target="#action-panel-content"
+             {% include "activity/action_attrs.html" %}>
+               {% include "components/icon.html" with name="plus" only %}
+           Запрос</a>
+        {% endif %}
+      </header>
+      <div class="card-body">
+        {% for item in pending %}
+          {% include "activity/request_row.html" %}
+        {% empty %}
+          <p class="text-body-secondary small mb-1">
+            Ожидающих запросов нет.
+          </p>
+        {% endfor %}
+        {% if closed_requests %}
+          <details class="mt-2">
+            <summary class="text-body-secondary small">
+              Закрытые запросы
+            </summary>
+            {% for item in closed_requests %}
+              {% include "activity/request_row.html" %}
+            {% endfor %}
+          </details>
+        {% endif %}
+      </div>
+    </section>
+    {% if show_docs %}
+      <section class="card">
+        <header class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h2 class="mb-0">
+            Документы
+          </h2>
+          {% if perms.activity.change_work %}
+            <div class="d-flex gap-1">
+              {% if perms.documents.add_document %}
+                <a class="btn btn-outline-secondary btn-sm"
+                   href="{% url 'activity:attachment_upload' work.pk 'material' %}?return={{ back|urlencode }}"
+                   hx-get="{% url 'activity:attachment_upload' work.pk 'material' %}?return={{ back|urlencode }}"
+                   hx-target="#action-panel-content"
+                   {% include "activity/action_attrs.html" %}>
+                     {% include "components/icon.html" with name="plus" only %}
+                 Загрузить файл</a>
+              {% endif %}
+              <a class="btn btn-link btn-sm"
+                 href="{% url 'activity:attachment_create' work.pk 'material' %}?return={{ back|urlencode }}"
+                 hx-get="{% url 'activity:attachment_create' work.pk 'material' %}?return={{ back|urlencode }}"
+                 hx-target="#action-panel-content"
+                 {% include "activity/action_attrs.html" %}>
+                   {% include "components/icon.html" with name="files" only %}
+               Из архива</a>
+            </div>
+          {% endif %}
+        </header>
+        <div class="card-body">
+          {% for row in attachments %}
+            <div class="d-flex align-items-start gap-2 py-2 text-break">
+              <span class="text-body-secondary mt-1">
+                {% include "components/icon.html" with name="file-text" only %}
+              </span>
+              <div class="flex-grow-1 text-break">
+                <a class="record-link" href="{% url 'documents:document_detail' row.document.pk %}?return={{ back|urlencode }}">{{ row.document.display_name }}</a>
+                <div class="small text-body-secondary mt-1">
+                  {% for link in row.links %}
+                    {{ link.get_purpose_display }}
+                    {% if not forloop.last %}
+                      /
+                    {% endif %}
+                  {% endfor %}
+                  {% if row.document.document_date %}
+                    · {{ row.document.document_date|date:"d.m.Y" }}
+                  {% endif %}
+                  · {{ row.document.size_bytes|filesizeformat }}
+                </div>
+                {% if manage %}
+                  <details class="small mt-1">
+                    <summary class="text-body-secondary">
+                      Исправить связь
+                    </summary>
+                    {% for link in row.links %}
+                      <div>
+                        <a href="{% url 'activity:attachment_correct' work.pk link.pk %}?return={{ back|urlencode }}"
+                           hx-get="{% url 'activity:attachment_correct' work.pk link.pk %}?return={{ back|urlencode }}"
+                           hx-target="#action-modal-content"
+                           {% include "activity/action_attrs.html" %}>{{ link.get_purpose_display }}</a>
+                      </div>
+                    {% endfor %}
+                  </details>
+                {% endif %}
+              </div>
+              {% include "documents/preview_link.html" with original=row.document compact=True %}
+              <a class="btn btn-link btn-sm flex-shrink-0"
+                 aria-label="Скачать {{ row.document.display_name }}"
+                 href="{% url 'documents:document_download' row.document.pk %}">
+                   {% include "components/icon.html" with name="download" only %}
+              </a>
+            </div>
+          {% empty %}
+            <p class="mb-0 text-body-secondary small">
+              Документы не добавлены.
+            </p>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
   </div>
   <div class="col-xl-4">
-  <section class="card">
-    <header class="card-header"><h2 class="section-title mb-0">Хронология</h2></header>
-    <div class="card-body history-panel">
-    {% for entry in page %}
-      <article class="text-break">
-        <div class="fw-medium">{{ entry.recorded_at|date:"d.m.Y H:i" }} — {{ entry.get_kind_display }}</div>
-        <div class="small text-body-secondary mt-1">{{ entry.actor.get_full_name|default:entry.actor.username }}{% if entry.occurred_on %} · Факт: {{ entry.occurred_on|date:"d.m.Y" }}{% elif entry.occurred_at %} · Факт: {{ entry.occurred_at|date:"d.m.Y H:i" }}{% endif %}</div>
-        {% if entry.request %}<div class="small">{{ entry.request.recipient }} — {{ entry.request.subject }}</div>{% endif %}
-        {% if entry.corrects %}<div class="small">Исправляет: {{ entry.corrects.get_kind_display }} от {{ entry.corrects.recorded_at|date:"d.m.Y H:i" }}</div>{% endif %}
-        {% if entry.text %}<div class="mt-1">{{ entry.text|linebreaksbr }}</div>{% endif %}
-        {% for line in entry.change_lines %}<div class="small">{{ line }}</div>{% endfor %}
-        {% if show_docs %}{% for doc in entry.documents.all %}<div><a href="{% url 'documents:document_detail' doc.pk %}?return={{ back|urlencode }}">{{ doc.display_name }}</a> {% include "documents/preview_link.html" with original=doc compact=True %}</div>{% endfor %}{% endif %}
-        {% if manage %}<a class="small link-secondary" href="{% url 'activity:history_correct' work.pk entry.pk %}?return={{ back|urlencode }}" hx-get="{% url 'activity:history_correct' work.pk entry.pk %}?return={{ back|urlencode }}" hx-target="#action-panel-content" {% include "activity/action_attrs.html" %}>Уточнить факт</a>{% endif %}
-      </article>
-    {% empty %}<p class="text-body-secondary">Нет записей.</p>{% endfor %}
-    {% include "components/pagination.html" %}
-    </div>
-  </section>
+    <section class="card">
+      <header class="card-header">
+        <h2 class="mb-0">
+          Хронология
+        </h2>
+      </header>
+      <div class="card-body history-panel">
+        {% for entry in page %}
+          <article class="text-break">
+            <div class="fw-medium">
+              {{ entry.recorded_at|date:"d.m.Y H:i" }} — {{ entry.get_kind_display }}
+            </div>
+            <div class="small text-body-secondary mt-1">
+              {{ entry.actor.get_full_name|default:entry.actor.username }}
+              {% if entry.occurred_on %}
+                · Факт: {{ entry.occurred_on|date:"d.m.Y" }}
+              {% elif entry.occurred_at %}
+                · Факт: {{ entry.occurred_at|date:"d.m.Y H:i" }}
+              {% endif %}
+            </div>
+            {% if entry.request %}
+              <div class="small">
+                {{ entry.request.recipient }} — {{ entry.request.subject }}
+              </div>
+            {% endif %}
+            {% if entry.corrects %}
+              <div class="small">
+                Исправляет: {{ entry.corrects.get_kind_display }} от {{ entry.corrects.recorded_at|date:"d.m.Y H:i" }}
+              </div>
+            {% endif %}
+            {% if entry.text %}
+              <div class="mt-1">
+                {{ entry.text|linebreaksbr }}
+              </div>
+            {% endif %}
+            {% for line in entry.change_lines %}
+              <div class="small">
+                {{ line }}
+              </div>
+            {% endfor %}
+            {% if show_docs %}
+              {% for doc in entry.documents.all %}
+                <div>
+                  <a href="{% url 'documents:document_detail' doc.pk %}?return={{ back|urlencode }}">{{ doc.display_name }}</a>
+                    {% include "documents/preview_link.html" with original=doc compact=True %}
+                </div>
+              {% endfor %}
+            {% endif %}
+            {% if manage %}
+              <a class="small link-secondary"
+                 href="{% url 'activity:history_correct' work.pk entry.pk %}?return={{ back|urlencode }}"
+                 hx-get="{% url 'activity:history_correct' work.pk entry.pk %}?return={{ back|urlencode }}"
+                 hx-target="#action-panel-content"
+                 {% include "activity/action_attrs.html" %}>Уточнить факт</a>
+            {% endif %}
+          </article>
+        {% empty %}
+          <p class="text-body-secondary">
+            Нет записей.
+          </p>
+        {% endfor %}
+        {% include "components/pagination.html" %}
+      </div>
+    </section>
   </div>
-  </div>
+</div>
 </article>

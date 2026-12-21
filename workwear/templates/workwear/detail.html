@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Заявка № {{ req.pk }} — VEQTA{% endblock %}
-{% block extra_head %}<script src="{% static 'workwear/selection.js' %}" defer></script>{% endblock %}
+{% block title %}
+  Заявка № {{ req.pk }} — VEQTA
+{% endblock %}
+{% block extra_head %}
+  <script src="{% static 'workwear/selection.js' %}" defer></script>
+{% endblock %}
 {% block content %}
 {% include "workwear/card.html" %}
 {% endblock %}

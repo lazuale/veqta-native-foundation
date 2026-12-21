@@ -1,10 +1,18 @@
 {% extends "base.html" %}
-{% block title %}История запросов — VEQTA{% endblock %}
+{% block title %}
+  История запросов — VEQTA
+{% endblock %}
 {% block content %}
-<header class="page-heading">
-  {% url "workwear:registry" as back %}{% include "components/page_back.html" with back_label="Спецодежда" %}
-  {% include "components/page_title.html" with heading=employee.full_name %}
-  <p class="text-body-secondary small mt-1 mb-0">{{ employee.personnel_number }} · {{ employee.organization }} · {{ employee.position_name }}{% if employee.department_name %} · {{ employee.department_name }}{% endif %}</p>
-</header>
-{% include "workwear/history_table.html" %}
+  <header class="page-heading mb-3">
+{% url "workwear:registry" as back %}
+{% include "components/page_back.html" with back_label="Спецодежда" %}
+{% include "components/page_title.html" with heading=employee.full_name %}
+    <p class="text-body-secondary small mt-1 mb-0">
+      {{ employee.personnel_number }} · {{ employee.organization }} · {{ employee.position_name }}
+      {% if employee.department_name %}
+        · {{ employee.department_name }}
+      {% endif %}
+    </p>
+  </header>
+  {% include "workwear/history_table.html" %}
 {% endblock %}
