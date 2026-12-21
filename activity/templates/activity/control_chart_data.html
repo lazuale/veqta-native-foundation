@@ -1,0 +1,52 @@
+{% if direction_rows %}
+  <details class="mt-3">
+    <summary class="small text-body-secondary">Данные по направлениям</summary>
+    <div class="table-responsive mt-2">
+      <table class="table table-sm mb-0">
+        <thead>
+          <tr>
+            <th scope="col">Направление</th>
+            <th scope="col" class="text-end">Открыто</th>
+            <th scope="col" class="text-end">Просрочено</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in direction_rows %}
+            <tr>
+              <th scope="row">{{ row.name }}</th>
+              <td class="text-end">{{ row.opened }}</td>
+              <td class="text-end">{{ row.overdue }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+{% endif %}
+<details id="control-trend-fallback" class="mt-3" open>
+  <summary class="small text-body-secondary">Данные по дням</summary>
+  <div class="table-responsive mt-2">
+    <table class="table table-sm mb-0">
+      <thead>
+        <tr>
+          <th scope="col">Дата</th>
+          <th scope="col" class="text-end">Регистрации</th>
+          <th scope="col" class="text-end">Факты завершения</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in trend_rows %}
+          <tr>
+            <th scope="row">{{ row.label }}</th>
+            <td class="text-end">{{ row.registered }}</td>
+            <td class="text-end">{{ row.completed }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small text-body-secondary mb-0 mt-2">
+    14 календарных дней · даты регистрации и записи фактов завершения.
+    По текущим реквизитам работ. Повторные завершения учитываются отдельно.
+  </p>
+</details>

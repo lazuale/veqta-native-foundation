@@ -100,12 +100,13 @@ class ControlAggregationTests(TestCase):
                     pending = Request.objects.filter(
                         status=RequestStatus.PENDING, work__in=opened
                     )
-                    # Эталон предыдущей реализации: 11 независимых COUNT.
+                    # Эталон предыдущей реализации: 12 независимых COUNT.
                     with CaptureQueriesContext(connection) as before:
                         expected = [
                             opened.count(),
-                            opened.filter(assignee__isnull=True).count(),
                             opened.filter(due_date__lt=today).count(),
+                            opened.filter(pk__in=pending.values("work_id")).count(),
+                            opened.filter(assignee__isnull=True).count(),
                             opened.filter(due_date=today).count(),
                             opened.filter(next_check_at__lte=now).count(),
                             opened.filter(due_date__isnull=True).count(),
@@ -115,7 +116,7 @@ class ControlAggregationTests(TestCase):
                             pending.filter(due_date=today).count(),
                             pending.filter(next_check_at__lte=now).count(),
                         ]
-                    self.assertEqual(len(before), 11)
+                    self.assertEqual(len(before), 12)
                     with CaptureQueriesContext(connection) as after:
                         response = self.client.get(route("control"), params)
                     self.assertEqual(response.status_code, 200)
@@ -126,7 +127,7 @@ class ControlAggregationTests(TestCase):
                     ]
                     self.assertEqual(actual, expected)
                     if not params:
-                        self.assertEqual(actual, [5, 2, 1, 1, 1, 2, 1, 3, 1, 1, 2])
+                        self.assertEqual(actual, [5, 1, 2, 2, 1, 1, 2, 1, 3, 1, 1, 2])
                     # Пагинация имеет отдельный COUNT, не относящийся к сводке.
                     count_queries = [
                         q["sql"] for q in after if "COUNT(" in q["sql"].upper()
@@ -144,7 +145,7 @@ class ControlAggregationTests(TestCase):
                     self.assertEqual(len(count_queries), 6)
                     rows = response.context["direction_rows"]
                     self.assertEqual(sum(row["opened"] for row in rows), actual[0])
-                    self.assertEqual(sum(row["overdue"] for row in rows), actual[2])
+                    self.assertEqual(sum(row["overdue"] for row in rows), actual[1])
                     self.assertEqual(len(response.context["trend_rows"]), 14)
                     print(
                         f"NF_MEASURE control params={params}: "
@@ -162,7 +163,7 @@ class ControlAggregationTests(TestCase):
                     for section in ("counts", "scopes")
                     for row in invalid.context[section]
                 ],
-                [0] * 11,
+                [0] * 12,
             )
 
 

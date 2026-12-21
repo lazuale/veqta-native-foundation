@@ -89,6 +89,77 @@ async function designGeometry(page, name, results) {
     assert.equal(components.hasResetInToolbar, false);
     actual.components = components;
   }
+  if (name === "control") {
+    const components = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const height = selector => rect(selector).height;
+      const gap = (a, b) => rect(b).top - rect(a).bottom;
+      const metricLabels = [...document.querySelectorAll(".metric-link .small")].map(el => el.textContent.trim());
+      const metricColors = [...document.querySelectorAll(".metric-link .fs-1")].map(el => getComputedStyle(el).color);
+      const columns = selector => [...document.querySelectorAll(selector)].map(el => el.textContent.trim());
+      const filter = document.querySelector(".control-filter");
+      const filterStyle = getComputedStyle(filter);
+      const rowHeights = [];
+      for (const el of filter.children) {
+        const box = el.getBoundingClientRect();
+        const middle = (box.top + box.bottom) / 2;
+        const row = rowHeights.find(item => Math.abs(item.middle - middle) < 1);
+        if (row) row.height = Math.max(row.height, box.height);
+        else rowHeights.push({middle, height: box.height});
+      }
+      return {
+        heading: height(".page-heading"), filter: height(".control-filter"),
+        filterPadding: [filterStyle.paddingTop, filterStyle.paddingBottom],
+        filterGap: filterStyle.rowGap,
+        filterRows: rowHeights.map(row => row.height),
+        selectHeights: [...filter.querySelectorAll("select")].map(el => el.getBoundingClientRect().height),
+        metric: height(".metric-link"), quick: height(".control-quick"),
+        chartHeader: height("#control-directions .card-header"),
+        canvas: height("#control-trend"), progress: height("#control-directions .progress"),
+        overdueHeader: height("#control-overdue .card-header"),
+        panelDifference: height("#control-directions") - height("#control-dynamics"),
+        gaps: [
+          gap(".page-heading", ".control-filter"),
+          gap(".control-filter", ".metric-link"),
+          gap(".metric-link", ".control-quick"),
+          gap(".control-quick", "#control-directions"),
+          gap("#control-directions", "#control-overdue"),
+        ],
+        metricLabels, metricColors,
+        quickLabels: [...document.querySelectorAll(".control-quick a")].map(el => el.textContent.trim().split(" · ")[0]),
+        overdueColumns: columns("#control-overdue thead th"),
+        requestColumns: columns("#control-requests thead th"),
+        waitingFocus: new URL(document.querySelectorAll(".metric-link a")[2].href).searchParams.get("focus")
+      };
+    });
+    for (const [key, value] of Object.entries({
+      heading: 54.21875, metric: 91.5, quick: 32, chartHeader: 79.53125,
+      canvas: 255, progress: 7, overdueHeader: 65, panelDifference: 0,
+    })) {
+      assert.ok(Math.abs(components[key] - value) <= 1.1,
+        `control ${size.width}: ${key}: ${components[key]} vs ${value}`);
+    }
+    // Native controls and catalog values have OS-dependent intrinsic widths.
+    // Match the reference's inset, gutter, control heights and at most two rows.
+    assert.deepEqual(components.filterPadding, ["16px", "16px"]);
+    assert.equal(components.filterGap, "8px");
+    assert.ok(components.selectHeights.every(value => Math.abs(value - 38) <= 1.1));
+    assert.ok(components.filterRows.length <= (size.width === 1024 ? 2 : 1),
+      `control ${size.width}: filter rows ${JSON.stringify(components.filterRows)}`);
+    assert.ok(Math.abs(components.filterRows[0] - 38.65625) <= 1.1);
+    const expectedFilterHeight = 34 + components.filterRows.reduce((a, b) => a + b, 0) + 8 * (components.filterRows.length - 1);
+    assert.ok(Math.abs(components.filter - expectedFilterHeight) <= 1.1,
+      `control ${size.width}: filter ${components.filter} vs ${expectedFilterHeight}`);
+    assert.ok(components.gaps.every(value => Math.abs(value - 16) <= 1.1));
+    assert.deepEqual(components.metricLabels, ["Открытые работы", "Просрочено", "Ожидают ответа", "Не назначено"]);
+    assert.notEqual(components.metricColors[0], components.metricColors[1]);
+    assert.notEqual(components.metricColors[0], components.metricColors[2]);
+    assert.deepEqual(components.quickLabels, ["Срок сегодня", "Требуют внимания", "Без срока"]);
+    assert.deepEqual(components.overdueColumns, ["Работа", "Ответственный", "Срок"]);
+    assert.deepEqual(components.requestColumns, ["Запрос", "Работа", "Срок"]);
+    assert.equal(components.waitingFocus, "waiting");
+    actual.components = components;
+  }
   const widthClasses = {
     request: ["w-3rem", "w-35", null, "w-29"]
   }[name];
