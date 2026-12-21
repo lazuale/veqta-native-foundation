@@ -30,6 +30,26 @@ def document_match(term):
     )
 
 
+def document_match_ids(term):
+    """Множество ID для поиска связанных работ, без JOIN двух коллекций."""
+    scalar_ids = (
+        Document.objects.filter(document_scalar_match(term)).order_by().values("pk")
+    )
+    organization_ids = (
+        Document.organizations.through.objects.filter(
+            organization__name__icontains=term
+        )
+        .order_by()
+        .values("document_id")
+    )
+    site_ids = (
+        Document.sites.through.objects.filter(site__name__icontains=term)
+        .order_by()
+        .values("document_id")
+    )
+    return scalar_ids.union(organization_ids, site_ids, all=True)
+
+
 def documents_for_choice():
     """Полный набор допустимых ID для проверки форм; не страница выбора."""
     return (

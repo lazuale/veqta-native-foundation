@@ -8,9 +8,9 @@ from django.utils.cache import patch_vary_headers
 from .access import can_view_or_change
 
 
-def page_context(request, qs, size=25):
+def page_context(request, qs, size=25, *, paginator_class=Paginator):
     """Штатная пагинация; ссылки формирует тег querystring в шаблоне."""
-    page = Paginator(qs, size).get_page(request.GET.get("page"))
+    page = paginator_class(qs, size).get_page(request.GET.get("page"))
     return {
         "page": page,
         "page_numbers": list(

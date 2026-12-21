@@ -3,6 +3,7 @@
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db.models import (
     Case,
     F,
@@ -14,6 +15,7 @@ from django.db.models import (
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_headers
 
@@ -34,6 +36,14 @@ from .models import (
 )
 from .queries import control_data, work_filters, work_queryset
 from .view_helpers import change_lines
+
+
+class WorkPaginator(Paginator):
+    """Считает уникальные работы без вычисления отображаемых аннотаций."""
+
+    @cached_property
+    def count(self):
+        return self.object_list.order_by().values("pk").distinct().count()
 
 
 @login_required
@@ -86,7 +96,7 @@ def work_list(request):
         qs = qs.order_by(*order)
     else:
         qs = qs.none()
-    paging = page_context(request, qs)
+    paging = page_context(request, qs, paginator_class=WorkPaginator)
     count = paging["page"].paginator.count
     context = {
         "form": form,

@@ -7,8 +7,7 @@ from django.db.models.functions import Concat, TruncDate
 from django.utils import timezone
 
 from documents.access import can_read_document
-from documents.models import Document
-from documents.queries import document_match
+from documents.queries import document_match_ids
 
 from .models import (
     Request,
@@ -38,13 +37,22 @@ def work_search(qs, term, include_documents):
             Q(heading__icontains=term)
             | Q(direction__name__icontains=term)
             | Q(operation_kind__name__icontains=term)
-            | Q(organizations__name__icontains=term)
-            | Q(sites__name__icontains=term)
             | Q(description__icontains=term)
         )
         .order_by()
         .values("pk")
     )
+    organization_ids = (
+        Work.organizations.through.objects.filter(organization__name__icontains=term)
+        .order_by()
+        .values("work_id")
+    )
+    site_ids = (
+        Work.sites.through.objects.filter(site__name__icontains=term)
+        .order_by()
+        .values("work_id")
+    )
+    direct = direct.union(organization_ids, site_ids, all=True)
     history = (
         WorkEntry.objects.filter(text__icontains=term).order_by().values("work_id")
     )
@@ -52,7 +60,7 @@ def work_search(qs, term, include_documents):
     matches = Q(direct_match=True) | Q(history_match=True)
     if include_documents:
         # Две независимые связи вместо OR между JOIN текущих и исторических документов.
-        docs = Document.objects.filter(document_match(term)).order_by().values("pk")
+        docs = document_match_ids(term)
         attached = (
             WorkDocument.objects.filter(document_id__in=docs)
             .order_by()
