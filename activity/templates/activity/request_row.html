@@ -1,7 +1,7 @@
-<div class="request-item bg-body-tertiary rounded p-3 mb-2 text-break">
+<div class="text-break bg-body-tertiary rounded p-3 mb-2 text-break">
   <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
     <span class="fw-medium">{{ item.subject }}</span>
-    <span class="badge status-badge text-wrap text-start {% if item.status == 'pending' %}text-warning-emphasis bg-warning-subtle{% elif item.status == 'fulfilled' %}text-success-emphasis bg-success-subtle{% else %}text-secondary-emphasis bg-secondary-subtle{% endif %}">{{ item.get_status_display }}</span>
+    <span class="badge lh-sm text-wrap text-start {% if item.status == 'pending' %}text-warning-emphasis bg-warning-subtle{% elif item.status == 'fulfilled' %}text-success-emphasis bg-success-subtle{% else %}text-secondary-emphasis bg-secondary-subtle{% endif %}">{{ item.get_status_display }}</span>
   </div>
   <div class="small text-body-secondary mt-1">
     {{ item.recipient }} · Срок {{ item.due_date|date:"d.m.Y" }}
@@ -36,11 +36,11 @@
             <button type="button"
                     data-bs-toggle="dropdown"
                     aria-expanded="false"
-                    class="btn btn-link btn-sm p-0"
-                    aria-label="Дополнительные действия запроса">
+                    class="d-none btn btn-link btn-sm p-0"
+                    aria-label="Дополнительные действия запроса" data-js-only>
                       {% include "components/icon.html" with name="ellipsis" only %}
             </button>
-            <div class="dropdown-menu shadow-sm">
+            <div data-dropdown-fallback class="dropdown-menu show position-static shadow-sm">
               <a class="dropdown-item"
                  href="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}"
                  hx-get="{% url 'activity:request_control' work.pk item.pk %}?return={{ back|urlencode }}"

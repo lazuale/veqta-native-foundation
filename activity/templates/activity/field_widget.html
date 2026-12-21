@@ -2,22 +2,22 @@
   {% if picker %}
     {% if not field.field.required %}
       <div class="mb-1">
-        <button class="btn btn-outline-secondary btn-sm"
+        <button class="d-none btn btn-outline-secondary btn-sm"
                 type="button"
                 data-bs-toggle="collapse"
                 data-bs-target="#{{ field.auto_id }}_archive"
                 aria-controls="{{ field.auto_id }}_archive"
-                aria-expanded="{% if picker.selected or picker.query or field.errors %}true{% else %}false{% endif %}">
+                aria-expanded="{% if picker.selected or picker.query or field.errors %}true{% else %}false{% endif %}" data-js-only>
                   {% include "components/icon.html" with name="files" only %}
           Выбрать из архива
         </button>
         {% if field.field.inline_original %}
-          <button class="btn btn-outline-primary btn-sm"
+          <button class="d-none btn btn-outline-primary btn-sm"
                   type="button"
                   data-bs-toggle="collapse"
                   data-bs-target="#{{ field.auto_id }}_upload"
                   aria-controls="{{ field.auto_id }}_upload"
-                  aria-expanded="{% if field.field.inline_original.is_bound %}true{% else %}false{% endif %}">
+                  aria-expanded="{% if field.field.inline_original.is_bound %}true{% else %}false{% endif %}" data-js-only>
                     {% include "components/icon.html" with name="plus" only %}
             Загрузить оригинал
           </button>
@@ -27,7 +27,7 @@
           <span class="small text-body-secondary" data-upload-summary aria-live="polite"></span>
         {% endif %}
       </div>
-      <div class="collapse optional-archive{% if picker.selected or picker.query or field.errors %} show{% endif %}"
+      <div data-collapse-fallback class="optional-archive{% if picker.selected or picker.query or field.errors %} show{% endif %}"
            id="{{ field.auto_id }}_archive">
       {% endif %}
       <div class="input-group input-group-sm mb-2">

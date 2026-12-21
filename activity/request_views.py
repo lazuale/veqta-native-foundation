@@ -6,7 +6,6 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
 from shared.access import require
-from shared.changes import changed_values, current_values
 
 from .access import can_manage
 from .forms import (
@@ -24,6 +23,7 @@ from .originals import (
     prepared_context_originals,
     register_context_originals,
 )
+from .services import answer_request, cancel_request, set_request_control
 from .view_helpers import (
     conflict,
     form_page,
@@ -105,26 +105,13 @@ def request_answer(request, pk, request_pk):
                         return conflict(request, work)
                     resolved = register_context_originals(form, prepared, work)
                     if resolved is not None:
-                        docs = resolved["documents"]
-                        if late:
-                            kind = WorkKind.LATE
-                        elif form.cleaned_data["assessment"] == "fulfilled":
-                            kind = WorkKind.FULFILLED
-                            item.status = RequestStatus.FULFILLED
-                            item.next_check_at = None
-                            item.save(update_fields=["status", "next_check_at"])
-                        else:
-                            kind = WorkKind.PARTIAL
-                        if not late:
-                            link_originals(work, docs, Purpose.MATERIAL)
-                        record(
+                        answer_request(
                             work,
+                            item,
                             request.user,
-                            kind,
-                            text=form.cleaned_data["text"],
-                            data=form.cleaned_data,
-                            related_request=item,
-                            documents=docs,
+                            form.cleaned_data,
+                            resolved["documents"],
+                            late=late,
                         )
                         return work_saved(request, work)
     return form_page(
@@ -194,21 +181,7 @@ def request_control(request, pk, request_pk):
         initial={"next_check_at": item.next_check_at, "due_date": item.due_date},
     )
     if request.method == "POST" and form.is_valid():
-        names = ["due_date", "next_check_at"]
-        before = current_values(item, names)
-        for name in names:
-            setattr(item, name, form.cleaned_data[name])
-        item.save(update_fields=names)
-        changes = changed_values(before, current_values(item, names))
-        if changes:
-            record(
-                work,
-                request.user,
-                WorkKind.CONTROL,
-                text=form.cleaned_data["text"],
-                related_request=item,
-                changes=changes,
-            )
+        set_request_control(work, item, request.user, form.cleaned_data)
         return work_saved(request, work)
     return form_page(
         request,
@@ -236,16 +209,7 @@ def request_cancel(request, pk, request_pk):
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data["anchor"] != request_anchor(item):
             return conflict(request, work)
-        item.status = RequestStatus.CANCELLED
-        item.next_check_at = None
-        item.save(update_fields=["status", "next_check_at"])
-        record(
-            work,
-            request.user,
-            WorkKind.REQUEST_CANCELLED,
-            text=form.cleaned_data["text"],
-            related_request=item,
-        )
+        cancel_request(work, item, request.user, text=form.cleaned_data["text"])
         return work_saved(request, work)
     return form_page(
         request,

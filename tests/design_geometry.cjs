@@ -32,9 +32,7 @@ async function designGeometry(page, name, results) {
       `${name} ${size.width}: ${key}: ${actual[key]} vs ${expected[key]}`);
   }
   assert.ok(actual.scrollWidth <= actual.innerWidth + 1);
-  assert.equal(actual.styles.length, 2, JSON.stringify(actual.styles));
-  assert.ok(actual.styles.some(url => url.endsWith("/veqta/veqta.min.css")));
-  assert.ok(actual.styles.some(url => url.endsWith("/tom-select.bootstrap5.min.css")));
+  assert.deepEqual(actual.styles, ["/static/veqta/veqta.min.css"]);
   // В реестрах размеры и сжатие задают общие утилиты Bootstrap.
   if (["works", "documents", "workwear"].includes(name)) {
     const registry = await page.evaluate(() => {

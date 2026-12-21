@@ -50,7 +50,7 @@
         <h3 class="h6 mb-0">
           Дубли и повторные запросы
         </h3>
-        <div class="btn-group btn-group-sm" role="group" aria-label="Фильтр исключений" data-js-only>
+        <div class="d-none btn-group btn-group-sm" role="group" aria-label="Фильтр исключений" data-js-only>
           <input type="radio" class="btn-check" name="exception_filter" id="exceptions-all" value="all" data-exception-filter checked>
           <label class="btn btn-outline-secondary" for="exceptions-all">
             Все
@@ -74,17 +74,17 @@
           {% endif %}
         </div>
       </div>
-      <div class="table-responsive border rounded mb-3 overflow-auto workwear-preview-table">
+      <div class="table-responsive border rounded mb-3 overflow-auto mh-44vh">
         <table class="table table-sm align-middle mb-0">
-          <thead>
+          <thead class="sticky-top z-1">
             <tr>
               <th>
                 Сотрудник
               </th>
-              <th data-duplicate-column>
+              <th data-duplicate-column class="small text-body-secondary text-nowrap bg-table-heading">
                 Уже в заявке — пропускаются
               </th>
-              <th data-repeated-column>
+              <th data-repeated-column class="small text-body-secondary text-nowrap bg-table-heading">
                 Новые повторные запросы
               </th>
             </tr>
@@ -124,9 +124,9 @@
         <summary class="small">
           Все найденные сотрудники ({{ selected_count }})
         </summary>
-        <div class="table-responsive workwear-preview-list">
+        <div class="table-responsive mh-28vh overflow-auto">
           <table class="table table-sm mb-0">
-            <thead>
+            <thead class="sticky-top z-1">
               <tr>
                 <th>
                   Сотрудник
@@ -153,9 +153,9 @@
                   </td>
                   <td class="text-end">
                     <button type="button"
-                            class="btn btn-link btn-sm"
+                            class="d-none btn btn-link btn-sm"
                             data-exclude-person="{{ check.person.pk }}"
-                            aria-label="Исключить {{ check.person.full_name }}">
+                            aria-label="Исключить {{ check.person.full_name }}" data-js-only>
                       Исключить
                     </button>
                   </td>
@@ -176,9 +176,9 @@
             <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
               <span>{{ person.full_name }} · {{ person.personnel_number }}</span>
               <button type="button"
-                      class="btn btn-link btn-sm"
+                      class="d-none btn btn-link btn-sm"
                       data-restore-person="{{ person.pk }}"
-                      aria-label="Вернуть {{ person.full_name }}">
+                      aria-label="Вернуть {{ person.full_name }}" data-js-only>
                 Вернуть
               </button>
             </li>
@@ -198,7 +198,7 @@
           <label class="form-label small" for="match-{{ forloop.counter }}">
             {{ term }}
           </label>
-          <select id="match-{{ forloop.counter }}" class="form-select mb-2" data-resolved data-js-only>
+          <select id="match-{{ forloop.counter }}" class="d-none form-select mb-2" data-resolved data-js-only>
             <option value="">
               Уточнить
             </option>

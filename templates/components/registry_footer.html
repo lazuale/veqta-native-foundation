@@ -1,0 +1,17 @@
+<footer class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-top small text-body-secondary flex-shrink-0">
+  <span role="status">Найдено: {{ page.paginator.count }} · {% if page.paginator.count %}{{ page.start_index }}–{{ page.end_index }}{% else %}0{% endif %}</span>
+  <nav class="d-flex gap-1" aria-label="Страницы">
+    {% if page.has_previous %}
+      {% querystring page=page.previous_page_number return=None as page_url %}
+      <a class="btn btn-outline-secondary btn-sm" href="{{ page_url }}" hx-get="{{ page_url }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true">Назад</a>
+    {% else %}
+      <button class="btn btn-outline-secondary btn-sm" type="button" disabled>Назад</button>
+    {% endif %}
+    {% if page.has_next %}
+      {% querystring page=page.next_page_number return=None as page_url %}
+      <a class="btn btn-outline-secondary btn-sm" href="{{ page_url }}" hx-get="{{ page_url }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true">Далее</a>
+    {% else %}
+      <button class="btn btn-outline-secondary btn-sm" type="button" disabled>Далее</button>
+    {% endif %}
+  </nav>
+</footer>

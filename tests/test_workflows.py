@@ -579,7 +579,7 @@ class Workflows(TestCase):
         work = self.make_work(self.a)
         with (
             patch(
-                "activity.work_views.record",
+                "activity.services.record",
                 side_effect=IntegrityError("synthetic failed history"),
             ),
             self.assertRaises(IntegrityError),

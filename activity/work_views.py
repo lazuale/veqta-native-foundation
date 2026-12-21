@@ -28,6 +28,13 @@ from .originals import (
     prepared_context_originals,
     register_context_originals,
 )
+from .services import (
+    assign_work,
+    cancel_work,
+    complete_work,
+    reopen_work,
+    set_work_attention,
+)
 from .view_helpers import (
     conflict,
     form_page,
@@ -154,14 +161,7 @@ def work_claim(request, pk):
         or str(lifecycle_anchor(work)) != request.POST.get("anchor")
     ):
         return conflict(request, work)
-    work.assignee = request.user
-    work.save(update_fields=["assignee"])
-    record(
-        work,
-        request.user,
-        WorkKind.ASSIGNED,
-        changes={"assignee": {"before": None, "after": request.user.pk}},
-    )
+    assign_work(work, request.user, request.user, text="")
     return work_saved(request, work)
 
 
@@ -185,17 +185,7 @@ def work_assign(request, pk):
         if target is None and not request.user.has_perm("activity.manage_work"):
             form.add_error("assignee", "Снять назначение может руководитель.")
         else:
-            old = work.assignee_id
-            work.assignee = target
-            if old != work.assignee_id:
-                work.save(update_fields=["assignee"])
-                record(
-                    work,
-                    request.user,
-                    WorkKind.ASSIGNED,
-                    text=form.cleaned_data["text"],
-                    changes={"assignee": {"before": old, "after": work.assignee_id}},
-                )
+            assign_work(work, request.user, target, text=form.cleaned_data["text"])
             return work_saved(request, work)
     return form_page(
         request,
@@ -281,18 +271,11 @@ def work_complete(request, pk):
                         else:
                             resolved = register_context_originals(form, prepared, work)
                             if resolved is not None:
-                                docs = resolved["documents"]
-                                link_originals(work, docs, Purpose.RESULT)
-                                work.status = WorkStatus.COMPLETED
-                                work.next_check_at = None
-                                work.save(update_fields=["status", "next_check_at"])
-                                record(
+                                complete_work(
                                     work,
                                     request.user,
-                                    WorkKind.COMPLETED,
-                                    text=form.cleaned_data["text"],
-                                    data=form.cleaned_data,
-                                    documents=docs,
+                                    form.cleaned_data,
+                                    resolved["documents"],
                                 )
                                 return work_saved(request, work)
     return form_page(
@@ -316,22 +299,7 @@ def work_cancel(request, pk):
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data["anchor"] != lifecycle_anchor(work):
             return conflict(request, work)
-        # Не оставляем ожидающие запросы у отменённой работы.
-        for item in work.requests.filter(status=RequestStatus.PENDING):
-            item.status = RequestStatus.CANCELLED
-            item.next_check_at = None
-            item.save(update_fields=["status", "next_check_at"])
-            record(
-                work,
-                request.user,
-                WorkKind.REQUEST_CANCELLED,
-                text=form.cleaned_data["text"],
-                related_request=item,
-            )
-        work.status = WorkStatus.CANCELLED
-        work.next_check_at = None
-        work.save(update_fields=["status", "next_check_at"])
-        record(work, request.user, WorkKind.CANCELLED, text=form.cleaned_data["text"])
+        cancel_work(work, request.user, text=form.cleaned_data["text"])
         return work_saved(request, work)
     return form_page(
         request,
@@ -360,9 +328,7 @@ def work_reopen(request, pk):
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data["anchor"] != lifecycle_anchor(work):
             return conflict(request, work)
-        work.status = WorkStatus.OPEN
-        work.save(update_fields=["status"])
-        record(work, request.user, WorkKind.REOPENED, text=form.cleaned_data["text"])
+        reopen_work(work, request.user, text=form.cleaned_data["text"])
         return work_saved(request, work)
     return form_page(
         request,
@@ -389,18 +355,12 @@ def work_attention(request, pk):
         initial={"next_check_at": work.next_check_at},
     )
     if request.method == "POST" and form.is_valid():
-        before = current_values(work, ["next_check_at"])
-        work.next_check_at = form.cleaned_data["next_check_at"]
-        work.save(update_fields=["next_check_at"])
-        changes = changed_values(before, current_values(work, ["next_check_at"]))
-        if changes:
-            record(
-                work,
-                request.user,
-                WorkKind.CONTROL,
-                text=form.cleaned_data["text"],
-                changes=changes,
-            )
+        set_work_attention(
+            work,
+            request.user,
+            form.cleaned_data["next_check_at"],
+            text=form.cleaned_data["text"],
+        )
         return work_saved(request, work)
     return form_page(
         request, "Следующий контроль", form, work=work, back=work_back(work, request)
