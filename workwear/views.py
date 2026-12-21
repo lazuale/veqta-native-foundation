@@ -1,12 +1,10 @@
 """Обычные формы Django, частичные ответы HTMX и узкий JSON-поиск Tom Select."""
 
-from collections import defaultdict
 from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -36,17 +34,22 @@ from .forms import (
     RequestForm,
     SelectionForm,
 )
-from .models import WorkwearLine, WorkwearRequest
+from .queries import (
+    card_people,
+    card_rows,
+    eligible,
+    employee_history_queryset,
+    inspect_selection,
+    registry_queryset,
+    repeat_warnings,
+    request_pairs,
+    request_queryset,
+)
 from .selection import resolve, search
 
 
 def request_object(pk):
-    return get_object_or_404(
-        WorkwearRequest.objects.select_related(
-            "organization", "created_by", "registered_by"
-        ),
-        pk=pk,
-    )
+    return get_object_or_404(request_queryset(), pk=pk)
 
 
 @login_required
@@ -55,29 +58,7 @@ def request_object(pk):
 def registry(request):
     require(can_read_workwear(request.user))
     form = RegistryFilter(request.GET)
-    requests = WorkwearRequest.objects.select_related("organization", "created_by")
-    if form.is_valid():
-        data = form.cleaned_data
-        if data["organization"]:
-            requests = requests.filter(organization=data["organization"])
-        if data["status"]:
-            requests = requests.filter(registered_at__isnull=data["status"] == "draft")
-        if data["q"]:
-            q = data["q"]
-            matching_lines = WorkwearLine.objects.filter(
-                Q(employee__full_name__icontains=q)
-                | Q(employee__personnel_number__icontains=q)
-            ).values("request_id")
-            condition = Q(pk__in=matching_lines)
-            if q.isdecimal() and len(q) < 19:
-                condition |= Q(pk=int(q))
-            requests = requests.filter(condition)
-    else:
-        requests = requests.none()
-    requests = requests.annotate(
-        employee_count=Count("lines__employee", distinct=True),
-        line_count=Count("lines"),
-    ).order_by("-created_at", "-pk")
+    requests = registry_queryset(form.cleaned_data if form.is_valid() else None)
     return render(
         request,
         "workwear/registry_results.html"
@@ -114,39 +95,17 @@ def create(request):
 
 
 def card_context(request, req, *, remove=None, notice="", error=""):
-    people = (
-        Employee.objects.filter(workwearline__request=req)
-        .distinct()
-        .order_by("full_name", "pk")
-    )
-    all_pairs = list(
-        req.lines.values_list("employee_id", "item_id", "item__interval_days")
-    )
-    as_of = req.request_date or timezone.localdate()
-    previous, warnings = services.repeat_warnings(req, all_pairs, as_of)
     repeat_only = request.GET.get("repeat") == "1"
-    if repeat_only:
-        people = people.filter(pk__in={e for e, _ in warnings})
+    people, all_pairs, previous, warnings = card_people(req, repeat_only)
     pagination = page_context(request, people, 50)
     members = list(pagination["page"].object_list)
-    lines = list(
-        req.lines.filter(employee_id__in=[employee.pk for employee in members])
-        .select_related("item")
-        .order_by("employee_id", "item__name", "pk")
-    )
-    grouped = defaultdict(list)
-    for line in lines:
-        key = (line.employee_id, line.item_id)
-        line.previous_date = previous.get(key)
-        line.remaining_days = warnings.get(key, 0)
-        grouped[line.employee_id].append(line)
     edit = not req.registered and request.user.has_perm(
         "workwear.change_workwearrequest"
     )
     select = edit and can_select(request.user)
     return {
         "req": req,
-        "rows": [(employee, grouped[employee.pk]) for employee in members],
+        "rows": card_rows(req, members, previous, warnings),
         **pagination,
         "line_count": len(all_pairs),
         "repeat_count": len(warnings),
@@ -215,7 +174,7 @@ def selection_response(request, req, form, *, error="", result=None):
     except ValidationError as exc:
         selected = set()
         error = error or " ".join(exc.messages)
-    selected_objects = list(services.eligible(req).filter(pk__in=selected))
+    selected_objects = list(eligible(req).filter(pk__in=selected))
     if len(selected_objects) != len(selected):
         error = error or "В выборе есть недоступные сотрудники. Проверьте подбор."
     if not form.is_bound:
@@ -284,17 +243,17 @@ def preview(request, pk):
             "items": [item.pk for item in items],
         }
     )
-    known = list(services.eligible(req).filter(pk__in=selected))
+    known = list(eligible(req).filter(pk__in=selected))
     candidates = {person.pk: person for _, matches in ambiguous for person in matches}
     candidates.update({person.pk: person for person in known})
-    checks = services.inspect_selection(req, candidates.values(), items)
+    checks = inspect_selection(req, candidates.values(), items)
     known_checks = [checks[person.pk] for person in known]
     result = {
         "req": req,
         "add": add,
         "known": known_checks,
         "selected_count": len(known),
-        "excluded_people": services.eligible(req).filter(
+        "excluded_people": eligible(req).filter(
             pk__in=form.cleaned_data["excluded_ids"]
         ),
         "items": items,
@@ -380,8 +339,8 @@ def registration_response(request, req, form, *, error=""):
         day = form.cleaned_data["request_date"] if form.is_valid() else None
     else:
         day = form.initial.get("request_date")
-    pairs = list(req.lines.values_list("employee_id", "item_id", "item__interval_days"))
-    warnings = services.repeat_warnings(req, pairs, day)[1] if day else {}
+    pairs = request_pairs(req)
+    warnings = repeat_warnings(req, pairs, day)[1] if day else {}
     if req.registered:
         error = "Заявка уже зарегистрирована."
     if shell:
@@ -468,13 +427,7 @@ def employee_history(request, pk):
     require(can_read_workwear(request.user))
     require(request.user.has_perm("catalogs.view_employee"))
     employee = get_object_or_404(Employee.objects.select_related("organization"), pk=pk)
-    lines = (
-        WorkwearLine.objects.filter(
-            employee=employee, request__registered_at__isnull=False
-        )
-        .select_related("request__organization", "item")
-        .order_by("-request__request_date", "-request_id", "item__name")
-    )
+    lines = employee_history_queryset(employee)
     context = page_context(request, lines, 50)
     for line in context["page"]:
         start = line.request.request_date

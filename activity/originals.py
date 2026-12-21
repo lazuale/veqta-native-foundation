@@ -11,6 +11,8 @@ from documents.originals import (
     register_original,
 )
 
+from .models import WorkDocument
+
 
 @contextmanager
 def prepared_context_originals(form, user):
@@ -81,3 +83,12 @@ def register_context_originals(form, prepared, work=None):
         )
         return None
     return values
+
+
+def link_originals(work, documents, purpose):
+    """Текущие связи добавляются только для открытой работы."""
+    if work.is_open:
+        for document in documents:
+            WorkDocument.objects.get_or_create(
+                work=work, document=document, purpose=purpose
+            )

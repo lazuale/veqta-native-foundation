@@ -93,7 +93,7 @@ REQUEST_CANCELLED / REQUEST_REOPENED.
 ```mermaid
 sequenceDiagram
     participant U as Пользователь
-    participant V as work_views
+    participant V as work_views / request_views
     participant S as Django Storage
     participant DB as PostgreSQL
     U->>V: multipart POST, anchor, текст, файл
@@ -130,7 +130,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["attachment_upload / document_create"] --> B["store_original<br/>записать и сверить байты"]
+    A["attachment_upload"] --> B["store_original<br/>записать и сверить байты"]
     B --> C["Транзакция 1<br/>Document + DocumentEntry"]
     C --> D["COMMIT оригинала"]
     D --> E["Транзакция 2<br/>проверка Work и привязка"]
@@ -139,7 +139,9 @@ flowchart TD
     F -->|"Нет"| H["Карточка документа<br/>предупреждение"]
 ```
 
-Это отличается от загрузки внутри work_note / work_complete / request_answer:
+Самостоятельная регистрация document_create завершается после COMMIT оригинала.
+
+Привязка attachment_upload отличается от загрузки внутри work_note / work_complete / request_answer:
 здесь архивная регистрация уже самостоятельный результат. Неудача связи не
 отменяет её и не требует повторно загружать файл.
 
@@ -157,8 +159,9 @@ flowchart LR
     Q --> D["Строки запросов<br/>в control"]
 ```
 
-`work_search` использует Exists: совпадение работы, текста истории,
+`activity/queries.py:work_search` строит независимые подзапросы ID (IN): совпадение работы, текста истории,
 при наличии прав архива — метаданных оригиналов по текущим связям и истории.
+Ожидание ответа в work_filters вычисляется отдельно через Exists.
 Это не полнотекстовый поиск по байтам файла.
 
 Работы и запросы считаются раздельно. Одна работа с тремя ожидающими

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block main_class %}
+  registry-page d-flex flex-column min-h-0
+{% endblock %}
+{% block content %}
+  <header class="page-heading flex-shrink-0 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    {% block registry_heading %}{% endblock %}
+    {% block registry_actions %}{% endblock %}
+  </header>
+  {% block registry_results %}{% endblock %}
+{% endblock %}

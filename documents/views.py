@@ -1,11 +1,8 @@
 """Самостоятельный реестр и защищённая выдача оригинала."""
 
-from urllib.parse import urlencode
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import F
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -13,22 +10,23 @@ from django.views.decorators.http import require_GET, require_http_methods
 from django.views.decorators.vary import vary_on_headers
 
 from shared.access import require
-from shared.forms import changed_values, current_values
+from shared.changes import changed_values, current_values
 from shared.http import (
+    detail_back,
     form_response,
     fragment,
     hx_target,
     page_context,
     preview_response,
-    safe_list_return,
 )
 
 from .access import can_correct_document, can_read_document
 from .forms import DocumentFilter, DocumentForm, document_name_preview
-from .models import Document, DocumentEntry, DocumentKindOfEntry
+from .history import record_correction
+from .models import Document
 from .originals import log_original_failure, register_from_form
 from .preview import matches_signature, preview_type
-from .queries import document_match, document_queryset
+from .queries import archive_queryset, document_queryset
 
 
 @login_required
@@ -38,32 +36,7 @@ def document_list(request):
     """Архив с фильтрами метаданных и устойчивой сортировкой по ID при равенстве."""
     require(can_read_document(request.user))
     form = DocumentFilter(request.GET)
-    qs = document_queryset().order_by("-pk")
-    if form.is_valid():
-        data = form.cleaned_data
-        for field in ("direction", "document_kind", "document_date"):
-            if data.get(field):
-                qs = qs.filter(**{field: data[field]})
-        if data.get("organization"):
-            qs = qs.filter(organizations=data["organization"])
-        if data.get("site"):
-            qs = qs.filter(sites=data["site"])
-        if data.get("number"):
-            qs = qs.filter(number__icontains=data["number"])
-        if data.get("period_start"):
-            qs = qs.filter(period_end__gte=data["period_start"])
-        if data.get("period_end"):
-            qs = qs.filter(period_start__lte=data["period_end"])
-        if data.get("q"):
-            qs = qs.filter(document_match(data["q"]))
-        order = {
-            "old": ("pk",),
-            "date_desc": (F("document_date").desc(nulls_last=True), "-pk"),
-            "date_asc": (F("document_date").asc(nulls_last=True), "-pk"),
-        }.get(data["sort"], ("-pk",))
-        qs = qs.distinct().order_by(*order)
-    else:
-        qs = qs.none()
+    qs = archive_queryset(form.cleaned_data if form.is_valid() else None)
     return render(
         request,
         "documents/document_results.html"
@@ -143,21 +116,18 @@ def doc_for_change(request, pk):
     return doc
 
 
-def doc_back(document, request):
-    """Ссылка на оригинал с адресом исходного разрешённого реестра."""
-    path = reverse("documents:document_detail", args=[document.pk])
-    return (
-        path
-        + "?"
-        + urlencode({"return": safe_list_return(request, "documents:document_list")})
-    )
-
-
 def document_saved(request, document):
     """После записи ведёт в разрешённую карточку либо на домашний маршрут."""
     messages.success(request, "Документ зарегистрирован или уточнён.")
     return (
-        redirect(doc_back(document, request))
+        redirect(
+            detail_back(
+                request,
+                "documents:document_detail",
+                "documents:document_list",
+                document.pk,
+            )
+        )
         if can_read_document(request.user)
         else redirect("home")
     )
@@ -169,7 +139,7 @@ def document_form_page(request, title, form, *, back, document=None, attach_mode
         and request.GET.get("_preview") == "1"
         and hx_target(request) == "name-preview"
     ):
-        return preview_response(request, document_name_preview(request, form))
+        return preview_response(request, document_name_preview(request.GET, form))
     if request.method == "GET" and hx_target(request) and request.GET.get("_picker"):
         raise Http404
     return form_response(
@@ -209,7 +179,11 @@ def document_create(request, previous_pk=None):
         if doc is not None:
             return document_saved(request, doc)
     back = (
-        doc_back(previous, request) if previous else reverse("documents:document_list")
+        detail_back(
+            request, "documents:document_detail", "documents:document_list", previous.pk
+        )
+        if previous
+        else reverse("documents:document_list")
     )
     return document_form_page(
         request,
@@ -235,14 +209,14 @@ def document_edit(request, pk):
         saved = form.save()
         changes = changed_values(before, current_values(saved, names))
         if changes:
-            DocumentEntry.objects.create(
-                document=saved,
-                actor=request.user,
-                kind=DocumentKindOfEntry.CORRECTED,
-                text=form.cleaned_data["reason"],
-                changes=changes,
-            )
+            record_correction(saved, request.user, form.cleaned_data["reason"], changes)
         return document_saved(request, saved)
     return document_form_page(
-        request, "Исправить реквизиты", form, document=doc, back=doc_back(doc, request)
+        request,
+        "Исправить реквизиты",
+        form,
+        document=doc,
+        back=detail_back(
+            request, "documents:document_detail", "documents:document_list", doc.pk
+        ),
     )

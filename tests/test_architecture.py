@@ -74,3 +74,16 @@ class ArchitectureTests(TestCase):
             ("activity:attachment_upload", [1, "basis"], "activity.document_views"),
         ):
             self.assertEqual(resolve(reverse(name, args=args)).func.__module__, owner)
+
+    def test_work_and_request_operation_owners(self):
+        for name, args, owner in (
+            ("activity:work_create", [], "activity.work_views"),
+            ("activity:work_complete", [1], "activity.work_views"),
+            ("activity:request_create", [1], "activity.request_views"),
+            ("activity:request_answer", [1, 2], "activity.request_views"),
+            ("activity:request_contact", [1, 2], "activity.request_views"),
+            ("activity:request_control", [1, 2], "activity.request_views"),
+            ("activity:request_cancel", [1, 2], "activity.request_views"),
+            ("activity:request_correct", [1, 2], "activity.request_views"),
+        ):
+            self.assertEqual(resolve(reverse(name, args=args)).func.__module__, owner)

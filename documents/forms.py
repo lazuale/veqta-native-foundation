@@ -100,15 +100,15 @@ class DocumentFilter(FilterForm):
     )
 
 
-def document_name_preview(request, form):
+def document_name_preview(query, form):
     """Предпросмотр вычисляется из разрешённых реквизитов, без записи."""
     try:
         data = clean_name_fields(
-            request.GET, form, ("document_kind", "number", "document_date")
+            query, form, ("document_kind", "number", "document_date")
         )
         original = (
             getattr(form.instance, "original_name", "")
-            or request.GET.get("preview_original", "")[:255]
+            or query.get("preview_original", "")[:255]
         )
         return document_name(
             data["document_kind"],

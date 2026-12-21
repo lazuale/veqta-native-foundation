@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import document_views, views, work_views
+from . import document_views, request_views, views, work_views
 
 app_name = "activity"
 urlpatterns = [
@@ -17,31 +17,33 @@ urlpatterns = [
     path("works/<int:pk>/reopen/", work_views.work_reopen, name="work_reopen"),
     path("works/<int:pk>/attention/", work_views.work_attention, name="work_attention"),
     path(
-        "works/<int:pk>/requests/new/", work_views.request_create, name="request_create"
+        "works/<int:pk>/requests/new/",
+        request_views.request_create,
+        name="request_create",
     ),
     path(
         "works/<int:pk>/requests/<int:request_pk>/answer/",
-        work_views.request_answer,
+        request_views.request_answer,
         name="request_answer",
     ),
     path(
         "works/<int:pk>/requests/<int:request_pk>/contact/",
-        work_views.request_contact,
+        request_views.request_contact,
         name="request_contact",
     ),
     path(
         "works/<int:pk>/requests/<int:request_pk>/control/",
-        work_views.request_control,
+        request_views.request_control,
         name="request_control",
     ),
     path(
         "works/<int:pk>/requests/<int:request_pk>/cancel/",
-        work_views.request_cancel,
+        request_views.request_cancel,
         name="request_cancel",
     ),
     path(
         "works/<int:pk>/requests/<int:request_pk>/correct/",
-        work_views.request_correct,
+        request_views.request_correct,
         name="request_correct",
     ),
     path(

@@ -14,6 +14,7 @@ packages = [
 # Версии готовых сборок и явно зафиксированных встроенных зависимостей.
 for name, version in (
     ("bootstrap", "5.3.9"),
+    ("@popperjs/core", "2.11.8"),
     ("htmx.org", "4.0.2"),
     ("lucide-static", "0.456.0"),
     ("tom-select", "2.7.0"),

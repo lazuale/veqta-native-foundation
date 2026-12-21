@@ -157,7 +157,7 @@ Modal — короткое подтверждение или компактны�
 Предметные классы ширины не нужны. Состояния Badge используют штатные
 `text-wrap` и `text-start`; прокрутку Offcanvas обеспечивает сам Bootstrap.
 
-Реестры используют Bootstrap flex и overflow utilities: при достаточной
+Реестры работ, документов и СИЗ наследуют единый components/registry_page.html; заголовок, действия и результаты задаются предметными блоками. Реестры используют Bootstrap flex и overflow utilities: при достаточной
 высоте окна таблица прокручивается внутри карточки, шапка и пагинация
 остаются на месте. Высота определяется доступным пространством, а не
 вычитанием фиксированного размера навигации. Индикаторы запросов использует
@@ -173,12 +173,13 @@ Modal — короткое подтверждение или компактны�
 ```mermaid
 flowchart TD
     B["base.html<br/>nav, messages, modal/offcanvas"]
-    WL["work_list.html"] -->|"extends"| B
-    DL["document_list.html"] -->|"extends"| B
+    RP["components/registry_page.html"] -->|"extends"| B
+    WL["work_list.html"] -->|"extends"| RP
+    DL["document_list.html"] -->|"extends"| RP
     WD["work_detail.html"] -->|"extends"| B
     DD["document_detail.html"] -->|"extends"| B
     C["control.html"] -->|"extends"| B
-    SW["workwear/registry.html"] -->|"extends"| B
+    SW["workwear/registry.html"] -->|"extends"| RP
     SW --> SWR["workwear/registry_results.html"]
     SD["workwear/detail.html"] -->|"extends"| B
     SH["workwear/history.html"] -->|"extends"| B

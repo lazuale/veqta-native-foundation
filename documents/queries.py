@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import F, Q
 
 from .models import Document
 
@@ -30,3 +30,33 @@ def documents_for_choice():
         .prefetch_related("organizations", "sites")
         .order_by("-pk")
     )
+
+
+def archive_queryset(data):
+    """Фильтр и сортировка реестра; None означает невалидный фильтр."""
+    qs = document_queryset().order_by("-pk")
+    if data is not None:
+        for field in ("direction", "document_kind", "document_date"):
+            if data.get(field):
+                qs = qs.filter(**{field: data[field]})
+        if data.get("organization"):
+            qs = qs.filter(organizations=data["organization"])
+        if data.get("site"):
+            qs = qs.filter(sites=data["site"])
+        if data.get("number"):
+            qs = qs.filter(number__icontains=data["number"])
+        if data.get("period_start"):
+            qs = qs.filter(period_end__gte=data["period_start"])
+        if data.get("period_end"):
+            qs = qs.filter(period_start__lte=data["period_end"])
+        if data.get("q"):
+            qs = qs.filter(document_match(data["q"]))
+        order = {
+            "old": ("pk",),
+            "date_desc": (F("document_date").desc(nulls_last=True), "-pk"),
+            "date_asc": (F("document_date").asc(nulls_last=True), "-pk"),
+        }.get(data["sort"], ("-pk",))
+        qs = qs.distinct().order_by(*order)
+    else:
+        qs = qs.none()
+    return qs

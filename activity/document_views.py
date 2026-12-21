@@ -10,22 +10,20 @@ from django.views.decorators.http import require_http_methods
 from documents.access import can_read_document
 from documents.forms import DocumentForm
 from documents.originals import log_original_failure, register_from_form
-from documents.views import doc_back
 from shared.access import require
-from shared.http import action_shell
+from shared.http import action_shell, detail_back
 
 from .access import can_manage
 from .forms import AttachmentForm, CorrectEntryForm
+from .history import record
 from .models import Purpose, Work, WorkDocument, WorkKind
+from .originals import link_originals
+from .queries import work_queryset
 from .view_helpers import (
-    active,
     form_page,
     form_submitted,
-    link_originals,
-    record,
     work_back,
     work_for_change,
-    work_queryset,
     work_saved,
 )
 
@@ -82,7 +80,14 @@ def attachment_upload(request, work_pk, purpose):
                     request,
                     "Оригинал зарегистрирован, связь с работой не подтверждена. Проверьте связь перед повтором.",
                 )
-                response = redirect(doc_back(doc, request))
+                response = redirect(
+                    detail_back(
+                        request,
+                        "documents:document_detail",
+                        "documents:document_list",
+                        doc.pk,
+                    )
+                )
                 if action_shell(request):
                     return HttpResponse(headers={"HX-Redirect": response.url})
                 return response
@@ -112,7 +117,7 @@ def attachment_create(request, pk, purpose):
     if form_submitted(request, form):
         doc = form.cleaned_data["document"]
         # Для закрытой работы сохраняем лишь факт; существующий оригинал не меняется.
-        if active(work):
+        if work.is_open:
             _, created = WorkDocument.objects.get_or_create(
                 work=work, document=doc, purpose=purpose
             )

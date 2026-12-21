@@ -8,8 +8,8 @@ from django.db import close_old_connections, connections
 from django.test import Client, TransactionTestCase
 from django.utils import timezone
 
+from activity.history import request_anchor
 from activity.models import Request, RequestStatus, Work, WorkKind, WorkStatus
-from activity.view_helpers import request_anchor
 from catalogs.models import Direction, DocumentKind, OperationKind
 from documents.models import Document
 

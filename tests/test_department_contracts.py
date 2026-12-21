@@ -19,6 +19,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from activity.history import request_anchor
 from activity.models import (
     Purpose,
     Request,
@@ -29,7 +30,6 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from activity.view_helpers import request_anchor
 from catalogs.models import (
     Direction,
     DocumentKind,

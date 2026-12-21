@@ -287,7 +287,7 @@ class ContextOriginals(TestCase):
         work = self.work()
         # Реальная запись файла, затем ошибка записи факта регистрации.
         with patch(
-            "documents.originals.DocumentEntry.objects.create",
+            "documents.history.DocumentEntry.objects.create",
             side_effect=IntegrityError("synthetic"),
         ):
             response = self.client.post(
@@ -324,7 +324,7 @@ class ContextOriginals(TestCase):
             with (
                 self.subTest(name=name),
                 patch(
-                    "documents.originals.DocumentEntry.objects.create",
+                    "documents.history.DocumentEntry.objects.create",
                     side_effect=IntegrityError("synthetic"),
                 ),
             ):

@@ -4,8 +4,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
 
+from activity.history import request_anchor
 from activity.models import RequestStatus, Work, WorkStatus
-from activity.view_helpers import request_anchor
 from catalogs.models import Direction, DocumentKind, OperationKind
 from documents.models import Document
 from tests.test_workflows import REGULAR, actor, anchor, route
