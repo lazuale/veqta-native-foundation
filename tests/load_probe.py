@@ -76,7 +76,7 @@ def main():
             assert response.status_code == 200, response.status_code
             assert "Нагрузочная проба".encode() in response.content
             if count is not None:
-                assert f"из {count} · Страница".encode() in response.content, count
+                assert f"Найдено: {count} ·".encode() in response.content, count
             return elapsed, queries, len(response.content)
         finally:
             connections.close_all()
