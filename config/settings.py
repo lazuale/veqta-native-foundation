@@ -27,11 +27,11 @@ if len(SECRET_KEY) < 50 or SECRET_KEY.startswith("django-insecure-"):
 DB_MODE = required("VEQTA_NF_MODE")
 if DB_MODE not in {"runtime", "migration"}:
     raise ImproperlyConfigured("Select a dedicated runtime or migration identity.")
-DB_USER = "veqta_nf_runtime" if DB_MODE == "runtime" else "veqta_nf_migrator"
+DB_USER = "veqta_dev_runtime" if DB_MODE == "runtime" else "veqta_dev_migrator"
 DB_PORT = required("DB_PORT")
 if (
     required("DB_HOST") != "127.0.0.1"
-    or required("DB_NAME") != "veqta_nf"
+    or required("DB_NAME") != "veqta_dev"
     or required("DB_USER") != DB_USER
     or not DB_PORT.isdecimal()
     or not 1024 <= int(DB_PORT) <= 65535
@@ -44,13 +44,13 @@ if (
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": "veqta_nf",
+        "NAME": "veqta_dev",
         "USER": DB_USER,
         "PASSWORD": required("DB_PASSWORD"),
         "HOST": "127.0.0.1",
         "PORT": DB_PORT,
         "CONN_MAX_AGE": 0,
-        "TEST": {"NAME": "test_veqta_nf"},
+        "TEST": {"NAME": "test_veqta_dev"},
     },
 }
 DEBUG = False
@@ -121,8 +121,8 @@ if not MEDIA_ROOT.resolve().is_relative_to(BASE_DIR):
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
-SESSION_COOKIE_NAME = "veqta_nf_session"
-CSRF_COOKIE_NAME = "veqta_nf_csrf"
+SESSION_COOKIE_NAME = "veqta_dev_session"
+CSRF_COOKIE_NAME = "veqta_dev_csrf"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
