@@ -135,11 +135,14 @@ if PROFILE not in {"isolated", "production"}:
     raise ImproperlyConfigured("Unknown NF configuration profile.")
 if PROFILE == "production":
     host = required("VEQTA_NF_HOST")
-    if not re.fullmatch(
-        r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
-        r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+",
-        host,
-    ) or len(host) > 253:
+    if (
+        not re.fullmatch(
+            r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+            r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+",
+            host,
+        )
+        or len(host) > 253
+    ):
         raise ImproperlyConfigured("A single explicit NF DNS name is required.")
     ALLOWED_HOSTS = [host]
     MEDIA_ROOT = Path(required("VEQTA_NF_ORIGINALS"))

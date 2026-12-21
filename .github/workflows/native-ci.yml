@@ -242,6 +242,18 @@ jobs:
         run: |
           set -o pipefail
           python manage.py check_originals 2>&1 | tee "$EVIDENCE/originals-check.log"
+      - name: Репетиция промышленного HTTPS и запуска восстановленной копии
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          VEQTA_NF_MODE: runtime
+          DB_USER: veqta_nf_runtime
+          DB_PASSWORD: nf-ci-ephemeral-runtime
+        run: |
+          set -euo pipefail
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get install --yes --no-install-recommends nginx
+          fi
+          bash tests/release_rehearsal.sh | tee "$EVIDENCE/release-rehearsal.log"
       - name: Нагрузочная проба после восстановления (только синтетические данные)
         if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
         env:
@@ -260,18 +272,6 @@ jobs:
         run: |
           set -o pipefail
           python manage.py shell < tests/workwear_load_probe.py | tee "$EVIDENCE/workwear-load-probe.jsonl"
-      - name: Репетиция промышленного HTTPS и запуска восстановленной копии
-        env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-          VEQTA_NF_MODE: runtime
-          DB_USER: veqta_nf_runtime
-          DB_PASSWORD: nf-ci-ephemeral-runtime
-        run: |
-          set -euo pipefail
-          if ! command -v nginx >/dev/null; then
-            sudo apt-get install --yes --no-install-recommends nginx
-          fi
-          bash tests/release_rehearsal.sh | tee "$EVIDENCE/release-rehearsal.log"
       - name: Сверка зависимостей с OSV
         run: |
           set +e

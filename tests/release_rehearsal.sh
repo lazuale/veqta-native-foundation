@@ -95,10 +95,14 @@ cmp "$dir/download" tests/fixtures/context-original.pdf
 test "$("${https[@]}" -o /dev/null -w '%{http_code}' "$url/private/originals/synthetic/0.pdf")" = 404
 "${https[@]}" --fail "$url/static/veqta/veqta.min.css" -o /dev/null
 echo 'PASS: restored NF, reverse proxy, verified TLS, HTTP redirect, security headers, CSRF, Secure/HttpOnly cookies, host rejection, static assets, authenticated byte-identical download'
-# Stop the candidate. The source database is still retained for first-release rollback.
+# First-release rollback: stop candidate, return the original DB identity,
+# then verify the original source archive under its original isolated profile.
 kill "$app_pid"
 wait "$app_pid" || true
 app_pid=
-docker exec "$PG_CONTAINER" psql -XAt -U postgres -d postgres -c "SELECT datname FROM pg_database WHERE datname IN ('veqta_nf', 'veqta_nf_source') ORDER BY 1" | tee "$EVIDENCE/release-databases.txt"
-grep -qx veqta_nf_source "$EVIDENCE/release-databases.txt"
-echo 'PASS: candidate stopped; source database retained separately (first release recovery, not version rollback)'
+docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+ALTER DATABASE veqta_nf RENAME TO veqta_nf_candidate;
+ALTER DATABASE veqta_nf_source RENAME TO veqta_nf;
+SQL
+VEQTA_NF_PROFILE=isolated python manage.py check_originals
+echo 'PASS: candidate stopped and original DB/archive switched back (first release recovery, not version rollback)'

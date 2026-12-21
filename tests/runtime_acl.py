@@ -28,7 +28,9 @@ with connection.cursor() as cursor:
                     table,
                     privilege,
                 )
-                print(f"{table}: {privilege} {'yes' if privilege in privileges else 'no'}")
+                print(
+                    f"{table}: {privilege} {'yes' if privilege in privileges else 'no'}"
+                )
     cursor.execute("SELECT pg_has_role(current_user, 'veqta_nf_migrator', 'MEMBER')")
     assert not cursor.fetchone()[0]
 print("PASS: runtime ACL for 10 protected relations and role membership")
