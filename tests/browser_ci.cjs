@@ -51,21 +51,31 @@ async function main() {
     const checkCharts = async () => {
       await page.waitForFunction(() => !!window.Chart?.getChart("control-trend"));
       await page.evaluate(() => document.fonts.ready);
-      for (const [id, keys] of [["control-directions", ["opened", "overdue"]],
-                                ["control-trend", ["registered", "completed"]]]) {
-        const actual = await page.evaluate(({id, keys}) => {
-          const element = document.getElementById(id);
-          const data = JSON.parse(document.getElementById(id + "-data").textContent);
-          const chart = Chart.getChart(element);
-          return {
-            expected: keys.map(key => data.map(row => row[key])),
-            drawn: chart.data.datasets.map(item => item.data),
-            visible: chart.width > 0 && chart.height > 0,
-            collapsed: !element.closest("section").querySelector("details").open
-          };
-        }, {id, keys});
-        assert.deepEqual(actual.drawn, actual.expected);
-        assert.ok(actual.visible && actual.collapsed);
+      const actual = await page.evaluate(() => {
+        const element = document.getElementById("control-trend");
+        const data = JSON.parse(document.getElementById("control-trend-data").textContent);
+        const chart = Chart.getChart(element);
+        return {
+          expected: ["registered", "completed"].map(key => data.map(row => row[key])),
+          drawn: chart.data.datasets.map(item => item.data),
+          visible: chart.width > 0 && chart.height > 0,
+          collapsed: !element.closest("section").querySelector("details").open
+        };
+      });
+      assert.deepEqual(actual.drawn, actual.expected);
+      assert.ok(actual.visible && actual.collapsed);
+      const directions = await page.locator("[data-direction-id]").evaluateAll(items => items.map(item => {
+        const progress = item.querySelector("[role=progressbar]");
+        return {
+          count: Number(progress.getAttribute("aria-valuenow")),
+          max: Number(progress.getAttribute("aria-valuemax")),
+          width: parseInt(progress.firstElementChild.style.width, 10),
+        };
+      }));
+      assert.ok(directions.length > 0);
+      for (const {count, max, width} of directions) {
+        assert.equal(max, directions[0].count);
+        assert.equal(width, Math.round(100 * count / max));
       }
     };
 
@@ -118,8 +128,8 @@ async function main() {
     fs.writeFileSync(path.join(evidence, "design-geometry.json"), JSON.stringify(designResults, null, 2));
     await go("/control/?direction=" + seed.direction);
     await checkCharts();
-    const filteredDirections = await page.evaluate(() => JSON.parse(document.getElementById("control-directions-data").textContent));
-    assert.deepEqual(filteredDirections.map(row => row.direction_id), [seed.direction]);
+    const filteredDirections = await page.locator("[data-direction-id]").evaluateAll(items => items.map(item => Number(item.dataset.directionId)));
+    assert.deepEqual(filteredDirections, [seed.direction]);
     await go("/control/?direction=invalid");
     assert.equal(await page.locator("#control-trend").count(), 0);
     console.log("PASS local Chart.js, dataset parity, four viewports, filtered and invalid control");

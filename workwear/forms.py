@@ -177,7 +177,10 @@ class RegistryFilter(StyledForm, forms.Form):
         required=False,
         max_length=200,
         widget=forms.TextInput(
-            attrs={"placeholder": "Сотрудник, табельный номер или № заявки"}
+            attrs={
+                "type": "search",
+                "placeholder": "Сотрудник, табельный номер или № заявки",
+            }
         ),
     )
 

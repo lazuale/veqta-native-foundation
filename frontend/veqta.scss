@@ -22,6 +22,19 @@
 @import "bootstrap/scss/tables";
 @import "bootstrap/scss/forms";
 @import "bootstrap/scss/buttons";
+
+// Варианты из референса генерирует штатный миксин Bootstrap.
+.btn-primary {
+  @include button-variant($primary, $primary, $white,
+    $veqta-primary-hover, $veqta-primary-hover, $white,
+    $link-hover-color, $link-hover-color, $white);
+}
+.btn-outline-secondary {
+  @include button-variant(transparent, $veqta-outline-border, $body-color,
+    $body-secondary-bg, $veqta-outline-hover-border, $body-color,
+    $body-secondary-bg, $veqta-outline-hover-border, $body-color,
+    transparent, $secondary, $secondary);
+}
 @import "bootstrap/scss/transitions";
 @import "bootstrap/scss/dropdown";
 @import "bootstrap/scss/button-group";

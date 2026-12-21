@@ -28,6 +28,9 @@ $utilities: map.merge($utilities, (
   "padding-x": map.merge(map.get($utilities, "padding-x"), (
     values: map.merge($spacers, (shell: clamp(20px, 2.4vw, 36px)))
   )),
+  "table-heading-background": (property: background-color, class: bg, values: (
+    table-heading: $veqta-table-heading-bg
+  )),
   "font-variant-numeric": (property: font-variant-numeric, class: font-numerals, values: (tabular: tabular-nums)),
   "letter-spacing": (property: letter-spacing, class: tracking, values: (tight: -.025em, wide: .04em)),
   "flex-basis": (property: flex-basis, class: basis, values: (14rem: 14rem, 20rem: 20rem)),

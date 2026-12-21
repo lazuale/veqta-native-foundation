@@ -77,7 +77,9 @@ class DocumentFilter(FilterForm):
         label="Поиск",
         required=False,
         max_length=200,
-        widget=forms.TextInput(attrs={"placeholder": "Название или имя файла"}),
+        widget=forms.TextInput(
+            attrs={"type": "search", "placeholder": "Название или имя файла"}
+        ),
     )
     sort = forms.ChoiceField(
         label="Сортировка",

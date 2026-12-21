@@ -1,14 +1,24 @@
 """ORM-выборки работ: базовая загрузка, поиск и фильтры реестра."""
 
-from django.db.models import Exists, OuterRef, Q, Value
-from django.db.models.functions import Concat
+from datetime import datetime, time, timedelta
+
+from django.db.models import Count, Exists, F, OuterRef, Q, Value
+from django.db.models.functions import Concat, TruncDate
 from django.utils import timezone
 
 from documents.access import can_read_document
 from documents.models import Document
 from documents.queries import document_match
 
-from .models import Request, RequestStatus, Work, WorkDocument, WorkEntry, WorkStatus
+from .models import (
+    Request,
+    RequestStatus,
+    Work,
+    WorkDocument,
+    WorkEntry,
+    WorkKind,
+    WorkStatus,
+)
 
 
 def work_queryset():
@@ -96,3 +106,120 @@ def work_filters(qs, data, user):
     if data.get("q"):
         qs = work_search(qs, data["q"], can_read_document(user))
     return qs.distinct()
+
+
+def control_charts(base, opened, today):
+    """Три агрегата по той же выборке работ; дни считаются в местном времени."""
+    directions = list(
+        opened.order_by()
+        .values("direction_id", name=F("direction__name"))
+        .annotate(
+            opened=Count("pk", distinct=True),
+            overdue=Count("pk", filter=Q(due_date__lt=today), distinct=True),
+        )
+        .order_by("-opened", "name", "direction_id")
+    )
+    first = today - timedelta(days=13)
+    zone = timezone.get_current_timezone()
+    start = datetime.combine(first, time.min, tzinfo=zone)
+    end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=zone)
+    registered = dict(
+        base.filter(created_at__gte=start, created_at__lt=end)
+        .order_by()
+        .annotate(day=TruncDate("created_at", tzinfo=zone))
+        .values("day")
+        .annotate(total=Count("pk", distinct=True))
+        .values_list("day", "total")
+    )
+    # Завершения — записанные факты, включая повторные после возобновления.
+    completed = dict(
+        WorkEntry.objects.filter(
+            work__in=base,
+            kind=WorkKind.COMPLETED,
+            recorded_at__gte=start,
+            recorded_at__lt=end,
+        )
+        .order_by()
+        .annotate(day=TruncDate("recorded_at", tzinfo=zone))
+        .values("day")
+        .annotate(total=Count("pk"))
+        .values_list("day", "total")
+    )
+    days = [first + timedelta(days=i) for i in range(14)]
+    return directions, [
+        {
+            "day": day.isoformat(),
+            "label": day.strftime("%d.%m"),
+            "registered": registered.get(day, 0),
+            "completed": completed.get(day, 0),
+        }
+        for day in days
+    ]
+
+
+def control_data(filters, now, selected):
+    """Сводка и детализация контроля в одной области фильтрации."""
+    today = timezone.localdate(now)
+    base = Work.objects.all()
+    params = {}
+    if filters is not None:
+        for field in ("direction", "organization", "assignee"):
+            value = filters.get(field)
+            if value:
+                base = base.filter(
+                    **{"organizations" if field == "organization" else field: value}
+                )
+                params[field] = value.pk
+    else:
+        base = base.none()
+    base = base.distinct()
+    opened = base.filter(status=WorkStatus.OPEN)
+    pending = Request.objects.filter(status=RequestStatus.PENDING, work__in=opened)
+
+    # Две независимые агрегации: запросы не умножают количество работ.
+    is_open = Q(status=WorkStatus.OPEN)
+    work_counts = base.aggregate(
+        opened=Count("pk", filter=is_open),
+        unassigned=Count("pk", filter=is_open & Q(assignee__isnull=True)),
+        overdue=Count("pk", filter=is_open & Q(due_date__lt=today)),
+        today=Count("pk", filter=is_open & Q(due_date=today)),
+        attention=Count("pk", filter=is_open & Q(next_check_at__lte=now)),
+        no_due=Count("pk", filter=is_open & Q(due_date__isnull=True)),
+        completed=Count("pk", filter=Q(status=WorkStatus.COMPLETED)),
+    )
+    request_counts = pending.aggregate(
+        total=Count("pk"),
+        overdue=Count("pk", filter=Q(due_date__lt=today)),
+        today=Count("pk", filter=Q(due_date=today)),
+        attention=Count("pk", filter=Q(next_check_at__lte=now)),
+    )
+    request_qs = pending.select_related(
+        "work__direction", "work__operation_kind", "work__assignee"
+    ).prefetch_related("work__organizations", "work__sites")
+    if selected == "overdue":
+        request_qs = request_qs.filter(due_date__lt=today)
+    elif selected == "today":
+        request_qs = request_qs.filter(due_date=today)
+    elif selected == "attention":
+        request_qs = request_qs.filter(next_check_at__lte=now)
+    directions, trend = (
+        control_charts(base, opened, today) if filters is not None else ([], [])
+    )
+    overdue_works = (
+        opened.filter(due_date__lt=today)
+        .select_related("assignee", "direction", "operation_kind")
+        .prefetch_related("organizations", "sites")
+        .order_by("due_date", "pk")[:10]
+        if work_counts["overdue"]
+        else []
+    )
+    return {
+        "params": params,
+        "work_counts": work_counts,
+        "request_counts": request_counts,
+        "control_date": today,
+        "overdue_works": overdue_works,
+        "direction_rows": directions,
+        "trend_rows": trend,
+        "requests": request_qs.order_by("due_date", "pk"),
+    }

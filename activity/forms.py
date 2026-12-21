@@ -422,7 +422,9 @@ class WorkFilter(FilterForm):
         label="Поиск",
         required=False,
         max_length=200,
-        widget=forms.TextInput(attrs={"placeholder": "Название, организация, участок"}),
+        widget=forms.TextInput(
+            attrs={"type": "search", "placeholder": "Название, организация, участок"}
+        ),
     )
     sort = forms.ChoiceField(
         label="Сортировка",

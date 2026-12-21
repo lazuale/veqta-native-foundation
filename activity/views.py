@@ -1,19 +1,16 @@
 """Представления чтения: реестры работ и документов, карточки и контроль."""
 
-from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import (
     Case,
-    Count,
     F,
     IntegerField,
     Q,
     Value,
     When,
 )
-from django.db.models.functions import TruncDate
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -30,14 +27,11 @@ from .forms import ControlFilter, WorkFilter
 from .history import lifecycle_anchor
 from .models import (
     Priority,
-    Request,
     RequestStatus,
-    Work,
-    WorkEntry,
     WorkKind,
     WorkStatus,
 )
-from .queries import work_filters, work_queryset
+from .queries import control_data, work_filters, work_queryset
 from .view_helpers import change_lines
 
 
@@ -203,55 +197,6 @@ def document_detail(request, pk):
     )
 
 
-def control_charts(base, opened, today):
-    """Три агрегата по той же выборке работ; дни считаются в местном времени."""
-    directions = list(
-        opened.order_by()
-        .values("direction_id", name=F("direction__name"))
-        .annotate(
-            opened=Count("pk", distinct=True),
-            overdue=Count("pk", filter=Q(due_date__lt=today), distinct=True),
-        )
-        .order_by("-opened", "name", "direction_id")
-    )
-    first = today - timedelta(days=13)
-    zone = timezone.get_current_timezone()
-    start = datetime.combine(first, time.min, tzinfo=zone)
-    end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=zone)
-    registered = dict(
-        base.filter(created_at__gte=start, created_at__lt=end)
-        .order_by()
-        .annotate(day=TruncDate("created_at", tzinfo=zone))
-        .values("day")
-        .annotate(total=Count("pk", distinct=True))
-        .values_list("day", "total")
-    )
-    # Завершения — записанные факты, включая повторные после возобновления.
-    completed = dict(
-        WorkEntry.objects.filter(
-            work__in=base,
-            kind=WorkKind.COMPLETED,
-            recorded_at__gte=start,
-            recorded_at__lt=end,
-        )
-        .order_by()
-        .annotate(day=TruncDate("recorded_at", tzinfo=zone))
-        .values("day")
-        .annotate(total=Count("pk"))
-        .values_list("day", "total")
-    )
-    days = [first + timedelta(days=i) for i in range(14)]
-    return directions, [
-        {
-            "day": day.isoformat(),
-            "label": day.strftime("%d.%m"),
-            "registered": registered.get(day, 0),
-            "completed": completed.get(day, 0),
-        }
-        for day in days
-    ]
-
-
 @login_required
 @require_GET
 def control(request):
@@ -260,23 +205,16 @@ def control(request):
         can_read_work(request.user) and request.user.has_perm("activity.read_control")
     )
     now = timezone.now()
-    today = timezone.localdate(now)
     form = ControlFilter(request.GET)
-    base = Work.objects.all()
-    params = {}
-    if form.is_valid():
-        for field in ("direction", "organization", "assignee"):
-            value = form.cleaned_data.get(field)
-            if value:
-                base = base.filter(
-                    **{"organizations" if field == "organization" else field: value}
-                )
-                params[field] = value.pk
-    else:
-        base = base.none()
-    base = base.distinct()
-    opened = base.filter(status=WorkStatus.OPEN)
-    pending = Request.objects.filter(status=RequestStatus.PENDING, work__in=opened)
+    scope_names = ("pending", "overdue", "today", "attention")
+    selected = request.GET.get("requests", "pending")
+    if selected not in scope_names:
+        raise Http404
+    data = control_data(form.cleaned_data if form.is_valid() else None, now, selected)
+    params = data.pop("params")
+    work_counts = data.pop("work_counts")
+    request_counts = data.pop("request_counts")
+    request_qs = data.pop("requests")
 
     def work_link(**kwargs):
         return "?" + urlencode({"scope": "all", **params, **kwargs})
@@ -284,23 +222,6 @@ def control(request):
     def request_link(scope):
         return "?" + urlencode({**params, "requests": scope})
 
-    # Две независимые агрегации: запросы не умножают количество работ.
-    is_open = Q(status=WorkStatus.OPEN)
-    work_counts = base.aggregate(
-        opened=Count("pk", filter=is_open),
-        unassigned=Count("pk", filter=is_open & Q(assignee__isnull=True)),
-        overdue=Count("pk", filter=is_open & Q(due_date__lt=today)),
-        today=Count("pk", filter=is_open & Q(due_date=today)),
-        attention=Count("pk", filter=is_open & Q(next_check_at__lte=now)),
-        no_due=Count("pk", filter=is_open & Q(due_date__isnull=True)),
-        completed=Count("pk", filter=Q(status=WorkStatus.COMPLETED)),
-    )
-    request_counts = pending.aggregate(
-        total=Count("pk"),
-        overdue=Count("pk", filter=Q(due_date__lt=today)),
-        today=Count("pk", filter=Q(due_date=today)),
-        attention=Count("pk", filter=Q(next_check_at__lte=now)),
-    )
     counts = [
         ("Открытые", work_counts["opened"], work_link(status="open")),
         ("Не назначены", work_counts["unassigned"], work_link(focus="unassigned")),
@@ -316,46 +237,18 @@ def control(request):
         ("Срок сегодня", request_counts["today"], request_link("today")),
         ("Требуют внимания", request_counts["attention"], request_link("attention")),
     ]
-    selected = request.GET.get("requests", "pending")
-    request_qs = pending.select_related(
-        "work__direction", "work__operation_kind", "work__assignee"
-    ).prefetch_related("work__organizations", "work__sites")
-    if selected == "overdue":
-        request_qs = request_qs.filter(due_date__lt=today)
-    elif selected == "today":
-        request_qs = request_qs.filter(due_date=today)
-    elif selected == "attention":
-        request_qs = request_qs.filter(next_check_at__lte=now)
-    elif selected != "pending":
-        raise Http404
-    directions, trend = (
-        control_charts(base, opened, today) if form.is_valid() else ([], [])
-    )
-    overdue_works = (
-        opened.filter(due_date__lt=today)
-        .select_related("assignee", "direction", "operation_kind")
-        .prefetch_related("organizations", "sites")
-        .order_by("due_date", "pk")[:10]
-        if work_counts["overdue"]
-        else []
-    )
     return render(
         request,
         "activity/control.html",
         {
             "form": form,
             "counts": counts,
-            "control_date": today,
-            "overdue_works": overdue_works,
+            **data,
             "overdue_url": work_link(focus="overdue"),
-            "direction_rows": directions,
-            "trend_rows": trend,
             "scopes": [
                 (label, count, query, scope == selected)
-                for (label, count, query), scope in zip(
-                    scopes, ("pending", "overdue", "today", "attention")
-                )
+                for (label, count, query), scope in zip(scopes, scope_names)
             ],
-            **page_context(request, request_qs.order_by("due_date", "pk")),
+            **page_context(request, request_qs),
         },
     )

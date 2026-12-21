@@ -3,19 +3,30 @@
     <section class="card h-100">
       <header class="card-header">
         <h2 class="mb-1">
-          Открытые работы по направлениям
+          Работы по направлениям
         </h2>
         <p class="small text-body-secondary mb-0">
-          Просроченные входят в число открытых.
+          Открытые работы, включая просроченные
         </p>
       </header>
       <div class="card-body">
         {% if direction_rows %}
-          <div class="control-chart h-255px min-w-0 position-relative mb-2" hidden>
-            <canvas id="control-directions" role="img" aria-label="Открытые и просроченные работы по направлениям"></canvas>
-          </div>
-      {{ direction_rows|json_script:"control-directions-data" }}
-          <details open>
+          {% with maximum=direction_rows.0.opened %}
+            <ul class="list-unstyled mb-2" aria-label="Открытые работы по направлениям">
+              {% for row in direction_rows %}
+                <li class="mb-3" data-direction-id="{{ row.direction_id }}">
+                  <div class="d-flex justify-content-between gap-2 small mb-1">
+                    <span>{{ row.name }}</span>
+                    <span>{{ row.opened }}</span>
+                  </div>
+                  <div class="progress" role="progressbar" aria-label="{{ row.name }}: открыто работ" aria-valuemin="0" aria-valuemax="{{ maximum }}" aria-valuenow="{{ row.opened }}">
+                    <div class="progress-bar" style="width: {% widthratio row.opened maximum 100 %}%"></div>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          {% endwith %}
+          <details>
             <summary class="small text-secondary">
               Данные по направлениям
             </summary>
