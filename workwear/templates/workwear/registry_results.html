@@ -1,4 +1,4 @@
-<section class="d-flex flex-grow-1 min-h-0" id="workwear-results">
+<section class="d-flex min-h-0" id="workwear-results">
   <div class="card w-100 min-h-0 overflow-hidden">
     <form method="get"
           action="{% url 'workwear:registry' %}"
@@ -10,13 +10,13 @@
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select"
           hx-sync="#workwear-results:replace"
           class="filter-panel flex-shrink-0 border-bottom p-3">
-      <div class="d-flex flex-wrap gap-2 align-items-center">
+      <div class="d-flex flex-wrap gap-2">
         <div class="flex-grow-1 basis-14rem min-w-0">
           <label class="visually-hidden" for="{{ form.q.id_for_label }}">
             {{ form.q.label }}
           </label>
           <div class="input-group">
-            <span class="input-group-text bg-white text-body-secondary">
+            <span class="input-group-text bg-white border-end-0">
               {% include "components/icon.html" with name="search" only %}
             </span>{{ form.q }}
           </div>
@@ -39,7 +39,7 @@
           </button>
         </div>
         <div class="col-auto">
-          <a class="btn btn-link" href="{% url 'workwear:registry' %}">Сбросить</a>
+          <a class="btn btn-text" href="{% url 'workwear:registry' %}">Сбросить</a>
         </div>
       </div>
       {% if form.errors %}
@@ -51,7 +51,7 @@
 
     <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto">
       {% if page.object_list %}
-        <table class="table table-sm table-hover mb-0">
+        <table class="table table-hover align-middle mb-0">
           <thead class="sticky-top z-1">
             <tr>
               <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
@@ -78,7 +78,7 @@
             {% for req in page %}
               <tr>
                 <td>
-                  <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'workwear:detail' req.pk %}">№ {{ req.pk }}</a>
+                  <a class="record-link" href="{% url 'workwear:detail' req.pk %}">№ {{ req.pk }}</a>
                 </td>
                 <td>
                   {{ req.organization }}
@@ -94,9 +94,9 @@
                 </td>
                 <td>
                   {% if req.registered %}
-                    <span class="badge lh-sm text-wrap text-start bg-success-subtle text-success-emphasis">Зарегистрирована</span>
+                    <span class="badge text-wrap text-start bg-success-subtle text-success-emphasis">Зарегистрирована</span>
                   {% else %}
-                    <span class="badge lh-sm text-wrap text-start bg-body-secondary text-body-secondary">Черновик</span>
+                    <span class="badge text-wrap text-start bg-body-secondary text-body-secondary">Черновик</span>
                   {% endif %}
                 </td>
               </tr>
@@ -106,8 +106,8 @@
       {% else %}
         <div class="text-center py-5 px-3">
           <div class="fw-medium mb-1">Заявки не найдены</div>
-          <p class="small text-body-secondary">Измените условия поиска.</p>
-          <a class="btn btn-outline-secondary btn-sm" href="{% url 'workwear:registry' %}">Сбросить фильтры</a>
+          <div class="small text-body-secondary mb-3">Измените условия поиска.</div>
+          <a class="btn btn-outline-secondary" href="{% url 'workwear:registry' %}">Сбросить фильтры</a>
         </div>
       {% endif %}
     </div>

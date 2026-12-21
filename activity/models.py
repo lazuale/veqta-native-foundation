@@ -146,6 +146,19 @@ class Work(models.Model):
             self.period_end,
         )
 
+    @property
+    def registry_name(self):
+        """Компактная строка реестра: период отображается отдельной строкой."""
+        return work_name(
+            self.operation_kind,
+            self.direction,
+            self.organizations.all(),
+            self.sites.all(),
+            self.period_start,
+            self.period_end,
+            registry=True,
+        )
+
     def __str__(self):
         return self.display_name
 

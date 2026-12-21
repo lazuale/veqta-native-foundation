@@ -1,0 +1,56 @@
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import TestCase
+
+from activity.naming import work_name
+from shared.presentation import work_count_label
+from shared.staticfiles import VersionedStaticFilesStorage
+
+
+class PresentationTests(TestCase):
+    def test_work_count(self):
+        for count, label in (
+            (0, "0 работ"),
+            (1, "1 работа"),
+            (2, "2 работы"),
+            (5, "5 работ"),
+            (11, "11 работ"),
+            (21, "21 работа"),
+            (114, "114 работ"),
+            (122, "122 работы"),
+        ):
+            with self.subTest(count=count):
+                self.assertEqual(work_count_label(count), label)
+
+    def test_registry_name_does_not_duplicate_period(self):
+        args = (
+            SimpleNamespace(name="Сверка"),
+            SimpleNamespace(name="ГСМ"),
+            [SimpleNamespace(name="АВМ")],
+            [SimpleNamespace(name="Хорино")],
+            date(2026, 12, 1),
+            date(2026, 12, 31),
+        )
+        self.assertEqual(work_name(*args), "Сверка ГСМ — АВМ — Хорино — 12.2026")
+        self.assertEqual(work_name(*args, registry=True), "Сверка · ГСМ — АВМ — Хорино")
+
+    def test_asset_identity_changes_between_releases(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "first").mkdir()
+            (root / "second").mkdir()
+            (root / "first" / "ui.css").write_bytes(b"first")
+            (root / "second" / "ui.css").write_bytes(b"second")
+            first = VersionedStaticFilesStorage(
+                location=root / "first", base_url="/static/"
+            )
+            second = VersionedStaticFilesStorage(
+                location=root / "second", base_url="/static/"
+            )
+            self.assertRegex(
+                first.url("ui.css"), r"^/static/ui[.]css[?]v=[0-9a-f]{16}$"
+            )
+            self.assertEqual(first.url("ui.css"), first.url("ui.css"))
+            self.assertNotEqual(first.url("ui.css"), second.url("ui.css"))

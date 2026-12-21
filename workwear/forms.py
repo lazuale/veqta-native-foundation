@@ -180,6 +180,7 @@ class RegistryFilter(StyledForm, forms.Form):
             attrs={
                 "type": "search",
                 "placeholder": "Сотрудник, табельный номер или № заявки",
+                "class": "form-control border-start-0",
             }
         ),
     )

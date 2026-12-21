@@ -79,7 +79,7 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 test "$("${http[@]}" -o /dev/null -w '%{http_code}' http://nf-ci.test:8768/login/)" = 308
-"${https[@]}" --fail -D "$dir/headers" -c "$dir/cookies" "$url/login/" -o /dev/null
+"${https[@]}" --fail -D "$dir/headers" -c "$dir/cookies" "$url/login/" -o "$dir/login.html"
 grep -qi '^strict-transport-security: max-age=300' "$dir/headers"
 grep -i '^set-cookie: veqta_dev_csrf=' "$dir/headers" | grep -qi '; Secure'
 csrf=$(awk '$6=="veqta_dev_csrf"{print $7}' "$dir/cookies")
@@ -93,7 +93,14 @@ grep -i '^set-cookie: veqta_dev_session=' "$dir/login-headers" | grep -qi '; Htt
 cmp "$dir/download" tests/fixtures/context-original.pdf
 # Private archive is neither static nor a public MEDIA alias.
 test "$("${https[@]}" -o /dev/null -w '%{http_code}' "$url/private/originals/synthetic/0.pdf")" = 404
-"${https[@]}" --fail "$url/static/veqta/veqta.min.css" -o /dev/null
+# Validate the actual cache-busted URLs emitted by the production template.
+for asset in veqta.min.css ui.js; do
+    digest=$(sha256sum "staticfiles/veqta/$asset" | cut -c1-16)
+    asset_url="/static/veqta/$asset?v=$digest"
+    grep -Fq "$asset_url" "$dir/login.html"
+    "${https[@]}" --fail "$url$asset_url" -o "$dir/static-asset"
+    cmp "$dir/static-asset" "staticfiles/veqta/$asset"
+done
 echo 'PASS: restored NF, reverse proxy, verified TLS, HTTP redirect, security headers, CSRF, Secure/HttpOnly cookies, host rejection, static assets, authenticated byte-identical download'
 # First-release rollback: stop candidate, return the original DB identity,
 # then verify the original source archive under its original isolated profile.

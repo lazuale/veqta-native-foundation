@@ -1,14 +1,14 @@
-<section class="d-flex flex-grow-1 min-h-0" id="work-results">
+<section class="d-flex min-h-0" id="work-results">
   <div class="card w-100 min-h-0 overflow-hidden">
-    <div class="d-flex align-items-center flex-wrap gap-3 px-3 border-bottom flex-shrink-0">
-      <nav class="nav nav-underline" aria-label="Область работ">
+    <div class="d-flex align-items-center gap-3 px-3 tabs-line flex-shrink-0">
+      <nav class="nav nav-pills gap-4" aria-label="Область работ">
         {% for value,label in form.scope.field.choices %}
           {% if value == "mine" and form.focus.value == "unassigned" %}
 {% querystring scope=value focus=None page=None as query %}
           {% else %}
 {% querystring scope=value page=None as query %}
           {% endif %}
-          <a class="nav-link fw-medium{% if form.scope.value == value %} active{% endif %}"
+          <a class="nav-link{% if form.scope.value == value %} active{% endif %}"
              {% if form.scope.value == value %} aria-current="true"{% endif %}
              href="{{ query }}"
              hx-get="{{ query }}"
@@ -17,9 +17,9 @@
              hx-push-url="true">{{ label }}</a>
         {% endfor %}
       </nav>
-      <span class="small text-body-secondary ms-auto" role="status">Найдено: {{ page.paginator.count }}</span>
+      <span class="small text-body-secondary ms-auto" role="status">{{ work_count }}</span>
     </div>
-    <form class="filter-panel flex-shrink-0 border-bottom"
+    <form class="filter-panel flex-shrink-0"
           method="get"
           action="{% url 'activity:work_list' %}"
           hx-get="{% url 'activity:work_list' %}"
@@ -31,13 +31,13 @@
           hx-sync="#work-results:replace">
       <input type="hidden" name="scope" value="{{ form.scope.value|default:'mine' }}">
       <input type="hidden" name="focus" value="{{ form.focus.value|default:'' }}">
-      <div class="d-flex flex-wrap gap-2 align-items-center p-3">
+      <div class="d-flex flex-wrap gap-2 border-bottom p-3">
         <div class="flex-grow-1 basis-14rem min-w-0">
           <label for="{{ form.q.id_for_label }}" class="visually-hidden">
             Поиск
           </label>
           <div class="input-group">
-            <span class="input-group-text text-body-secondary">
+            <span class="input-group-text bg-white border-end-0">
               {% include "components/icon.html" with name="search" only %}
             </span>{{ form.q }}
           </div>
@@ -70,13 +70,10 @@
             Найти
           </button>
         </div>
-        <div class="col-auto">
-          <a class="btn btn-link" href="{% url 'activity:work_list' %}">Сбросить</a>
-        </div>
       </div>
-      <div data-collapse-fallback class="{% if form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
+      <div data-collapse-fallback class="border-bottom{% if form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
            id="work-filters">
-        <div class="px-3 pb-3">
+        <div class="px-3 pt-3">
           <div class="row g-2">
             {% for field in form %}
               {% if field.name != 'sort' and field.name != 'q' and field.name != 'scope' and field.name != 'status' and field.name != 'focus' %}
@@ -90,6 +87,10 @@
             {% endfor %}
           </div>
         </div>
+        <div class="px-3 pb-3 d-flex gap-2">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Применить</button>
+          <a class="btn btn-text btn-sm" href="{% url 'activity:work_list' %}">Сбросить</a>
+        </div>
       </div>
       {% if form.errors %}
         <div class="text-danger" role="alert">
@@ -98,7 +99,7 @@
       {% endif %}
 
     </form>
-    <nav class="nav nav-pills flex-shrink-0 gap-1 px-3 py-2 border-bottom small" aria-label="Быстрые фильтры">
+    <nav class="d-flex flex-wrap align-items-center flex-shrink-0 gap-1 px-3 py-2 border-bottom" aria-label="Быстрые фильтры">
       {% for value,label in form.focus.field.choices %}
         {% if value == 'unassigned' %}
 {% querystring focus=value scope="all" status="open" assignee=None page=None as query %}
@@ -107,7 +108,7 @@
         {% else %}
 {% querystring focus=None page=None as query %}
         {% endif %}
-        <a class="nav-link{% if value == 'overdue' %} text-danger-emphasis{% elif value == 'waiting' %} text-warning-emphasis{% endif %}{% if form.focus.value|default:'' == value %} active{% endif %}"
+        <a class="btn btn-text btn-sm{% if value == 'overdue' %} text-danger-emphasis{% elif value == 'waiting' %} text-warning-emphasis{% endif %}{% if form.focus.value|default:'' == value %} active bg-body-secondary{% endif %}"
            {% if form.focus.value|default:'' == value %} aria-current="true"{% endif %}
            href="{{ query }}"
            hx-get="{{ query }}"
@@ -125,23 +126,23 @@
 
     <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto">
       {% if page.object_list %}
-        <table class="table table-sm table-hover mb-0">
+        <table class="table table-hover align-middle mb-0">
           <thead class="sticky-top z-1">
             <tr>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-42">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Работа
               </th>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-16">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Ответственный
               </th>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-14">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Состояние
               </th>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-14">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Приоритет
               </th>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-14">
-                Срок / контроль
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
+                Срок
               </th>
             </tr>
           </thead>
@@ -149,7 +150,7 @@
             {% for work in page %}
               <tr>
                 <td>
-                  <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'activity:work_detail' work.pk %}?return={{ return_url|urlencode }}">{{ work.display_name }}</a>
+                  <a class="record-link" href="{% url 'activity:work_detail' work.pk %}?return={{ return_url|urlencode }}">{{ work.registry_name }}</a>
                   {% if work.period_start and work.period_end %}
                     <div class="small text-body-secondary">
                       {{ work.period_start|date:"d.m.Y" }} – {{ work.period_end|date:"d.m.Y" }}
@@ -177,12 +178,12 @@
                   {% if work.assignee %}
                     {{ work.assignee.get_full_name|default:work.assignee.username }}
                   {% else %}
-                    <span class="text-body-secondary">Не назначен</span>
+                    Не назначен
                   {% endif %}
                 </td>
                 <td>
                   {% if work.waiting %}
-                    <span class="badge lh-sm text-wrap text-start text-warning-emphasis bg-warning-subtle">Ожидает ответ</span>
+                    <span class="badge text-wrap text-start text-warning-emphasis bg-warning-subtle">Ожидает ответ</span>
                   {% else %}
                     {% include "activity/work_status.html" %}
                   {% endif %}
@@ -193,18 +194,18 @@
                   {% elif work.priority == "high" %}
                     <span class="text-warning-emphasis">{{ work.get_priority_display }}</span>
                   {% else %}
-                    {{ work.get_priority_display }}
+                    <span class="text-body-secondary">{{ work.get_priority_display }}</span>
                   {% endif %}
                 </td>
                 <td>
                   {% if work.due_date %}
                     {{ work.due_date|date:"d.m.Y" }}
                     {% if work.status == 'open' and work.due_date < today %}
-                      <div class="text-danger small">
+                      <div class="text-danger-emphasis small">
                         Просрочено
                       </div>
                     {% elif work.status == 'open' and work.due_date == today %}
-                      <div class="small">
+                      <div class="small text-warning-emphasis">
                         Сегодня
                       </div>
                     {% endif %}
@@ -223,9 +224,9 @@
         </table>
       {% else %}
         <div class="text-center py-5 px-3">
-          <div class="fw-medium mb-1">Работ не найдено</div>
-          <p class="small text-body-secondary">Измените условия поиска.</p>
-          <a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_list' %}">Сбросить фильтры</a>
+          <div class="fw-medium mb-1">Ничего не найдено</div>
+          <div class="small text-body-secondary mb-3">Измените условия поиска.</div>
+          <a class="btn btn-outline-secondary" href="{% url 'activity:work_list' %}">Сбросить фильтры</a>
         </div>
       {% endif %}
     </div>

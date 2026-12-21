@@ -1,4 +1,4 @@
-<section class="d-flex flex-grow-1 min-h-0" id="document-results">
+<section class="d-flex min-h-0" id="document-results">
   <div class="card w-100 min-h-0 overflow-hidden">
     <form method="get"
           action="{% url 'documents:document_list' %}"
@@ -9,14 +9,14 @@
           hx-indicator="#document-results-loading"
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select"
           hx-sync="#document-results:replace"
-          class="filter-panel flex-shrink-0 border-bottom p-3">
-      <div class="d-flex flex-wrap gap-2 align-items-center">
+          class="filter-panel flex-shrink-0">
+      <div class="d-flex flex-wrap gap-2 border-bottom p-3">
         <div class="flex-grow-1 basis-14rem min-w-0">
           <label class="visually-hidden" for="{{ form.q.id_for_label }}">
             Поиск
           </label>
           <div class="input-group">
-            <span class="input-group-text text-body-secondary">
+            <span class="input-group-text bg-white border-end-0">
               {% include "components/icon.html" with name="search" only %}
             </span>{{ form.q }}
           </div>
@@ -49,13 +49,11 @@
             Найти
           </button>
         </div>
-        <div class="col-auto">
-          <a class="btn btn-link" href="{% url 'documents:document_list' %}">Сбросить</a>
-        </div>
       </div>
-      <div data-collapse-fallback class="{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
+      <div data-collapse-fallback class="border-bottom{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
            id="document-filters">
-        <div class="row g-2 mt-1">
+        <div class="px-3 pt-3">
+          <div class="row g-2">
           {% for field in form %}
             {% if field.name != 'sort' and field.name != 'q' and field.name != 'document_kind' %}
               <div class="col-sm-6 col-xl-3">
@@ -66,6 +64,11 @@
               </div>
             {% endif %}
           {% endfor %}
+          </div>
+        </div>
+        <div class="px-3 pb-3 d-flex gap-2">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Применить</button>
+          <a class="btn btn-text btn-sm" href="{% url 'documents:document_list' %}">Сбросить</a>
         </div>
       </div>
       {% if form.errors %}
@@ -78,22 +81,22 @@
 
     <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto">
       {% if page.object_list %}
-        <table class="table table-sm table-hover mb-0">
+        <table class="table table-hover align-middle mb-0">
           <thead class="sticky-top z-1">
             <tr>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-42">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Документ
               </th>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-13">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Дата оригинала
               </th>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-17">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Регистрация
               </th>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-12">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Редакция
               </th>
-              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading w-16">
+              <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Оригинал
               </th>
             </tr>
@@ -105,7 +108,7 @@
                   <div class="d-flex align-items-center gap-2">
                     {% include "components/icon.html" with name="file-text" only %}
                     <div class="min-w-0">
-                      <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'documents:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{{ doc.display_name }}</a>
+                      <a class="record-link" href="{% url 'documents:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{{ doc.display_name }}</a>
                       <div class="small text-body-secondary">{{ doc.original_name }}</div>
                     </div>
                   </div>
@@ -115,13 +118,13 @@
                 </td>
                 <td>
                   {{ doc.registered_at|date:"d.m.Y" }}
-                  <div class="small">
+                  <div class="small text-body-secondary">
                     {{ doc.registrar.get_full_name|default:doc.registrar.username }}
                   </div>
                 </td>
                 <td>
                   {% if doc.supersedes_id %}
-                    <span class="badge lh-sm bg-body-secondary">Редакция</span>
+                    <span class="badge bg-body-secondary">Редакция</span>
                   {% else %}
                     —
                   {% endif %}
@@ -129,7 +132,7 @@
                 <td>
                   <div class="d-flex align-items-center flex-wrap gap-1">
                     {% include "documents/preview_link.html" with original=doc compact=True icon_only=True %}
-                    <a class="btn btn-link btn-sm w-34px p-0 d-inline-grid align-items-center" href="{% url 'documents:document_download' doc.pk %}" aria-label="Скачать {{ doc.display_name }}" title="Скачать оригинал">
+                    <a class="btn btn-text btn-sm w-34px p-0 d-inline-grid align-items-center" href="{% url 'documents:document_download' doc.pk %}" aria-label="Скачать {{ doc.display_name }}" title="Скачать оригинал">
                       {% include "components/icon.html" with name="download" only %}
                     </a>
                   </div>
@@ -140,9 +143,9 @@
         </table>
       {% else %}
         <div class="text-center py-5 px-3">
-          <div class="fw-medium mb-1">Документы не найдены</div>
-          <p class="small text-body-secondary">Измените условия поиска.</p>
-          <a class="btn btn-outline-secondary btn-sm" href="{% url 'documents:document_list' %}">Сбросить фильтры</a>
+          <div class="fw-medium mb-1">Ничего не найдено</div>
+          <div class="small text-body-secondary mb-3">Измените запрос.</div>
+          <a class="btn btn-outline-secondary" href="{% url 'documents:document_list' %}">Сбросить фильтры</a>
         </div>
       {% endif %}
     </div>
