@@ -1,6 +1,6 @@
-<section class="d-flex flex-grow-1" id="work-results">
-  <div class="card w-100">
-    <nav class="nav nav-underline border-bottom px-3" aria-label="Область работ">
+<section class="d-flex flex-grow-1 min-h-0" id="work-results">
+  <div class="card w-100 min-h-0">
+    <nav class="nav nav-underline flex-shrink-0 border-bottom px-3" aria-label="Область работ">
       {% for value,label in form.scope.field.choices %}
         {% if value == "mine" and form.focus.value == "unassigned" %}
 {% querystring scope=value focus=None page=None as query %}
@@ -16,7 +16,7 @@
            hx-push-url="true">{{ label }}</a>
       {% endfor %}
     </nav>
-    <form class="filter-panel p-3 pb-2"
+    <form class="filter-panel flex-shrink-0 p-3 pb-2"
           method="get"
           action="{% url 'activity:work_list' %}"
           hx-get="{% url 'activity:work_list' %}"
@@ -93,7 +93,7 @@
       {% endif %}
 
     </form>
-    <nav class="nav nav-pills gap-1 px-3 pb-2 small" aria-label="Быстрые фильтры">
+    <nav class="nav nav-pills flex-shrink-0 gap-1 px-3 pb-2 small" aria-label="Быстрые фильтры">
       {% for value,label in form.focus.field.choices %}
         {% if value == 'unassigned' %}
 {% querystring focus=value scope="all" status="open" assignee=None page=None as query %}
@@ -122,19 +122,19 @@
       <table class="table table-sm table-hover mb-0">
         <thead>
           <tr>
-            <th scope="col" class="work-name">
+            <th scope="col" class="w-42">
               Работа
             </th>
-            <th scope="col" class="work-assignee">
+            <th scope="col" class="w-16">
               Ответственный
             </th>
-            <th scope="col" class="work-state">
+            <th scope="col" class="w-14">
               Состояние
             </th>
-            <th scope="col" class="work-priority">
+            <th scope="col" class="w-14">
               Приоритет
             </th>
-            <th scope="col" class="work-deadlines">
+            <th scope="col" class="w-14">
               Срок / контроль
             </th>
           </tr>
@@ -176,7 +176,7 @@
               </td>
               <td>
                 {% if work.waiting %}
-                  <span class="badge status-badge text-warning-emphasis bg-warning-subtle">Ожидает ответ</span>
+                  <span class="badge status-badge text-wrap text-start text-warning-emphasis bg-warning-subtle">Ожидает ответ</span>
                 {% else %}
                   {% include "activity/work_status.html" %}
                 {% endif %}
@@ -222,7 +222,7 @@
         </tbody>
       </table>
     </div>
-    <div class="card-footer">
+    <div class="card-footer flex-shrink-0">
       <div class="small text-body-secondary d-flex align-items-center justify-content-between gap-2">
         <span role="status">Найдено: {{ page.paginator.count }}</span><span id="work-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span>
       </div>

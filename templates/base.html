@@ -23,7 +23,7 @@
     <div class="d-flex flex-column min-vh-100">
       {% if user.is_authenticated %}
         <header class="navbar app-navbar bg-white border-bottom flex-shrink-0">
-          <div class="container-fluid app-container gap-3 flex-wrap">
+          <div class="container-fluid app-container min-w-0 gap-3 flex-wrap">
             <a class="navbar-brand d-inline-flex align-items-center gap-2 m-0 me-2" href="{% url 'home' %}">
               <span class="brand-mark d-inline-grid align-items-center text-center text-bg-dark fw-bold" aria-hidden="true">V</span>VEQTA
             </a>
@@ -92,7 +92,7 @@
           </div>
         </header>
       {% endif %}
-      <main class="app-container container-fluid flex-grow-1 py-4{% block main_class %}{% endblock %}{% if not user.is_authenticated %} d-flex flex-column align-items-center justify-content-center{% endif %}"
+      <main class="app-container min-w-0 container-fluid flex-grow-1 py-4{% block main_class %}{% endblock %}{% if not user.is_authenticated %} d-flex flex-column align-items-center justify-content-center{% endif %}"
             id="main">
         <div id="messages">
           {% include "components/messages.html" %}
@@ -102,12 +102,12 @@
       </main>
     </div>
     {% if user.is_authenticated %}
-      <div class="offcanvas offcanvas-end action-panel"
+      <div class="offcanvas offcanvas-end"
            tabindex="-1"
            id="action-panel"
            data-bs-backdrop="static"
            aria-label="Действие">
-        <div id="action-panel-content">
+        <div id="action-panel-content" class="d-flex flex-column min-h-0">
         </div>
       </div>
       <div class="modal fade" tabindex="-1" id="action-modal" data-bs-backdrop="static" aria-label="Подтверждение">

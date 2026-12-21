@@ -1,5 +1,5 @@
-<section class="d-flex flex-grow-1" id="document-results">
-  <div class="card w-100">
+<section class="d-flex flex-grow-1 min-h-0" id="document-results">
+  <div class="card w-100 min-h-0">
     <form method="get"
           action="{% url 'documents:document_list' %}"
           hx-get="{% url 'documents:document_list' %}"
@@ -9,7 +9,7 @@
           hx-indicator="#document-results-loading"
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select"
           hx-sync="#document-results:replace"
-          class="filter-panel p-3">
+          class="filter-panel flex-shrink-0 p-3">
       <div class="row g-2 align-items-center">
         <div class="col-12 col-xl">
           <label class="visually-hidden" for="{{ form.q.id_for_label }}">
@@ -86,19 +86,19 @@
       <table class="table table-sm table-hover mb-0">
         <thead>
           <tr>
-            <th scope="col" class="doc-name">
+            <th scope="col" class="w-42">
               Документ
             </th>
-            <th scope="col" class="doc-date">
+            <th scope="col" class="w-13">
               Дата оригинала
             </th>
-            <th scope="col" class="doc-registered">
+            <th scope="col" class="w-17">
               Регистрация
             </th>
-            <th scope="col" class="doc-revision">
+            <th scope="col" class="w-12">
               Редакция
             </th>
-            <th scope="col" class="doc-original">
+            <th scope="col" class="w-16">
               Оригинал
             </th>
           </tr>
@@ -146,7 +146,7 @@
         </tbody>
       </table>
     </div>
-    <div class="card-footer">
+    <div class="card-footer flex-shrink-0">
       <div class="small text-body-secondary d-flex align-items-center justify-content-between gap-2">
         <span role="status">Найдено: {{ page.paginator.count }}</span><span id="document-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span>
       </div>

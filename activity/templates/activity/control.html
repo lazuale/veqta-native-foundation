@@ -77,7 +77,7 @@
   <div class="d-flex flex-wrap gap-2 mb-3">
     {% for label,count,query in counts|slice:"3:" %}
       {% if form.errors %}
-        <span class="badge status-badge bg-body-secondary text-body-secondary">{{ label }} · {{ count }}</span>
+        <span class="badge status-badge text-wrap text-start bg-body-secondary text-body-secondary">{{ label }} · {{ count }}</span>
       {% else %}
         <a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_list' %}{{ query }}">{{ label }} · {{ count }}</a>
       {% endif %}

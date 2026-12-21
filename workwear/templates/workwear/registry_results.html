@@ -1,5 +1,5 @@
-<section class="d-flex flex-grow-1" id="workwear-results">
-  <div class="card w-100">
+<section class="d-flex flex-grow-1 min-h-0" id="workwear-results">
+  <div class="card w-100 min-h-0">
     <form method="get"
           action="{% url 'workwear:registry' %}"
           hx-get="{% url 'workwear:registry' %}"
@@ -9,7 +9,7 @@
           hx-indicator="#workwear-results-loading"
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select"
           hx-sync="#workwear-results:replace"
-          class="filter-panel p-3">
+          class="filter-panel flex-shrink-0 p-3">
       <div class="row g-2 align-items-center">
         <div class="col">
           <label class="visually-hidden" for="{{ form.q.id_for_label }}">
@@ -93,9 +93,9 @@
               </td>
               <td>
                 {% if req.registered %}
-                  <span class="badge status-badge bg-success-subtle text-success-emphasis">Зарегистрирована</span>
+                  <span class="badge status-badge text-wrap text-start bg-success-subtle text-success-emphasis">Зарегистрирована</span>
                 {% else %}
-                  <span class="badge status-badge bg-body-secondary text-body-secondary">Черновик</span>
+                  <span class="badge status-badge text-wrap text-start bg-body-secondary text-body-secondary">Черновик</span>
                 {% endif %}
               </td>
             </tr>
@@ -109,7 +109,7 @@
         </tbody>
       </table>
     </div>
-    <div class="card-footer">
+    <div class="card-footer flex-shrink-0">
       <div class="small text-body-secondary d-flex align-items-center justify-content-between gap-2">
         <span role="status">Найдено: {{ page.paginator.count }}</span>
         <span id="workwear-results-loading" class="htmx-indicator small text-body-secondary" role="status">Загрузка…</span>

@@ -46,6 +46,14 @@
 
 // Общие размеры содержимого расширяют штатные утилиты, не создавая новые компоненты.
 $utilities: map.merge($utilities, (
+  "width": map.merge(map.get($utilities, "width"), (
+    values: map.merge(map.get(map.get($utilities, "width"), "values"), (
+      12: 12%, 13: 13%, 14: 14%, 16: 16%, 17: 17%,
+      29: 29%, 35: 35%, 42: 42%, 3rem: 3rem
+    ))
+  )),
+  "min-width": (property: min-width, class: min-w, values: (0: 0)),
+  "min-height": (property: min-height, class: min-h, values: (0: 0)),
   "max-width": map.merge(map.get($utilities, "max-width"), (
     values: map.merge(map.get(map.get($utilities, "max-width"), "values"), (
       form: 900px, login: 380px, readable: 78ch

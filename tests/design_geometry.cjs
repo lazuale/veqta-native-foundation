@@ -35,6 +35,35 @@ async function designGeometry(page, name, results) {
   assert.equal(actual.styles.length, 2, JSON.stringify(actual.styles));
   assert.ok(actual.styles.some(url => url.endsWith("/veqta/veqta.min.css")));
   assert.ok(actual.styles.some(url => url.endsWith("/tom-select.bootstrap5.min.css")));
+  // В реестрах размеры и сжатие задают общие утилиты Bootstrap.
+  if (["works", "documents", "workwear"].includes(name)) {
+    const registry = await page.evaluate(() => {
+      const main = document.querySelector(".registry-page");
+      const section = main.querySelector(":scope > section");
+      const card = section.querySelector(":scope > .card");
+      const table = card.querySelector(".registry-table");
+      return {
+        minimumHeights: [main, section, card].map(element => getComputedStyle(element).minHeight),
+        fixedChildren: [...card.children].filter(element => element !== table).map(element => getComputedStyle(element).flexShrink),
+        overflow: [getComputedStyle(table).overflowX, getComputedStyle(table).overflowY]
+      };
+    });
+    assert.deepEqual(registry.minimumHeights, ["0px", "0px", "0px"]);
+    assert.ok(registry.fixedChildren.length > 0 && registry.fixedChildren.every(value => value === "0"));
+    assert.deepEqual(registry.overflow, ["auto", "auto"]);
+  }
+  const widthClasses = {
+    works: ["w-42", "w-16", "w-14", "w-14", "w-14"],
+    documents: ["w-42", "w-13", "w-17", "w-12", "w-16"],
+    request: ["w-3rem", "w-35", null, "w-29"]
+  }[name];
+  if (widthClasses) {
+    const selector = name === "request" ? ".workwear-composition col" : ".registry-table thead th";
+    const columns = await page.locator(selector).evaluateAll(elements =>
+      elements.map(element => [...element.classList].find(value => /^w-/.test(value)) || null)
+    );
+    assert.deepEqual(columns, widthClasses, name + " width utilities");
+  }
   results.push({name, size, expected, actual});
 }
 module.exports = designGeometry;

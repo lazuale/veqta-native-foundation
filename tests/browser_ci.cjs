@@ -274,6 +274,11 @@ async function main() {
     };
     await page.getByRole("link",{name:"Записать действие"}).click();
     await opened();
+    // Нативный Offcanvas обеспечивает прокрутку обеих осей без переопределения темы.
+    assert.deepEqual(await panel.locator(".offcanvas-body").evaluate(element => {
+      const style = getComputedStyle(element);
+      return [style.overflowX, style.overflowY];
+    }), ["auto", "auto"]);
     assert.equal(await panel.locator(".optional-archive").isVisible(),false);
     // Имитируем сбой передачи без сохранения предметного действия.
     const notePattern = "**/works/"+seed.work+"/note/**";
