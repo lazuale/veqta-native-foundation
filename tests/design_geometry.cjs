@@ -97,8 +97,22 @@ async function designGeometry(page, name, results) {
       const metricLabels = [...document.querySelectorAll(".metric-link .small")].map(el => el.textContent.trim());
       const metricColors = [...document.querySelectorAll(".metric-link .fs-1")].map(el => getComputedStyle(el).color);
       const columns = selector => [...document.querySelectorAll(selector)].map(el => el.textContent.trim());
+      const filter = document.querySelector(".control-filter");
+      const filterStyle = getComputedStyle(filter);
+      const rowHeights = [];
+      for (const el of filter.children) {
+        const box = el.getBoundingClientRect();
+        const middle = (box.top + box.bottom) / 2;
+        const row = rowHeights.find(item => Math.abs(item.middle - middle) < 1);
+        if (row) row.height = Math.max(row.height, box.height);
+        else rowHeights.push({middle, height: box.height});
+      }
       return {
         heading: height(".page-heading"), filter: height(".control-filter"),
+        filterPadding: [filterStyle.paddingTop, filterStyle.paddingBottom],
+        filterGap: filterStyle.rowGap,
+        filterRows: rowHeights.map(row => row.height),
+        selectHeights: [...filter.querySelectorAll("select")].map(el => el.getBoundingClientRect().height),
         metric: height(".metric-link"), quick: height(".control-quick"),
         chartHeader: height("#control-directions .card-header"),
         canvas: height("#control-trend"), progress: height("#control-directions .progress"),
@@ -125,9 +139,17 @@ async function designGeometry(page, name, results) {
       assert.ok(Math.abs(components[key] - value) <= 1.1,
         `control ${size.width}: ${key}: ${components[key]} vs ${value}`);
     }
-    // Date may wrap on the narrowest viewport, depending on real catalog names.
-    const allowedFilterHeights = size.width === 1024 ? [72.65625, 100.15625] : [72.65625];
-    assert.ok(allowedFilterHeights.some(value => Math.abs(components.filter - value) <= 1.1));
+    // Native controls and catalog values have OS-dependent intrinsic widths.
+    // Match the reference's inset, gutter, control heights and at most two rows.
+    assert.deepEqual(components.filterPadding, ["16px", "16px"]);
+    assert.equal(components.filterGap, "8px");
+    assert.ok(components.selectHeights.every(value => Math.abs(value - 38) <= 1.1));
+    assert.ok(components.filterRows.length <= (size.width === 1024 ? 2 : 1),
+      `control ${size.width}: filter rows ${JSON.stringify(components.filterRows)}`);
+    assert.ok(Math.abs(components.filterRows[0] - 38.65625) <= 1.1);
+    const expectedFilterHeight = 34 + components.filterRows.reduce((a, b) => a + b, 0) + 8 * (components.filterRows.length - 1);
+    assert.ok(Math.abs(components.filter - expectedFilterHeight) <= 1.1,
+      `control ${size.width}: filter ${components.filter} vs ${expectedFilterHeight}`);
     assert.ok(components.gaps.every(value => Math.abs(value - 16) <= 1.1));
     assert.deepEqual(components.metricLabels, ["Открытые работы", "Просрочено", "Ожидают ответа", "Не назначено"]);
     assert.notEqual(components.metricColors[0], components.metricColors[1]);
