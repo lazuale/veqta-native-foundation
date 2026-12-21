@@ -52,7 +52,7 @@
       </div>
       <div data-collapse-fallback class="border-bottom{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
            id="document-filters">
-        <div class="p-3">
+        <div class="px-3 pt-3">
           <div class="row g-2">
           {% for field in form %}
             {% if field.name != 'sort' and field.name != 'q' and field.name != 'document_kind' %}
@@ -118,7 +118,7 @@
                 </td>
                 <td>
                   {{ doc.registered_at|date:"d.m.Y" }}
-                  <div class="small">
+                  <div class="small text-body-secondary">
                     {{ doc.registrar.get_full_name|default:doc.registrar.username }}
                   </div>
                 </td>

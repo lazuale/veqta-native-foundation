@@ -126,6 +126,25 @@ async function main() {
 
     assert.equal(designResults.length, 24);
     fs.writeFileSync(path.join(evidence, "design-geometry.json"), JSON.stringify(designResults, null, 2));
+    // Тот же пустой результат, измеренный в HTML-референсе, не растягивает
+    // карточку на весь экран. Проверяем отдельное состояние реестра.
+    await go("/works/?scope=all&q=NF-no-such-work-visual-check");
+    assert.equal(await page.locator("#work-results table").count(), 0);
+    const empty = await page.locator("#work-results").evaluate(root => {
+      const height = selector => root.querySelector(selector).getBoundingClientRect().height;
+      return {
+        card: height(".card"), pane: height(".registry-table"),
+        button: height(".registry-table .btn"), footer: height("footer"),
+      };
+    });
+    for (const [key, value] of Object.entries({
+      card: 408.59375, pane: 195.15625, button: 38.65625, footer: 49,
+    })) {
+      assert.ok(Math.abs(empty[key] - value) <= 1.1,
+        `empty works ${key}: ${empty[key]} vs ${value}`);
+    }
+    await page.screenshot({path:path.join(evidence, "works-empty-1920.png")});
+    console.log("PASS empty works reference geometry");
     await go("/control/?direction=" + seed.direction);
     await checkCharts();
     const filteredDirections = await page.locator("[data-direction-id]").evaluateAll(items => items.map(item => Number(item.dataset.directionId)));

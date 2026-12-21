@@ -73,7 +73,7 @@
       </div>
       <div data-collapse-fallback class="border-bottom{% if form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
            id="work-filters">
-        <div class="p-3">
+        <div class="px-3 pt-3">
           <div class="row g-2">
             {% for field in form %}
               {% if field.name != 'sort' and field.name != 'q' and field.name != 'scope' and field.name != 'status' and field.name != 'focus' %}
@@ -226,7 +226,7 @@
         <div class="text-center py-5 px-3">
           <div class="fw-medium mb-1">Ничего не найдено</div>
           <div class="small text-body-secondary mb-3">Измените условия поиска.</div>
-          <a class="btn btn-outline-secondary btn-sm" href="{% url 'activity:work_list' %}">Сбросить фильтры</a>
+          <a class="btn btn-outline-secondary" href="{% url 'activity:work_list' %}">Сбросить фильтры</a>
         </div>
       {% endif %}
     </div>
