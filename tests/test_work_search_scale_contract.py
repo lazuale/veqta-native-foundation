@@ -89,7 +89,7 @@ class WorkSearchScaleContractTests(TestCase):
             for sort in ("recent", "old"):
                 keys = sorted(expected, reverse=sort == "recent")
                 received = []
-                for page_no in (range(1, 3) if len(keys) > 25 else (1,)):
+                for page_no in range(1, 3) if len(keys) > 25 else (1,):
                     response = self.client.get(
                         route("work_list"),
                         {
