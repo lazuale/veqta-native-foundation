@@ -16,7 +16,14 @@ from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogs.models import Employee, Organization, PersonnelImport, WorkwearItem
+from catalogs.models import (
+    CatalogImport,
+    Department,
+    Employee,
+    Organization,
+    Position,
+    WorkwearItem,
+)
 from workwear import queries, services
 from workwear.models import WorkwearLine, WorkwearRequest
 
@@ -24,16 +31,19 @@ from workwear.models import WorkwearLine, WorkwearRequest
 def fixtures():
     org = Organization.objects.create(name="Тест А", external_id="test-a")
     other = Organization.objects.create(name="Тест Б", external_id="test-b")
-    latest = PersonnelImport.objects.create(
+    latest = CatalogImport.objects.create(
         source_date=timezone.localdate(), employee_count=3
     )
+    department = Department.objects.create(name="Участок")
+    driver = Position.objects.create(name="Водитель")
+    mechanic = Position.objects.create(name="Машинист")
     employee = Employee.objects.create(
         organization=org,
         employee_guid=uuid4(),
         personnel_number="001",
         full_name="Тестовое ФИО",
-        position_name="Водитель",
-        department_name="Участок",
+        position=driver,
+        department=department,
         last_seen_import=latest,
     )
     second = Employee.objects.create(
@@ -41,8 +51,8 @@ def fixtures():
         employee_guid=uuid4(),
         personnel_number="002",
         full_name="Тестовое ФИО",
-        position_name="Машинист",
-        department_name="Участок",
+        position=mechanic,
+        department=department,
         last_seen_import=latest,
     )
     outsider = Employee.objects.create(
@@ -60,7 +70,7 @@ def fixtures():
             Q(content_type__app_label="workwear")
             | Q(
                 content_type__app_label="catalogs",
-                content_type__model__in=["employee", "personnelimport", "workwearitem"],
+                content_type__model__in=["employee", "catalogimport", "workwearitem"],
             )
         )
     )
@@ -253,8 +263,8 @@ class WorkwearTests(TestCase):
             url("preview", self.req.pk),
             {
                 "group": "on",
-                "position": "Водитель",
-                "department": "Участок",
+                "position": str(self.employee.position_id),
+                "department": str(self.employee.department_id),
                 "items": [self.item.pk],
             },
         )
@@ -290,12 +300,9 @@ class WorkwearTests(TestCase):
 
     def test_new_import_does_not_remove_previous_composition(self):
         self.add()
-        PersonnelImport.objects.create(
-            source_date=timezone.localdate(), employee_count=1
-        )
-        with self.assertRaises(ValidationError):
-            self.add(people=[self.second.pk])
-        self.assertEqual(self.req.lines.count(), 1)
+        CatalogImport.objects.create(source_date=timezone.localdate(), employee_count=1)
+        self.add(people=[self.second.pk])
+        self.assertEqual(self.req.lines.count(), 2)
         services.register(self.req.pk, self.user, timezone.localdate())
         self.req.refresh_from_db()
         self.assertTrue(self.req.registered)

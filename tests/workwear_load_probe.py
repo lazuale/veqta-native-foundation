@@ -73,7 +73,7 @@ def main():
 
     today = timezone.localdate()
     org = Organization.objects.create(
-        name="Синтетическая нагрузка СИЗ", external_id="wear-load"
+        name="Синтетическая нагрузка СИЗ", external_id=str(uuid4())
     )
     user = get_user_model().objects.create_user("nf-wear-load")
     user.user_permissions.add(
@@ -81,7 +81,7 @@ def main():
             Q(content_type__app_label="workwear")
             | Q(
                 content_type__app_label="catalogs",
-                content_type__model__in=["employee", "personnelimport", "workwearitem"],
+                content_type__model__in=["employee", "catalogimport", "workwearitem"],
             )
         )
     )
@@ -95,28 +95,42 @@ def main():
             for i in range(12)
         ]
     )
-    directory = {
-        ("wear-load", f"LOAD{i:05}"): (
-            uuid4(),
-            f"Синтетический сотрудник {i:05}",
-            "Водитель",
-            "Участок",
-        )
-        for i in range(10000)
+    pos, unit, equipment = uuid4(), uuid4(), uuid4()
+    shared = {
+        "Positions.csv": [f"{pos};Водитель нагрузочной пробы"],
+        "Units.csv": [
+            f"{unit};01;Участок нагрузочной пробы;NULL;{org.external_id};{org.name}"
+        ],
+        "Equipment.csv": [
+            f"{equipment};Машина нагрузочной пробы;Самосвал;NULL;NULL;{unit};{org.external_id};{org.name}"
+        ],
     }
+    directory = [
+        f"{uuid4()};LOAD{i:05};Синтетический сотрудник {i:05};Вахта;{pos};{unit};{org.external_id};{org.name}"
+        for i in range(10000)
+    ]
     for n in (100, 1000, 10000):
-        probe_directory(n, directory, today, org, user, client, items)
+        probe_directory(n, directory, shared, today, org, user, client, items)
     for employee_count, item_count in ((100, 1), (800, 4), (1000, 12)):
         probe_batch(employee_count, item_count, org, user, items, client, today)
 
 
-def probe_directory(n, directory, today, org, user, client, items):
-    data = dict(list(directory.items())[:n])
+def probe_directory(n, directory, shared, today, org, user, client, items):
+    rows = {**shared, "Employees.csv": directory[:n]}
+    files = {
+        name: (";".join(imports.FILES[name]) + "\n" + "\n".join(lines) + "\n").encode()
+        for name, lines in rows.items()
+    }
 
     def check_import(result):
-        assert result["employees"] == n, result
+        assert result["employees"]["new"] + result["employees"]["existing"] == n, result
 
-    record("import", n, lambda: imports.accept(data, today, apply=True), check_import)
+    record(
+        "import",
+        n,
+        lambda: imports.accept(imports.parse_files(files), today, apply=True),
+        check_import,
+    )
     req = WorkwearRequest.objects.create(organization=org, created_by=user)
     endpoint = reverse("workwear:employee_options", args=[req.pk])
 

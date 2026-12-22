@@ -14,6 +14,9 @@ from .models import WorkwearLine, WorkwearRequest
 
 @admin.register(WorkwearRequest)
 class WorkwearRequestAdmin(admin.ModelAdmin):
+    def has_module_permission(self, request):
+        return False
+
     form = CorrectionForm
     list_display = ("id", "organization", "request_date", "registered_at")
     list_filter = ("organization",)
@@ -67,6 +70,9 @@ def lock_request(pk):
 @admin.register(WorkwearLine)
 class WorkwearLineAdmin(admin.ModelAdmin):
     """Пагинируемый штатный Admin: один POST — одна строка, не вся заявка."""
+
+    def has_module_permission(self, request):
+        return False
 
     form = LineCorrectionForm
     list_display = ("request", "employee", "item")

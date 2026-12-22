@@ -34,7 +34,7 @@ flowchart TD
 | Владелец | Модели и ответственность |
 | --- | --- |
 | accounts | User; штатное управление пользователями и группами |
-| catalogs | Direction, Organization, Site, OperationKind, DocumentKind, WorkwearItem, Employee, PersonnelImport; справочники, кадровый импорт и актуальность |
+| catalogs | Direction, Organization, Site, OperationKind, DocumentKind, WorkwearItem, Employee, Position, Department, Equipment, CatalogImport; справочники, кадровый импорт и актуальность |
 | documents | Document, DocumentEntry; реквизиты, оригиналы, история, права, формы, реестр, защищённая выдача |
 | activity | Work, Request, WorkDocument, WorkEntry; рабочие процессы и интеграция с архивом |
 | workwear | WorkwearRequest, WorkwearLine; подбор, регистрация и коррекция заявок |
@@ -144,7 +144,7 @@ HTTP-код использует проектные имена реестров 
 ## Схема
 
 В проекте 17 моделей (включая User), 26 ForeignKey и 6 ManyToManyField.
-Начальная схема содержит 21 таблицу предметной области и 10 системных.
+Начальная схема содержит 25 таблиц предметной области и 10 системных.
 Миграции находятся в приложениях — владельцах моделей. Межприложенные связи
 задаются обычными FK и M2M Django; полный состав приведён в [модели данных](data-model.md).
 

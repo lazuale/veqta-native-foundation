@@ -6,9 +6,18 @@ append_only = (
     "activity_workentry",
     "activity_workentry_documents",
     "documents_documententry",
-    "catalogs_personnelimport",
+    "catalogs_catalogimport",
 )
-no_delete = ("activity_work", "activity_request", "documents_document")
+no_delete = (
+    "activity_work",
+    "activity_request",
+    "documents_document",
+    "catalogs_employee",
+    "catalogs_organization",
+    "catalogs_position",
+    "catalogs_department",
+    "catalogs_equipment",
+)
 read_only = ("django_migrations", "django_content_type", "auth_permission")
 with connection.cursor() as cursor:
     cursor.execute("SELECT current_database(), current_user")
@@ -33,4 +42,4 @@ with connection.cursor() as cursor:
                 )
     cursor.execute("SELECT pg_has_role(current_user, 'veqta_dev_migrator', 'MEMBER')")
     assert not cursor.fetchone()[0]
-print("PASS: runtime ACL for 10 protected relations and role membership")
+print("PASS: runtime ACL for 15 protected relations and role membership")

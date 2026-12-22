@@ -10,7 +10,14 @@ from django.contrib.auth.models import Permission
 from django.db.models import Q
 from django.utils import timezone
 
-from catalogs.models import Employee, Organization, PersonnelImport, WorkwearItem
+from catalogs.models import (
+    CatalogImport,
+    Department,
+    Employee,
+    Organization,
+    Position,
+    WorkwearItem,
+)
 from workwear import services
 from workwear.models import WorkwearRequest
 
@@ -22,14 +29,16 @@ user.user_permissions.add(
         Q(content_type__app_label="workwear")
         | Q(
             content_type__app_label="catalogs",
-            content_type__model__in=["employee", "personnelimport", "workwearitem"],
+            content_type__model__in=["employee", "catalogimport", "workwearitem"],
         )
     )
 )
 organization = Organization.objects.create(
     name="Синтетическая организация СИЗ", external_id="workwear-ci"
 )
-batch = PersonnelImport.objects.create(
+position = Position.objects.create(name="Водитель")
+department = Department.objects.create(name="Учебный участок")
+batch = CatalogImport.objects.create(
     source_date=timezone.localdate(), employee_count=503
 )
 for index, name in enumerate(
@@ -40,8 +49,8 @@ for index, name in enumerate(
         employee_guid=uuid4(),
         personnel_number=f"SYN00{index}",
         full_name=name,
-        position_name="Водитель",
-        department_name="Учебный участок",
+        position=position,
+        department=department,
         last_seen_import=batch,
     )
 for code, name in (("TEST_HELMET", "Каска (тест)"), ("TEST_SUIT", "Костюм (тест)")):
@@ -64,8 +73,8 @@ Employee.objects.bulk_create(
             employee_guid=uuid4(),
             personnel_number=f"BULK{index:04d}",
             full_name=f"Сотрудник {index:04d} (тест)",
-            position_name="Водитель",
-            department_name="Учебный участок",
+            position=position,
+            department=department,
             last_seen_import=batch,
         )
         for index in range(1, 501)

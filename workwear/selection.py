@@ -34,9 +34,9 @@ def resolve(req, data):
     if data["group"]:
         group = people
         if data["position"]:
-            group = group.filter(position_name=data["position"])
+            group = group.filter(position_id=data["position"])
         if data["department"]:
-            group = group.filter(department_name=data["department"])
+            group = group.filter(department_id=data["department"])
         selected.update(group.values_list("pk", flat=True))
     raw_lines = [
         normalized(line) for line in data["paste"].splitlines() if line.strip()

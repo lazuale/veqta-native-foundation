@@ -56,7 +56,7 @@ DATABASES = {
 DEBUG = False
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "config.admin.VeqtaAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",

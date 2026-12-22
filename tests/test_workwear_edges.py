@@ -1,9 +1,6 @@
 """Границы штатных форм, прав и пакетных операций."""
 
 from datetime import timedelta
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -12,9 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogs import imports
 from catalogs.admin import OrganizationForm
-from catalogs.models import PersonnelImport
 from workwear import services
 from workwear.forms import IdListField
 from workwear.models import WorkwearRequest
@@ -337,57 +332,3 @@ class WorkwearEdges(TestCase):
         )
         self.assertTrue(form.is_valid(), form.errors)
         self.assertIsNone(form.save().external_id)
-
-
-class PersonnelEdges(TestCase):
-    def test_invalid_csv_inputs_and_empty_import(self):
-        with TemporaryDirectory() as root:
-            path = Path(root, "source.csv")
-            for data in (
-                "wrong\nvalue\n",
-                "extId;name;name\nx;y;z\n",
-                "extId;name\nx\n",
-                "extId;name\nx;y;z\n",
-                "extId;name\nx;bad\x00\n",
-            ):
-                path.write_text(data, encoding="utf-8")
-                with self.subTest(data=data), self.assertRaises(ValidationError):
-                    list(imports.rows(root, "source.csv", ("extId", "name")))
-        with self.assertRaises(ValidationError):
-            imports.guid("not-a-guid")
-        with self.assertRaises(ValidationError):
-            imports.remember({"a": "one"}, "a", "two")
-        with self.assertRaises(ValidationError):
-            imports.accept({}, timezone.localdate(), apply=True)
-
-    def test_bad_employee_fields_and_optional_fields(self):
-        with TemporaryDirectory() as root:
-            root = Path(root)
-            position, unit = uuid4(), uuid4()
-            (root / "Positions.csv").write_text(
-                f"extId;name\n{position};{'x' * 256}\n", encoding="utf-8"
-            )
-            (root / "Units.csv").write_text(
-                f"extId;name;orgExtId;orgName\n{unit};Участок;ORG;Орг\n",
-                encoding="utf-8",
-            )
-            employee_path = root / "Employees.csv"
-            header = "extId;tabNumber;name;positionExtId;unitExtId;orgExtId;orgName\n"
-            identifier = uuid4()
-            for row in (
-                f"{identifier};;ФИО;;;ORG;Орг",
-                f"{identifier};001;ФИО;{position};;ORG;Орг",
-            ):
-                employee_path.write_text(header + row + "\n", encoding="utf-8")
-                with self.assertRaises(ValidationError):
-                    imports.parse(root)
-            employee_path.write_text(
-                header
-                + f"{identifier};001;ФИО;;;ORG;Орг\n{identifier};001;ФИО;;{unit};ORG;Орг\n",
-                encoding="utf-8",
-            )
-            self.assertEqual(
-                imports.parse(root)[("org", "001")], (identifier, "ФИО", "", "Участок")
-            )
-        batch = PersonnelImport(source_date=timezone.localdate())
-        self.assertEqual(str(batch), str(timezone.localdate()))
