@@ -34,7 +34,7 @@ from .models import (
     WorkKind,
     WorkStatus,
 )
-from .queries import control_data, work_filters, work_queryset
+from .queries import control_data, related_works, work_filters, work_queryset
 from .view_helpers import change_lines
 
 
@@ -190,14 +190,7 @@ def document_detail(request, pk):
     """Обратные ссылки из текущих связей и истории доступны с правом чтения работ."""
     require(can_read_document(request.user))
     doc = get_object_or_404(document_queryset(), pk=pk)
-    works = (
-        work_queryset()
-        .filter(Q(attachments__document=doc) | Q(entries__documents=doc))
-        .distinct()
-        .order_by("-pk")
-        if can_read_work(request.user)
-        else ()
-    )
+    works = related_works(doc) if can_read_work(request.user) else ()
     paging = page_context(request, doc.entries.select_related("actor"), 20)
     change_lines(paging["page"])
     return render(

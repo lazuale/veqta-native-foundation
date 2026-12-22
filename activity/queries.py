@@ -27,6 +27,19 @@ def work_queryset():
     ).prefetch_related("organizations", "sites")
 
 
+def related_works(document):
+    """Текущие и исторические ссылки без размножения строк работы."""
+    attached = (
+        WorkDocument.objects.filter(document=document).order_by().values("work_id")
+    )
+    recorded = WorkEntry.objects.filter(documents=document).order_by().values("work_id")
+    return (
+        work_queryset()
+        .filter(pk__in=attached.union(recorded, all=True))
+        .order_by("-pk")
+    )
+
+
 def work_search(qs, term, include_documents):
     """Поиск по множествам ID: реквизиты, история и доступные документы."""
     direct = (
