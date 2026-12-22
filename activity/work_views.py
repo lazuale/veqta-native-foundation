@@ -8,6 +8,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from shared.access import require
 from shared.changes import changed_values, current_values
+from shared.forms import bind_edit_token, initial_values
 
 from .access import can_manage
 from .forms import (
@@ -131,7 +132,11 @@ def work_edit(request, pk):
         user=request.user,
     )
     names = [f for f in form.fields if f != "reason"]
-    before = current_values(work, names)
+    before = initial_values(form, names)
+    if not bind_edit_token(form, work, before, state=work.status):
+        return conflict(
+            request, work, "Реквизиты работы изменились. Откройте актуальную карточку."
+        )
     if request.method == "POST" and form.is_valid():
         saved = form.save()
         changes = changed_values(before, current_values(saved, names))

@@ -43,7 +43,7 @@ from catalogs.models import (
 from documents.models import Document, DocumentEntry
 from workwear.models import WorkwearLine, WorkwearRequest
 
-from .test_workflows import REGULAR, actor, anchor, route
+from .test_workflows import REGULAR, actor, anchor, fresh_edit_token, route
 
 
 def department_models(**kwargs):
@@ -168,7 +168,13 @@ class DepartmentContracts(TestCase):
         self.client.force_login(self.a)
 
     def post(self, name, *args, status=302, **data):
-        response = self.client.post(route(name, *args), data)
+        url = route(name, *args)
+        if name in {"work_edit", "document_edit", "request_control"} and status in (
+            200,
+            302,
+        ):
+            data["edit_token"] = fresh_edit_token(self.client, url)
+        response = self.client.post(url, data)
         self.assertEqual(
             response.status_code,
             status,
@@ -1348,7 +1354,10 @@ class DepartmentContracts(TestCase):
                             }
                             expected = 302 if ws == WorkStatus.OPEN else 409
                         args = (w.pk,) if action == "request_create" else (w.pk, req.pk)
-                        r = self.client.post(route(action, *args), data)
+                        url = route(action, *args)
+                        if action == "request_control" and expected == 302:
+                            data["edit_token"] = fresh_edit_token(self.client, url)
+                        r = self.client.post(url, data)
                         self.assertEqual(r.status_code, expected)
                         w.refresh_from_db()
                         req.refresh_from_db()
@@ -1409,8 +1418,11 @@ class DepartmentContracts(TestCase):
                         else 409
                     )
                     before = self.snapshot()
+                    url = route(action, w.pk)
+                    if action == "work_edit":
+                        data["edit_token"] = fresh_edit_token(self.client, url)
                     self.assertEqual(
-                        self.client.post(route(action, w.pk), data).status_code,
+                        self.client.post(url, data).status_code,
                         expected,
                     )
                     w.refresh_from_db()

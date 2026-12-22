@@ -53,6 +53,13 @@ def route(name, *args):
     )
 
 
+def fresh_edit_token(client, url):
+    """Штатная последовательность: GET формы перед POST реквизитов."""
+    response = client.get(url)
+    assert response.status_code == 200
+    return response.context["form"]["edit_token"].value()
+
+
 def anchor(work):
     return (
         work.entries.filter(
@@ -409,6 +416,9 @@ class Workflows(TestCase):
                 {
                     "direction": self.direction.pk,
                     "document_kind": self.doc_kind.pk,
+                    "edit_token": fresh_edit_token(
+                        self.client, route("document_edit", doc.pk)
+                    ),
                     "number": "002",
                     "reason": "Уточнён номер",
                     "file": SimpleUploadedFile("overwrite.pdf", b"bad"),
@@ -438,6 +448,9 @@ class Workflows(TestCase):
                 {
                     "direction": self.direction.pk,
                     "document_kind": self.doc_kind.pk,
+                    "edit_token": fresh_edit_token(
+                        self.client, route("document_edit", doc.pk)
+                    ),
                     "number": "003",
                     "reason": "Уточнён номер",
                 },

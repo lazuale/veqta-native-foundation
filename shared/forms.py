@@ -1,4 +1,34 @@
+import json
+
 from django import forms
+from django.utils.crypto import constant_time_compare, salted_hmac
+
+from .changes import canonical_value
+
+
+def initial_values(form, names):
+    """Снимок именно исходных значений, показанных при редактировании."""
+    return {name: canonical_value(form.initial[name]) for name in names}
+
+
+def bind_edit_token(form, obj, values, *, state=None):
+    """Подписывает снимок именно показанных реквизитов; POST сверяется под блокировкой."""
+    payload = json.dumps(
+        {
+            "model": obj._meta.label_lower,
+            "pk": obj.pk,
+            "state": state,
+            "values": values,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    token = salted_hmac("veqta.edit-form.v1", payload, algorithm="sha256").hexdigest()
+    form.fields["edit_token"] = forms.CharField(widget=forms.HiddenInput)
+    form.initial["edit_token"] = token
+    return not form.is_bound or constant_time_compare(
+        form.data.get("edit_token", ""), token
+    )
 
 
 class BootstrapBoundField(forms.BoundField):

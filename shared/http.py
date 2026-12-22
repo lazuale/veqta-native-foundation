@@ -91,3 +91,16 @@ def preview_response(request, value):
     response = render(request, "components/name_preview.html", {"preview": value})
     response["Cache-Control"] = "private, no-store"
     return variant(response)
+
+
+def conflict_response(request, *, back, text):
+    """Общий HTTP 409: актуальная карточка вместо повторного исполнения действия."""
+    shell = action_shell(request)
+    return variant(
+        render(
+            request,
+            "components/action_conflict.html" if shell else "components/conflict.html",
+            {"text": text, "back": back, "shell": shell},
+            status=409,
+        )
+    )

@@ -18,7 +18,7 @@ from activity.models import Work, WorkDocument, WorkStatus
 from catalogs.models import Direction, DocumentKind, OperationKind
 from documents.models import Document
 
-from .test_workflows import REGULAR, actor, anchor, route
+from .test_workflows import REGULAR, actor, anchor, fresh_edit_token, route
 
 
 class AccessAndIntegrityTests(TestCase):
@@ -244,6 +244,9 @@ class AccessAndIntegrityTests(TestCase):
             route("work_edit", self.w.pk),
             {
                 **self.data(),
+                "edit_token": fresh_edit_token(
+                    self.client, route("work_edit", self.w.pk)
+                ),
                 "description": "Уточнение",
                 "reason": "Ошибка описания",
                 "status": "open",

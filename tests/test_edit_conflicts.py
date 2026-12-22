@@ -9,7 +9,7 @@ from django.db import close_old_connections, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.utils import timezone
 
-from activity.models import Request, Work, WorkStatus
+from activity.models import Priority, Purpose, Request, Work, WorkStatus
 from activity.view_helpers import change_lines
 from catalogs.models import Direction, DocumentKind, OperationKind, Organization
 from documents.models import Document
@@ -217,6 +217,40 @@ class EditConflicts(EditFixtures, TestCase):
             (self.work.status, self.work.description), (WorkStatus.COMPLETED, "")
         )
 
+    def test_valid_token_retries_and_noop_do_not_create_history(self):
+        old = token(self.client, self.work_url)
+        self.assertTrue(old)
+        self.assertEqual(
+            self.client.post(
+                self.work_url, self.work_data(edit_token=old, direction="")
+            ).status_code,
+            200,
+        )
+        self.assertFalse(self.work.entries.exists())
+        self.assertEqual(
+            self.client.post(self.work_url, self.work_data(edit_token=old)).status_code,
+            302,
+        )
+        self.assertFalse(self.work.entries.exists())
+        self.assertEqual(token(self.client, self.work_url), old)
+        self.assertEqual(
+            self.client.post(
+                self.work_url, self.work_data(edit_token=old, description="accepted")
+            ).status_code,
+            302,
+        )
+        self.assertEqual(self.work.entries.count(), 1)
+
+    def test_permission_checked_before_token(self):
+        old = token(self.client, self.doc_url)
+        restricted = actor("editor-restricted", *REGULAR)
+        self.other.force_login(restricted)
+        self.assertEqual(
+            self.other.post(self.doc_url, self.doc_data(edit_token=old)).status_code,
+            403,
+        )
+        self.assertFalse(self.doc.entries.exists())
+
 
 class ConcurrentEdits(EditFixtures, TransactionTestCase):
     def test_concurrent_posts_serialize_before_token_check(self):
@@ -294,3 +328,40 @@ class HistoryBatch(TestCase):
                     f"Организации: {orgs[i].name}, Недоступное значение → {orgs[i + 20].name}"
                 ],
             )
+
+    def test_multimodel_order_labels_dates_and_acl(self):
+        org = Organization.objects.create(name="Organization")
+        direction = Direction.objects.create(code="history", name="Direction")
+        now = timezone.now().replace(second=0, microsecond=0)
+        changes = {
+            "organizations": {"before": [], "after": [-1, org.pk]},
+            "direction": {"before": direction.pk, "after": -1},
+            "priority": {"before": Priority.NORMAL, "after": Priority.CRITICAL},
+            "purpose": {"before": Purpose.BASIS, "after": Purpose.RESULT},
+            "next_check_at": {"before": None, "after": now.isoformat()},
+            "description": {"before": "", "after": "Correction"},
+            "unknown": {"before": None, "after": "value"},
+        }
+        row = SimpleNamespace(changes=changes)
+        expected = [
+            "Организации: — → Недоступное значение, Organization",
+            "Направление: Direction → Недоступное значение",
+            f"Приоритет: {Priority.NORMAL.label} → {Priority.CRITICAL.label}",
+            f"Назначение: {Purpose.BASIS.label} → {Purpose.RESULT.label}",
+            f"Следующий контроль: — → {timezone.localtime(now).strftime('%d.%m.%Y %H:%M')}",
+            "Пояснение: — → Correction",
+            "unknown: — → value",
+        ]
+        for show_docs in (True, False):
+            with self.subTest(show_docs=show_docs), self.assertNumQueries(2):
+                change_lines(iter([row]), show_docs=show_docs)
+                self.assertEqual(
+                    row.change_lines,
+                    expected if show_docs else expected[:3] + expected[4:],
+                )
+
+    def test_empty_references_do_not_query_database(self):
+        row = SimpleNamespace(changes={"sites": {"before": [], "after": None}})
+        with self.assertNumQueries(0):
+            change_lines([row])
+        self.assertEqual(row.change_lines, ["Участки: — → —"])

@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
 from shared.access import require
+from shared.forms import bind_edit_token, initial_values
 
 from .access import can_manage
 from .forms import (
@@ -180,6 +181,13 @@ def request_control(request, pk, request_pk):
         due_date=item.due_date,
         initial={"next_check_at": item.next_check_at, "due_date": item.due_date},
     )
+    before = initial_values(form, ("due_date", "next_check_at"))
+    if not bind_edit_token(form, item, before):
+        return conflict(
+            request,
+            work,
+            "Срок или контроль запроса изменились. Откройте актуальную карточку.",
+        )
     if request.method == "POST" and form.is_valid():
         set_request_control(work, item, request.user, form.cleaned_data)
         return work_saved(request, work)

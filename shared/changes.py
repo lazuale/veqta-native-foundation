@@ -5,20 +5,22 @@ from datetime import UTC, datetime
 
 def current_values(obj, names):
     """Снимок реквизитов для журнала изменений: ID, даты и моменты в UTC."""
-    values = {}
-    for name in names:
-        value = getattr(obj, name)
-        if hasattr(value, "all"):
-            values[name] = sorted(value.values_list("pk", flat=True))
-        elif hasattr(value, "pk"):
-            values[name] = value.pk
-        elif isinstance(value, datetime):
-            values[name] = value.astimezone(UTC).isoformat()
-        elif hasattr(value, "isoformat"):
-            values[name] = value.isoformat()
-        else:
-            values[name] = value
-    return values
+    return {name: canonical_value(getattr(obj, name)) for name in names}
+
+
+def canonical_value(value):
+    """Единое представление реквизитов модели и исходных значений ModelForm."""
+    if hasattr(value, "all"):
+        return sorted(value.values_list("pk", flat=True))
+    if isinstance(value, list):
+        return sorted(getattr(item, "pk", item) for item in value)
+    if hasattr(value, "pk"):
+        return value.pk
+    if isinstance(value, datetime):
+        return value.astimezone(UTC).isoformat()
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return value
 
 
 def changed_values(before, after):
