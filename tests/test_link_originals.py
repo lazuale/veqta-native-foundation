@@ -104,11 +104,13 @@ class LinkOriginalsTests(TransactionTestCase):
                 locked = Work.objects.select_for_update().get(pk=work.pk)
                 link_originals(locked, documents, purpose)
             self.assertFalse(work.attachments.exists())
-        with self.assertRaisesMessage(RuntimeError, "forced rollback"):
-            with transaction.atomic():
-                locked = Work.objects.select_for_update().get(pk=work.pk)
-                link_originals(locked, self.docs, Purpose.MATERIAL)
-                raise RuntimeError("forced rollback")
+        with (
+            self.assertRaisesMessage(RuntimeError, "forced rollback"),
+            transaction.atomic(),
+        ):
+            locked = Work.objects.select_for_update().get(pk=work.pk)
+            link_originals(locked, self.docs, Purpose.MATERIAL)
+            raise RuntimeError("forced rollback")
         self.assertFalse(work.attachments.exists())
         self.assertFalse(work.entries.exists())
         self.assertEqual(Document.objects.count(), 100)
