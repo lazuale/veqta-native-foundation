@@ -97,10 +97,12 @@ def main():
     )
     pos, unit, equipment = uuid4(), uuid4(), uuid4()
     shared = {
-        "Positions.csv": [f"{pos};Водитель"],
-        "Units.csv": [f"{unit};01;Участок;NULL;{org.external_id};{org.name}"],
+        "Positions.csv": [f"{pos};Водитель нагрузочной пробы"],
+        "Units.csv": [
+            f"{unit};01;Участок нагрузочной пробы;NULL;{org.external_id};{org.name}"
+        ],
         "Equipment.csv": [
-            f"{equipment};Машина;Самосвал;NULL;NULL;{unit};{org.external_id};{org.name}"
+            f"{equipment};Машина нагрузочной пробы;Самосвал;NULL;NULL;{unit};{org.external_id};{org.name}"
         ],
     }
     directory = [
