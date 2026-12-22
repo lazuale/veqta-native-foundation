@@ -26,6 +26,12 @@ from shared.http import fragment, hx_target, page_context, safe_list_return
 from shared.presentation import work_count_label
 
 from .access import can_manage, can_read_work
+from .card_pages import (
+    attachment_page,
+    fact_document_pages,
+    fact_documents,
+    section_page,
+)
 from .forms import ControlFilter, WorkFilter
 from .history import lifecycle_anchor
 from .models import (
@@ -127,53 +133,56 @@ def work_detail(request, pk):
     work = get_object_or_404(work_queryset(), pk=pk)
     show_docs = can_read_document(request.user)
     entries = work.entries.select_related("actor", "request", "corrects")
-    attachments = []
-    if show_docs:
-        entries = entries.prefetch_related(
-            "documents__organizations", "documents__sites", "documents__document_kind"
-        )
-        # Один оригинал может иметь два назначения, но в списке показывается один раз.
-        grouped = {}
-        attachment_links = (
-            work.attachments.select_related("document__document_kind")
-            .prefetch_related("document__organizations", "document__sites")
-            .order_by("document_id", "purpose")
-        )
-        for link in attachment_links:
-            row = grouped.setdefault(
-                link.document_id, {"document": link.document, "links": []}
-            )
-            row["links"].append(link)
-        attachments = list(grouped.values())
     result = (
         entries.filter(kind=WorkKind.COMPLETED).first()
         if work.status == WorkStatus.COMPLETED
         else None
     )
     back = safe_list_return(request, "activity:work_list")
-    paging = page_context(request, entries, 20)
-    change_lines(paging["page"], show_docs=show_docs)
+    history = section_page(request, entries, "page", back)
+    change_lines(history, show_docs=show_docs)
+    if show_docs:
+        fact_document_pages(request, history, back)
+    attachments = attachment_page(request, work, back) if show_docs else None
     context = {
         "work": work,
         "card_partial": hx_target(request) == "work-card",
         "result": result,
         "show_docs": show_docs,
-        "attachments": attachments,
-        "result_corrections": result.corrections.select_related("actor").order_by("pk")
+        "attachments": attachments.object_list if attachments else [],
+        "attachment_paging": attachments,
+        "result_documents": section_page(
+            request,
+            fact_documents().filter(work_entries=result),
+            "result_docs_page",
+            back,
+        )
+        if result and show_docs
+        else (),
+        "result_corrections": section_page(
+            request,
+            result.corrections.select_related("actor").order_by("pk"),
+            "corrections_page",
+            back,
+        )
         if result
         else (),
-        "pending": work.requests.filter(status=RequestStatus.PENDING).order_by(
-            "due_date", "pk"
+        "pending": section_page(
+            request,
+            work.requests.filter(status=RequestStatus.PENDING).order_by("due_date", "pk"),
+            "pending_page", back,
         ),
-        "closed_requests": work.requests.exclude(status=RequestStatus.PENDING).order_by(
-            "-pk"
+        "closed_requests": section_page(
+            request,
+            work.requests.exclude(status=RequestStatus.PENDING).order_by("-pk"),
+            "closed_page", back,
         ),
         "manage": can_manage(request.user, work),
         "anchor": lifecycle_anchor(work),
         "back": back,
         "today": timezone.localdate(),
         "now": timezone.now(),
-        **paging,
+        "page": history,
     }
     return render(
         request,
@@ -186,23 +195,36 @@ def work_detail(request, pk):
 
 @login_required
 @require_GET
+@vary_on_headers("HX-Request", "HX-Target", "HX-History-Restore-Request")
 def document_detail(request, pk):
-    """Обратные ссылки из текущих связей и истории доступны с правом чтения работ."""
+    """Независимые страницы редакций, обратных связей и истории."""
     require(can_read_document(request.user))
     doc = get_object_or_404(document_queryset(), pk=pk)
-    works = related_works(doc) if can_read_work(request.user) else ()
-    paging = page_context(request, doc.entries.select_related("actor"), 20)
-    change_lines(paging["page"])
+    back = safe_list_return(request, "documents:document_list")
+    works = (
+        section_page(request, related_works(doc), "works_page", back)
+        if can_read_work(request.user)
+        else ()
+    )
+    history = section_page(request, doc.entries.select_related("actor"), "page", back)
+    change_lines(history)
     return render(
         request,
-        "activity/document_detail.html",
+        "activity/document_card.html"
+        if hx_target(request) == "document-card"
+        else "activity/document_detail.html",
         {
             "document": doc,
             "can_correct": can_correct_document(request.user, doc),
-            "back": safe_list_return(request, "documents:document_list"),
+            "back": back,
             "works": works,
-            "revisions": document_queryset().filter(supersedes=doc),
-            **paging,
+            "revisions": section_page(
+                request,
+                document_queryset().filter(supersedes=doc).order_by("pk"),
+                "revisions_page",
+                back,
+            ),
+            "page": history,
         },
     )
 
