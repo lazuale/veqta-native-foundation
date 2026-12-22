@@ -57,6 +57,8 @@ def prepare_document_choices(form, data, *, picker_field=None):
     """Ограниченный список для отображения; Django проверяет выбранные ID по полному разрешённому queryset."""
     target, _, requested_page = data.get("_document_picker", "").partition(":")
     for name, field in form.fields.items():
+        if picker_field and name != picker_field:
+            continue
         if not isinstance(
             field, (forms.ModelChoiceField, forms.ModelMultipleChoiceField)
         ):
@@ -68,7 +70,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
             requested_page if target == name else data.get(name + "_page", "1")
         )
         qs = field.queryset
-        matches = qs.filter(document_match(query)).distinct() if query else qs
+        matches = qs.filter(document_match(query)) if query else qs
         page = Paginator(matches, 25).get_page(page_number)
         selected = data.getlist(name) if picker_field == name else form[name].value()
         if not isinstance(selected, (list, tuple)):

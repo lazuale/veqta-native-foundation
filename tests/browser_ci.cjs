@@ -229,6 +229,24 @@ async function main() {
     assert.ok(await page.getByText("Browser note: preserve input",{exact:true}).isVisible());
     console.log("PASS multi-document selection and unsaved form data survive search");
 
+    // Two independent pickers on the same form: fragment search must not reset its peer.
+    await go("/works/done/");
+    await page.locator("button[data-bs-target='#id_basis_archive']").click();
+    await page.locator("#id_basis").selectOption(String(seed.latest));
+    await page.locator("button[data-bs-target='#id_result_documents_archive']").click();
+    await page.locator(`input[name=result_documents][value="${seed.latest}"]`).check();
+    await page.locator("#id_result").fill("R02 two-picker draft");
+    await page.evaluate(() => { window._r02Basis = document.getElementById("id_basis_choices"); });
+    const targetSearch = page.waitForResponse(r => r.url().includes("_picker=result_documents") && r.request().headers()["hx-request"] === "true");
+    await page.locator("[name=result_documents_q]").fill("CI-000");
+    assert.equal((await targetSearch).status(), 200);
+    await page.locator(`input[name=result_documents][value="${seed.old}"]`).waitFor();
+    assert.equal(await page.locator("#id_basis").inputValue(), String(seed.latest));
+    assert.ok(await page.evaluate(() => window._r02Basis === document.getElementById("id_basis_choices")));
+    assert.ok(await page.locator(`input[name=result_documents][value="${seed.latest}"]`).isChecked());
+    assert.equal(await page.locator("#id_result").inputValue(), "R02 two-picker draft");
+    console.log("PASS targeted two-picker HTMX search preserves peer selection, node and draft");
+
     await page.setViewportSize({width:1440,height:900});
     await go("/works/new/");
     const orgs = page.locator("#id_organizations + .ts-wrapper");

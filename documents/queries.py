@@ -22,12 +22,14 @@ def document_scalar_match(term):
 
 
 def document_match(term):
-    """Поиск по метаданным для выборок, использующих JOIN связей."""
-    return (
-        document_scalar_match(term)
-        | Q(organizations__name__icontains=term)
-        | Q(sites__name__icontains=term)
+    """Поиск по реквизитам и независимым связям без размножения строк."""
+    organizations = Document.organizations.through.objects.filter(
+        document_id=OuterRef("pk"), organization__name__icontains=term
     )
+    sites = Document.sites.through.objects.filter(
+        document_id=OuterRef("pk"), site__name__icontains=term
+    )
+    return document_scalar_match(term) | Q(Exists(organizations)) | Q(Exists(sites))
 
 
 def document_match_ids(term):
@@ -90,19 +92,8 @@ def archive_queryset(data):
         if data.get("period_end"):
             qs = qs.filter(period_start__lte=data["period_end"])
         if data.get("q"):
-            term = data["q"]
-            organizations = Document.organizations.through.objects.filter(
-                document_id=OuterRef("pk"), organization__name__icontains=term
-            )
-            sites = Document.sites.through.objects.filter(
-                document_id=OuterRef("pk"), site__name__icontains=term
-            )
-            # Независимые условия: фильтр и текст могут совпасть по разным связям.
-            qs = qs.filter(
-                document_scalar_match(term)
-                | Q(Exists(organizations))
-                | Q(Exists(sites))
-            )
+            # Фильтр и текст могут совпасть по разным связям.
+            qs = qs.filter(document_match(data["q"]))
         order = {
             "old": ("pk",),
             "date_desc": (F("document_date").desc(nulls_last=True), "-pk"),

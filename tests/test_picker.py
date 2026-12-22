@@ -1,8 +1,13 @@
+from django import forms
+from django.http import QueryDict
 from django.test import TestCase
 
+from activity.forms import CompletedWorkForm
 from activity.models import Work, WorkDocument, WorkEntry
-from catalogs.models import Direction, DocumentKind, OperationKind
+from activity.view_helpers import prepare_document_choices
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
 from documents.models import Document
+from documents.queries import documents_for_choice
 
 from .test_workflows import REGULAR, actor, route
 
@@ -206,3 +211,111 @@ class DocumentPickerTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["preview"], "")
         self.assertEqual(Work.objects.count(), 1)
+
+    def test_complete_metadata_search_matches_every_page_without_duplicates(self):
+        org = Organization.objects.create(name="Служба персонала")
+        org_other = Organization.objects.create(name="Другая служба")
+        site = Site.objects.create(name="Новая Тверь")
+        site_other = Site.objects.create(name="Другой участок")
+        for doc in self.docs[:40]:
+            doc.organizations.add(org, org_other)
+            doc.sites.add(site, site_other)
+        self.docs[0].context_note = "Табель %_ и пояснение"
+        self.docs[0].save(update_fields=["context_note"])
+        self.docs[1].original_name = "уникальный-скан.pdf"
+        self.docs[1].save(update_fields=["original_name"])
+        url = route("attachment_create", self.work.pk, "basis")
+        scenarios = {
+            "": self.docs,
+            "  picker  ": self.docs,
+            "служба ПЕРСОНАЛА": self.docs[:40],
+            "новая тверь": self.docs[:40],
+            "Табель": self.docs[:1],
+            "%_": self.docs[:1],
+            "уникальный-СКАН": self.docs[1:2],
+            "СЗ": self.docs,
+            "ПЛ": self.docs,
+            "picker-030": self.docs[30:31],
+            "not-present": [],
+        }
+        for term, matching in scenarios.items():
+            expected = sorted((doc.pk for doc in matching), reverse=True)
+            found = []
+            number = 1
+            while True:
+                with self.subTest(term=term, page=number):
+                    response = self.client.get(
+                        url, {"document_q": term, "document_page": number}
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    picker = response.context["form"].fields["document"].document_picker
+                    page = picker["page"]
+                    self.assertEqual(page.paginator.count, len(expected))
+                    found.extend(doc.pk for doc in page.object_list)
+                    if not page.has_next():
+                        break
+                    number += 1
+            self.assertEqual(found, expected)
+        self.assertFalse(WorkDocument.objects.exists())
+        self.assertFalse(WorkEntry.objects.exists())
+
+    def test_targeted_fragment_does_not_prepare_other_document_picker(self):
+        form = CompletedWorkForm(user=self.user)
+        data = QueryDict("basis_q=picker&result_documents_q=picker")
+        with self.assertNumQueries(4):
+            prepare_document_choices(form, data, picker_field="result_documents")
+        result = form.fields["result_documents"].document_picker
+        self.assertEqual(result["page"].paginator.count, 61)
+        self.assertFalse(hasattr(form.fields["basis"], "document_picker"))
+
+    def test_full_no_js_navigation_keeps_both_picker_queries_and_draft(self):
+        selected = self.docs[-1].pk
+        response = self.client.post(
+            route("work_done"),
+            {
+                "_document_picker": "result_documents:2",
+                "direction": self.direction.pk,
+                "operation_kind": self.kind.pk,
+                "priority": "normal",
+                "basis": self.docs[0].pk,
+                "basis_q": "picker-001",
+                "result_documents": [selected],
+                "result_documents_q": "picker",
+                "result": "Черновик",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        form = response.context["form"]
+        basis = form.fields["basis"]
+        result = form.fields["result_documents"]
+        self.assertEqual(basis.document_picker["page"].paginator.count, 1)
+        self.assertEqual(result.document_picker["page"].number, 2)
+        self.assertEqual(result.document_picker["page"].paginator.count, 61)
+        self.assertIn(self.docs[0].pk, dict(basis.widget.choices))
+        self.assertIn(selected, dict(result.widget.choices))
+        self.assertEqual(form["result"].value(), "Черновик")
+        self.assertEqual(Work.objects.count(), 1)
+        self.assertFalse(WorkEntry.objects.exists())
+        self.assertFalse(WorkDocument.objects.exists())
+
+    def test_picker_does_not_widen_its_allowed_queryset(self):
+        data = QueryDict(mutable=True)
+        allowed, forbidden = self.docs[0].pk, self.docs[-1].pk
+        data["documents_q"] = "missing"
+        data.setlist("documents", [str(allowed), str(forbidden), "bad"])
+        form = forms.Form()
+        form.fields["documents"] = forms.ModelMultipleChoiceField(
+            queryset=documents_for_choice().filter(pk=allowed), required=False
+        )
+        prepare_document_choices(form, data, picker_field="documents")
+        field = form.fields["documents"]
+        self.assertEqual(set(dict(field.widget.choices)), {allowed})
+        self.assertEqual(form.initial["documents"], [allowed])
+        self.assertEqual(field.document_picker["selected"], 1)
+        self.assertEqual(list(field.queryset.values_list("pk", flat=True)), [allowed])
+        bound = forms.Form(data)
+        bound.fields["documents"] = forms.ModelMultipleChoiceField(
+            queryset=field.queryset, required=False
+        )
+        self.assertFalse(bound.is_valid())
+        self.assertIn("documents", bound.errors)
