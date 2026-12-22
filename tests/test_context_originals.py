@@ -428,9 +428,22 @@ class ContextOriginals(TestCase):
             result.documents.set(documents[:count])
             with CaptureQueriesContext(connection) as captured:
                 response = self.client.get(route("work_detail", work.pk))
-                self.assertContains(response, f"scale-{count - 1}")
+                self.assertContains(response, f"scale-{min(count, 20) - 1}")
+                self.assertEqual(
+                    len(response.context["result_documents"]), min(count, 20)
+                )
             queries.append(len(captured))
             sizes.append(len(response.content))
+            if count > 20:
+                self.assertNotContains(response, f"scale-{count - 1}")
+            seen = []
+            for number in range(1, (count + 19) // 20 + 1):
+                page = self.client.get(
+                    route("work_detail", work.pk), {"result_docs_page": number}
+                )
+                seen.extend(doc.pk for doc in page.context["result_documents"])
+                self.assertContains(page, f"scale-{min(number * 20, count) - 1}")
+            self.assertEqual(seen, [doc.pk for doc in documents[:count]])
         print(
             f"MEASURE completed_card result_counts=[1,25,100] queries={queries} html_bytes={sizes}"
         )
