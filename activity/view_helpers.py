@@ -20,6 +20,7 @@ from documents.queries import document_match
 from shared.access import require
 from shared.http import (
     action_shell,
+    conflict_response,
     detail_back,
     form_response,
     hx_target,
@@ -56,6 +57,8 @@ def prepare_document_choices(form, data, *, picker_field=None):
     """Ограниченный список для отображения; Django проверяет выбранные ID по полному разрешённому queryset."""
     target, _, requested_page = data.get("_document_picker", "").partition(":")
     for name, field in form.fields.items():
+        if picker_field and name != picker_field:
+            continue
         if not isinstance(
             field, (forms.ModelChoiceField, forms.ModelMultipleChoiceField)
         ):
@@ -67,7 +70,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
             requested_page if target == name else data.get(name + "_page", "1")
         )
         qs = field.queryset
-        matches = qs.filter(document_match(query)).distinct() if query else qs
+        matches = qs.filter(document_match(query)) if query else qs
         page = Paginator(matches, 25).get_page(page_number)
         selected = data.getlist(name) if picker_field == name else form[name].value()
         if not isinstance(selected, (list, tuple)):
@@ -223,15 +226,7 @@ def work_saved(request, work):
 
 def conflict(request, work, text="Работа изменилась. Откройте актуальную карточку."):
     """HTTP 409 сообщает о смене состояния; не выполняет действие повторно."""
-    shell = action_shell(request)
-    return variant(
-        render(
-            request,
-            "activity/action_conflict.html" if shell else "activity/conflict.html",
-            {"text": text, "back": work_back(work, request), "shell": shell},
-            status=409,
-        )
-    )
+    return conflict_response(request, back=work_back(work, request), text=text)
 
 
 def change_lines(entries, *, show_docs=True):
@@ -256,23 +251,32 @@ def change_lines(entries, *, show_docs=True):
         "document_date": "Дата документа",
         "purpose": "Назначение",
     }
-    # Кеш локален для одной страницы: показываем актуальные названия по ID из истории.
-    cache = {}
+    # Один запрос на модель для всей страницы, включая отсутствующие ID.
+    entries = list(entries)
+    wanted = {}
+    for entry in entries:
+        for field, pair in entry.changes.items():
+            if field not in references:
+                continue
+            model, attr, _ = references[field]
+            ids = wanted.setdefault((model, attr), set())
+            for value in (pair["before"], pair["after"]):
+                if value is not None and value != "" and value != []:
+                    ids.update(value if isinstance(value, list) else [value])
+    cache = {
+        model: dict(model.objects.filter(pk__in=ids).values_list("pk", attr))
+        for (model, attr), ids in wanted.items()
+        if ids
+    }
 
     def display(field, value):
         if value is None or value == "" or value == []:
             return "—"
         if field in references:
-            model, attr, _ = references[field]
+            model, _, _ = references[field]
             ids = value if isinstance(value, list) else [value]
-            missing = [pk for pk in ids if (model, pk) not in cache]
-            if missing:
-                for pk, name in model.objects.filter(pk__in=missing).values_list(
-                    "pk", attr
-                ):
-                    cache[model, pk] = name
             return ", ".join(
-                cache.get((model, pk), "Недоступное значение") for pk in ids
+                cache.get(model, {}).get(pk, "Недоступное значение") for pk in ids
             )
         if field == "priority":
             return Priority(value).label

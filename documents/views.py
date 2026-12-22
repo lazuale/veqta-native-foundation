@@ -11,7 +11,9 @@ from django.views.decorators.vary import vary_on_headers
 
 from shared.access import require
 from shared.changes import changed_values, current_values
+from shared.forms import bind_edit_token, initial_values
 from shared.http import (
+    conflict_response,
     detail_back,
     form_response,
     fragment,
@@ -204,7 +206,16 @@ def document_edit(request, pk):
         request.POST if request.method == "POST" else None, instance=doc
     )
     names = [f for f in form.fields if f != "reason"]
-    before = current_values(doc, names)
+    back = detail_back(
+        request, "documents:document_detail", "documents:document_list", doc.pk
+    )
+    before = initial_values(form, names)
+    if not bind_edit_token(form, doc, before):
+        return conflict_response(
+            request,
+            back=back,
+            text="Реквизиты документа изменились. Откройте актуальную карточку.",
+        )
     if request.method == "POST" and form.is_valid():
         saved = form.save()
         changes = changed_values(before, current_values(saved, names))
@@ -216,7 +227,5 @@ def document_edit(request, pk):
         "Исправить реквизиты",
         form,
         document=doc,
-        back=detail_back(
-            request, "documents:document_detail", "documents:document_list", doc.pk
-        ),
+        back=back,
     )

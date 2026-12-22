@@ -1,0 +1,28 @@
+{% if section.paginator.num_pages > 1 %}
+  <nav aria-label="{{ label }}" class="d-flex flex-wrap justify-content-between align-items-center gap-2 small mt-2">
+    <span class="text-body-secondary">{{ section.start_index }}–{{ section.end_index }} из {{ section.paginator.count }} · Страница {{ section.number }} из {{ section.paginator.num_pages }}</span>
+    <ul class="pagination pagination-sm mb-0">
+      {% if section.previous_url %}
+        <li class="page-item">
+          {% include "activity/card_page_link.html" with url=section.previous_url caption="← Назад" %}
+        </li>
+      {% endif %}
+      {% for number,url in section.links %}
+        {% if not url %}
+          <li class="page-item disabled"><span class="page-link">{{ number }}</span></li>
+        {% elif number == section.number %}
+          <li class="page-item active"><span class="page-link" aria-current="page">{{ number }}</span></li>
+        {% else %}
+          <li class="page-item">
+            {% include "activity/card_page_link.html" with caption=number %}
+          </li>
+        {% endif %}
+      {% endfor %}
+      {% if section.next_url %}
+        <li class="page-item">
+          {% include "activity/card_page_link.html" with url=section.next_url caption="Далее →" %}
+        </li>
+      {% endif %}
+    </ul>
+  </nav>
+{% endif %}

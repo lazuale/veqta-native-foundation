@@ -86,9 +86,21 @@ def register_context_originals(form, prepared, work=None):
 
 
 def link_originals(work, documents, purpose):
-    """Текущие связи добавляются только для открытой работы."""
-    if work.is_open:
-        for document in documents:
-            WorkDocument.objects.get_or_create(
-                work=work, document=document, purpose=purpose
-            )
+    """Добавляет текущие связи открытой работы под блокировкой строки Work."""
+    if not work.is_open:
+        return
+    document_ids = list(dict.fromkeys(doc.pk for doc in documents))
+    if not document_ids:
+        return
+    existing = set(
+        WorkDocument.objects.filter(
+            work=work, purpose=purpose, document_id__in=document_ids
+        ).values_list("document_id", flat=True)
+    )
+    WorkDocument.objects.bulk_create(
+        [
+            WorkDocument(work=work, document_id=pk, purpose=purpose)
+            for pk in document_ids
+            if pk not in existing
+        ]
+    )

@@ -1,19 +1,32 @@
 """Регрессии нативных агрегаций и ссылок пагинации."""
 
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from html import unescape
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode
 
+from django.core.paginator import Paginator
 from django.db import connection
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from activity.models import Request, RequestStatus, Work, WorkStatus
-from catalogs.models import Direction, OperationKind, Organization
+from activity.models import (
+    Request,
+    RequestStatus,
+    Work,
+    WorkDocument,
+    WorkEntry,
+    WorkKind,
+    WorkStatus,
+)
+from activity.views import WorkPaginator
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from documents.forms import DocumentFilter
+from documents.models import Document
+from documents.queries import archive_queryset
 from shared.http import page_context
 
 from .test_workflows import actor, route
@@ -234,3 +247,257 @@ class PaginationQuerystringTests(SimpleTestCase):
             request=request,
         )
         self.assertEqual(html.strip(), "")
+
+
+class ArchiveQueryTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.reader = actor("archive-query-reader", "view_document")
+        cls.direction = Direction.objects.create(code="archive-query", name="Архив")
+        cls.kind = DocumentKind.objects.create(code="archive-memo", name="СЗ")
+        cls.org_a = Organization.objects.create(name="Организация А")
+        cls.org_b = Organization.objects.create(name="Искомый холдинг")
+        cls.site_a = Site.objects.create(name="Участок А")
+        cls.site_b = Site.objects.create(name="Искомый участок")
+
+        def doc(name, **fields):
+            return Document.objects.create(
+                direction=cls.direction,
+                document_kind=cls.kind,
+                registrar=cls.reader,
+                file=f"originals/archive-query-{name}",
+                original_name=f"{name}.pdf",
+                sha256="0" * 64,
+                size_bytes=1,
+                **fields,
+            )
+
+        cls.first = doc("first", document_date=date(2026, 12, 1))
+        cls.first.organizations.add(cls.org_a, cls.org_b)
+        cls.first.sites.add(cls.site_a, cls.site_b)
+        cls.second = doc(
+            "second", document_date=date(2026, 12, 1), number="Искомый номер"
+        )
+        cls.second.organizations.add(cls.org_a)
+        cls.second.sites.add(cls.site_a)
+        cls.third = doc("third", document_date=date(2026, 12, 2))
+        cls.third.organizations.add(cls.org_b)
+        cls.third.sites.add(cls.site_b)
+        cls.undated = doc("undated")
+        cls.batch = [doc(f"batch-{i:02}", context_note="Пакет") for i in range(27)]
+        for row in cls.batch:
+            row.organizations.add(cls.org_a, cls.org_b)
+            row.sites.add(cls.site_a, cls.site_b)
+
+    def test_cross_link_search_and_unique_ids(self):
+        for params, expected in (
+            (
+                {"q": "Искомый", "organization": self.org_a.pk},
+                [*reversed(self.batch), self.second, self.first],
+            ),
+            (
+                {"q": "Искомый", "site": self.site_a.pk},
+                [*reversed(self.batch), self.second, self.first],
+            ),
+            (
+                {
+                    "q": "Искомый",
+                    "organization": self.org_b.pk,
+                    "site": self.site_b.pk,
+                },
+                [*reversed(self.batch), self.third, self.first],
+            ),
+            ({"q": "Пакет"}, list(reversed(self.batch))),
+            ({"number": "Искомый номер"}, [self.second]),
+            ({"q": "нет такого совпадения"}, []),
+        ):
+            with self.subTest(params=params):
+                form = DocumentFilter(params)
+                self.assertTrue(form.is_valid(), form.errors)
+                rows = archive_queryset(form.cleaned_data)
+                ids = [row.pk for row in expected]
+                self.assertEqual(list(rows.values_list("pk", flat=True)), ids)
+                self.assertEqual(rows.count(), len(ids))
+                self.assertFalse(rows.query.distinct)
+
+    def test_null_dates_and_stable_order(self):
+        dated = [self.third, self.second, self.first]
+        undated = [*reversed(self.batch), self.undated]
+        all_rows = [self.first, self.second, self.third, self.undated, *self.batch]
+        for sort, expected in (
+            ("", list(reversed(all_rows))),
+            ("old", all_rows),
+            ("date_asc", [self.second, self.first, self.third, *undated]),
+            ("date_desc", [*dated, *undated]),
+        ):
+            with self.subTest(sort=sort):
+                form = DocumentFilter({"sort": sort})
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(
+                    list(
+                        archive_queryset(form.cleaned_data).values_list("pk", flat=True)
+                    ),
+                    [row.pk for row in expected],
+                )
+
+    def test_real_archive_pagination_and_access(self):
+        self.client.force_login(self.reader)
+        for headers in (
+            {},
+            {"HX-Request": "true"},
+            {"HX-Request": "true", "HX-History-Restore-Request": "true"},
+        ):
+            for number, expected_number, expected in (
+                ("invalid", 1, list(reversed(self.batch))[:25]),
+                ("999", 2, list(reversed(self.batch))[25:]),
+            ):
+                with self.subTest(headers=headers, number=number):
+                    response = self.client.get(
+                        route("document_list"),
+                        {"q": "Пакет", "page": number},
+                        headers=headers,
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    page = response.context["page"]
+                    self.assertEqual(page.paginator.count, 27)
+                    self.assertEqual(page.paginator.num_pages, 2)
+                    self.assertEqual(page.number, expected_number)
+                    self.assertEqual(
+                        [row.pk for row in page.object_list],
+                        [row.pk for row in expected],
+                    )
+        response = self.client.get(route("document_list"), {"organization": "invalid"})
+        self.assertEqual(response.context["page"].paginator.count, 0)
+        self.assertFalse(response.context["form"].is_valid())
+        self.client.logout()
+        self.assertEqual(self.client.get(route("document_list")).status_code, 302)
+        self.client.force_login(actor("archive-query-denied", "view_work"))
+        self.assertEqual(self.client.get(route("document_list")).status_code, 403)
+
+
+class WorkRegistrySearchTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.reader = actor("work-query-reader", "view_work", "view_document")
+        cls.restricted = actor("work-query-restricted", "view_work")
+        direction = Direction.objects.create(code="work-query", name="Работы")
+        operation = OperationKind.objects.create(code="work-query", name="Проверка")
+        kind = DocumentKind.objects.create(code="work-query", name="Основание")
+        cls.org_a = Organization.objects.create(name="Организация А")
+        org_b = Organization.objects.create(name="work-query-token organization")
+        cls.site_a = Site.objects.create(name="Участок А")
+        site_b = Site.objects.create(name="work-query-token site")
+        document = Document.objects.create(
+            direction=direction,
+            document_kind=kind,
+            registrar=cls.reader,
+            file="originals/work-query",
+            original_name="original.pdf",
+            sha256="0" * 64,
+            size_bytes=1,
+        )
+        document.organizations.add(
+            Organization.objects.create(name="doc-query-token organization")
+        )
+        document.sites.add(Site.objects.create(name="doc-query-token site"))
+
+        cls.rows = []
+        for i in range(27):
+            row = Work.objects.create(
+                direction=direction,
+                operation_kind=operation,
+                creator=cls.reader,
+                description="doc-query-token" if i == 0 else "",
+            )
+            row.organizations.add(cls.org_a, org_b)
+            row.sites.add(cls.site_a, site_b)
+            for purpose in ("basis", "material"):
+                WorkDocument.objects.create(
+                    work=row, document=document, purpose=purpose
+                )
+            entry = WorkEntry.objects.create(
+                work=row,
+                actor=cls.reader,
+                kind=WorkKind.NOTE,
+                text="doc-query-token" if i == 0 else "",
+            )
+            entry.documents.add(document)
+            cls.rows.append(row)
+        Work.objects.filter(pk__in=[row.pk for row in cls.rows]).update(
+            created_at=timezone.now()
+        )
+
+    def test_paginated_search_preserves_count_flags_and_acl(self):
+        for user, expected, document_access in (
+            (self.reader, self.rows, True),
+            (self.restricted, self.rows[:1], False),
+        ):
+            self.client.force_login(user)
+            for number in ("1", "999"):
+                for headers in (
+                    {},
+                    {"HX-Request": "true"},
+                    {"HX-Request": "true", "HX-History-Restore-Request": "true"},
+                ):
+                    with self.subTest(user=user, number=number, headers=headers):
+                        response = self.client.get(
+                            route("work_list"),
+                            {
+                                "scope": "all",
+                                "q": "doc-query-token",
+                                "sort": "old",
+                                "page": number,
+                            },
+                            headers=headers,
+                        )
+                        self.assertEqual(response.status_code, 200)
+                        page = response.context["page"]
+                        self.assertIs(type(page.paginator), WorkPaginator)
+                        self.assertEqual(page.paginator.count, len(expected))
+                        self.assertEqual(
+                            page.paginator.num_pages, (len(expected) + 24) // 25
+                        )
+                        start = 25 if len(expected) > 25 and number == "999" else 0
+                        self.assertEqual(page.number, start // 25 + 1)
+                        self.assertEqual(
+                            [work.pk for work in page.object_list],
+                            [work.pk for work in expected[start : start + 25]],
+                        )
+                        for row in page.object_list:
+                            direct = row.pk == self.rows[0].pk
+                            self.assertEqual(row.direct_match, direct)
+                            self.assertEqual(row.history_match, direct)
+                            self.assertEqual(
+                                getattr(row, "document_match", False),
+                                document_access,
+                            )
+
+    def test_direct_and_no_search_count_with_relational_filters(self):
+        self.client.force_login(self.reader)
+        for params in ({"q": "work-query-token"}, {}):
+            response = self.client.get(
+                route("work_list"),
+                {
+                    "scope": "all",
+                    "organization": self.org_a.pk,
+                    "site": self.site_a.pk,
+                    "sort": "recent",
+                    "page": "999",
+                    **params,
+                },
+            )
+            page = response.context["page"]
+            self.assertIs(type(page.paginator), WorkPaginator if params else Paginator)
+            self.assertEqual(page.paginator.count, 27)
+            self.assertEqual(page.number, 2)
+            self.assertEqual(
+                [work.pk for work in page.object_list],
+                [work.pk for work in reversed(self.rows[:2])],
+            )
+            if params:
+                for row in page.object_list:
+                    self.assertTrue(row.direct_match)
+                    self.assertFalse(row.history_match)
+                    self.assertFalse(row.document_match)
+        invalid = self.client.get(route("work_list"), {"organization": "invalid"})
+        self.assertEqual(invalid.context["page"].paginator.count, 0)

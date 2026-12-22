@@ -1,0 +1,9 @@
+<a class="page-link"
+   href="{{ url }}#{{ section_id }}"
+   hx-get="{{ url }}"
+   hx-target="#{{ card_id }}"
+   hx-swap="outerHTML"
+   hx-push-url="true"
+   hx-sync="#main:replace"
+   hx-status:4xx="swap:none"
+   hx-status:5xx="swap:none">{{ caption }}</a>

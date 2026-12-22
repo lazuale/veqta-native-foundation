@@ -7,8 +7,7 @@ from django.db.models.functions import Concat, TruncDate
 from django.utils import timezone
 
 from documents.access import can_read_document
-from documents.models import Document
-from documents.queries import document_match
+from documents.queries import document_match_ids
 
 from .models import (
     Request,
@@ -28,40 +27,46 @@ def work_queryset():
     ).prefetch_related("organizations", "sites")
 
 
+def related_works(document):
+    """Текущие и исторические ссылки без размножения строк работы."""
+    attached = (
+        WorkDocument.objects.filter(document=document).order_by().values("work_id")
+    )
+    recorded = WorkEntry.objects.filter(documents=document).order_by().values("work_id")
+    return (
+        work_queryset()
+        .filter(pk__in=attached.union(recorded, all=True))
+        .order_by("-pk")
+    )
+
+
 def work_search(qs, term, include_documents):
-    """Поиск по множествам ID: реквизиты, история и доступные документы."""
-    direct = (
-        Work.objects.annotate(
-            heading=Concat("operation_kind__name", Value(" "), "direction__name")
-        )
-        .filter(
-            Q(heading__icontains=term)
-            | Q(direction__name__icontains=term)
-            | Q(operation_kind__name__icontains=term)
-            | Q(organizations__name__icontains=term)
-            | Q(sites__name__icontains=term)
-            | Q(description__icontains=term)
-        )
-        .order_by()
-        .values("pk")
+    """Поиск по реквизитам и независимым связям через EXISTS."""
+    organizations = Work.organizations.through.objects.filter(
+        work_id=OuterRef("pk"), organization__name__icontains=term
     )
-    history = (
-        WorkEntry.objects.filter(text__icontains=term).order_by().values("work_id")
+    sites = Work.sites.through.objects.filter(
+        work_id=OuterRef("pk"), site__name__icontains=term
     )
-    qs = qs.annotate(direct_match=Q(pk__in=direct), history_match=Q(pk__in=history))
+    history = WorkEntry.objects.filter(work_id=OuterRef("pk"), text__icontains=term)
+    qs = qs.alias(heading=Concat("operation_kind__name", Value(" "), "direction__name"))
+    qs = qs.annotate(
+        direct_match=Q(heading__icontains=term)
+        | Q(direction__name__icontains=term)
+        | Q(operation_kind__name__icontains=term)
+        | Q(description__icontains=term)
+        | Q(Exists(organizations))
+        | Q(Exists(sites)),
+        history_match=Exists(history),
+    )
     matches = Q(direct_match=True) | Q(history_match=True)
     if include_documents:
-        # Две независимые связи вместо OR между JOIN текущих и исторических документов.
-        docs = Document.objects.filter(document_match(term)).order_by().values("pk")
-        attached = (
-            WorkDocument.objects.filter(document_id__in=docs)
-            .order_by()
-            .values("work_id")
+        docs = document_match_ids(term)
+        attached = WorkDocument.objects.filter(
+            work_id=OuterRef("pk"), document_id__in=docs
         )
-        recorded = (
-            WorkEntry.objects.filter(documents__in=docs).order_by().values("work_id")
-        )
-        qs = qs.annotate(document_match=Q(pk__in=attached) | Q(pk__in=recorded))
+        recorded = WorkEntry.objects.filter(work_id=OuterRef("pk"), documents__in=docs)
+        qs = qs.annotate(document_match=Q(Exists(attached)) | Q(Exists(recorded)))
         matches |= Q(document_match=True)
     return qs.filter(matches)
 

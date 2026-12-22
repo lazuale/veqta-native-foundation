@@ -8,9 +8,9 @@ from django.utils.cache import patch_vary_headers
 from .access import can_view_or_change
 
 
-def page_context(request, qs, size=25):
+def page_context(request, qs, size=25, *, paginator_class=Paginator):
     """Штатная пагинация; ссылки формирует тег querystring в шаблоне."""
-    page = Paginator(qs, size).get_page(request.GET.get("page"))
+    page = paginator_class(qs, size).get_page(request.GET.get("page"))
     return {
         "page": page,
         "page_numbers": list(
@@ -91,3 +91,16 @@ def preview_response(request, value):
     response = render(request, "components/name_preview.html", {"preview": value})
     response["Cache-Control"] = "private, no-store"
     return variant(response)
+
+
+def conflict_response(request, *, back, text):
+    """Общий HTTP 409: актуальная карточка вместо повторного исполнения действия."""
+    shell = action_shell(request)
+    return variant(
+        render(
+            request,
+            "components/action_conflict.html" if shell else "components/conflict.html",
+            {"text": text, "back": back, "shell": shell},
+            status=409,
+        )
+    )
