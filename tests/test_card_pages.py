@@ -34,7 +34,10 @@ class CardPageTests(TestCase):
         cls.completed = cls.new_work(status=WorkStatus.COMPLETED)
         cls.original = cls.document("original")
         cls.docs = Document.objects.bulk_create(
-            [cls.document(str(i), save=False, supersedes=cls.original) for i in range(45)]
+            [
+                cls.document(str(i), save=False, supersedes=cls.original)
+                for i in range(45)
+            ]
         )
         cls.ids = [d.pk for d in cls.docs]
         WorkDocument.objects.bulk_create(
@@ -46,16 +49,10 @@ class CardPageTests(TestCase):
             ]
         )
         cls.pending = Request.objects.bulk_create(
-            [
-                cls.request(f"pending-{i}", RequestStatus.PENDING)
-                for i in range(45)
-            ]
+            [cls.request(f"pending-{i}", RequestStatus.PENDING) for i in range(45)]
         )
         cls.closed = Request.objects.bulk_create(
-            [
-                cls.request(f"closed-{i}", RequestStatus.FULFILLED)
-                for i in range(45)
-            ]
+            [cls.request(f"closed-{i}", RequestStatus.FULFILLED) for i in range(45)]
         )
         cls.result = cls.fact(cls.completed, WorkKind.COMPLETED, cls.docs)
         cls.corrections = WorkEntry.objects.bulk_create(
@@ -169,7 +166,10 @@ class CardPageTests(TestCase):
         for number in (1, 2, 3):
             response = self.client.get(
                 url,
-                {f"fact_docs_{self.first.pk}": number, f"fact_docs_{self.second.pk}": 4-number},
+                {
+                    f"fact_docs_{self.first.pk}": number,
+                    f"fact_docs_{self.second.pk}": 4 - number,
+                },
             )
             self.assertEqual(response.status_code, 200)
             history = {e.pk: e for e in response.context["page"]}
@@ -210,13 +210,20 @@ class CardPageTests(TestCase):
         self.assertContains(response, 'id="document-card"')
         self.assertNotContains(response, "<html")
         query = parse_qs(urlsplit(response.context["works"].next_url).query)
-        self.assertEqual(query, {"works_page": ["3"], "revisions_page": ["2"], "return": [origin]})
+        self.assertEqual(
+            query, {"works_page": ["3"], "revisions_page": ["2"], "return": [origin]}
+        )
         restored = self.client.get(
-            url, data, HTTP_HX_REQUEST="true",
-            HTTP_HX_TARGET="document-card", HTTP_HX_HISTORY_RESTORE_REQUEST="true",
+            url,
+            data,
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_TARGET="document-card",
+            HTTP_HX_HISTORY_RESTORE_REQUEST="true",
         )
         self.assertContains(restored, "<html")
-        response = self.client.get(url, {"works_page":"bad", "revisions_page":999, "return":"//evil.test"})
+        response = self.client.get(
+            url, {"works_page": "bad", "revisions_page": 999, "return": "//evil.test"}
+        )
         self.assertEqual(response.context["works"].number, 1)
         self.assertEqual(response.context["revisions"].number, 3)
         self.assertNotIn("evil.test", response.context["works"].next_url)
@@ -246,8 +253,10 @@ class CardPageTests(TestCase):
     def test_work_fragment_and_completion_gate_use_all_pending_requests(self):
         url = route("work_detail", self.work.pk)
         response = self.client.get(
-            url, {"pending_page": 3, "attachments_page": 2},
-            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="work-card",
+            url,
+            {"pending_page": 3, "attachments_page": 2},
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_TARGET="work-card",
         )
         self.assertContains(response, 'id="work-card"')
         self.assertNotContains(response, "<html")

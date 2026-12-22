@@ -169,13 +169,17 @@ def work_detail(request, pk):
         else (),
         "pending": section_page(
             request,
-            work.requests.filter(status=RequestStatus.PENDING).order_by("due_date", "pk"),
-            "pending_page", back,
+            work.requests.filter(status=RequestStatus.PENDING).order_by(
+                "due_date", "pk"
+            ),
+            "pending_page",
+            back,
         ),
         "closed_requests": section_page(
             request,
             work.requests.exclude(status=RequestStatus.PENDING).order_by("-pk"),
-            "closed_page", back,
+            "closed_page",
+            back,
         ),
         "manage": can_manage(request.user, work),
         "anchor": lifecycle_anchor(work),
