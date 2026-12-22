@@ -41,48 +41,32 @@ def related_works(document):
 
 
 def work_search(qs, term, include_documents):
-    """Поиск по множествам ID: реквизиты, история и доступные документы."""
-    direct = (
-        Work.objects.annotate(
-            heading=Concat("operation_kind__name", Value(" "), "direction__name")
-        )
-        .filter(
-            Q(heading__icontains=term)
-            | Q(direction__name__icontains=term)
-            | Q(operation_kind__name__icontains=term)
-            | Q(description__icontains=term)
-        )
-        .order_by()
-        .values("pk")
+    """Поиск по реквизитам и независимым связям через EXISTS."""
+    organizations = Work.organizations.through.objects.filter(
+        work_id=OuterRef("pk"), organization__name__icontains=term
     )
-    organization_ids = (
-        Work.organizations.through.objects.filter(organization__name__icontains=term)
-        .order_by()
-        .values("work_id")
+    sites = Work.sites.through.objects.filter(
+        work_id=OuterRef("pk"), site__name__icontains=term
     )
-    site_ids = (
-        Work.sites.through.objects.filter(site__name__icontains=term)
-        .order_by()
-        .values("work_id")
+    history = WorkEntry.objects.filter(work_id=OuterRef("pk"), text__icontains=term)
+    qs = qs.alias(heading=Concat("operation_kind__name", Value(" "), "direction__name"))
+    qs = qs.annotate(
+        direct_match=Q(heading__icontains=term)
+        | Q(direction__name__icontains=term)
+        | Q(operation_kind__name__icontains=term)
+        | Q(description__icontains=term)
+        | Q(Exists(organizations))
+        | Q(Exists(sites)),
+        history_match=Exists(history),
     )
-    direct = direct.union(organization_ids, site_ids, all=True)
-    history = (
-        WorkEntry.objects.filter(text__icontains=term).order_by().values("work_id")
-    )
-    qs = qs.annotate(direct_match=Q(pk__in=direct), history_match=Q(pk__in=history))
     matches = Q(direct_match=True) | Q(history_match=True)
     if include_documents:
-        # Две независимые связи вместо OR между JOIN текущих и исторических документов.
         docs = document_match_ids(term)
-        attached = (
-            WorkDocument.objects.filter(document_id__in=docs)
-            .order_by()
-            .values("work_id")
+        attached = WorkDocument.objects.filter(
+            work_id=OuterRef("pk"), document_id__in=docs
         )
-        recorded = (
-            WorkEntry.objects.filter(documents__in=docs).order_by().values("work_id")
-        )
-        qs = qs.annotate(document_match=Q(pk__in=attached) | Q(pk__in=recorded))
+        recorded = WorkEntry.objects.filter(work_id=OuterRef("pk"), documents__in=docs)
+        qs = qs.annotate(document_match=Q(Exists(attached)) | Q(Exists(recorded)))
         matches |= Q(document_match=True)
     return qs.filter(matches)
 
