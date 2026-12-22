@@ -15,9 +15,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO veqta_dev
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO veqta_dev_runtime;
 -- Immutable facts and links are appended, not overwritten or removed.
 REVOKE UPDATE, DELETE ON activity_workentry, activity_workentry_documents,
-    documents_documententry, catalogs_personnelimport FROM veqta_dev_runtime;
+    documents_documententry, catalogs_catalogimport FROM veqta_dev_runtime;
 -- Core registrations are corrected or closed, not physically deleted.
-REVOKE DELETE ON activity_work, activity_request, documents_document
+REVOKE DELETE ON activity_work, activity_request, documents_document, catalogs_employee,
+    catalogs_organization, catalogs_position, catalogs_department, catalogs_equipment
     FROM veqta_dev_runtime;
 -- Django metadata is owned by migrations.
 REVOKE INSERT, UPDATE, DELETE ON django_migrations, django_content_type,

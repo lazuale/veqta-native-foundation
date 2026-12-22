@@ -81,7 +81,7 @@ def main():
             Q(content_type__app_label="workwear")
             | Q(
                 content_type__app_label="catalogs",
-                content_type__model__in=["employee", "personnelimport", "workwearitem"],
+                content_type__model__in=["employee", "catalogimport", "workwearitem"],
             )
         )
     )

@@ -79,17 +79,17 @@ class SelectionForm(StyledForm, forms.Form):
         self.fields["paste"].widget.attrs["rows"] = 4
         people = eligible(req)
         for name, field in (
-            ("position", "position_name"),
-            ("department", "department_name"),
+            ("position", "position"),
+            ("department", "department"),
         ):
             values = (
-                people.exclude(**{field: ""})
-                .order_by(field)
-                .values_list(field, flat=True)
+                people.exclude(**{f"{field}__isnull": True})
+                .order_by(f"{field}__name", f"{field}_id")
+                .values_list(f"{field}_id", f"{field}__name")
                 .distinct()
             )
             self.fields[name].choices = [("", "Все")] + [
-                (value, value) for value in values
+                (str(pk), label) for pk, label in values
             ]
         self.fields["items"].queryset = WorkwearItem.objects.filter(is_active=True)
 

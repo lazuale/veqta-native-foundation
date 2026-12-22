@@ -17,7 +17,10 @@ class ArchitectureTests(TestCase):
                 "OperationKind",
                 "DocumentKind",
                 "WorkwearItem",
-                "PersonnelImport",
+                "CatalogImport",
+                "Department",
+                "Position",
+                "Equipment",
                 "Employee",
             },
             "documents": {"Document", "DocumentEntry"},
@@ -43,7 +46,7 @@ class ArchitectureTests(TestCase):
             ("workwearitem", "catalogs"),
             ("operationkind", "catalogs"),
             ("documentkind", "catalogs"),
-            ("personnelimport", "catalogs"),
+            ("catalogimport", "catalogs"),
             ("work", "activity"),
         ):
             self.assertEqual(

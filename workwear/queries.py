@@ -11,7 +11,7 @@ from .models import WorkwearLine, WorkwearRequest
 
 
 def eligible(req):
-    return current_employees().filter(
+    return current_employees().select_related("position", "department").filter(
         organization_id=req.organization_id, organization__is_active=True
     )
 
@@ -143,7 +143,7 @@ def request_pairs(req):
 def card_people(req, repeat_only):
     """Получает участников и расчёт предупреждений, не выполняя пагинацию."""
     people = (
-        Employee.objects.filter(workwearline__request=req)
+        Employee.objects.select_related("position", "department").filter(workwearline__request=req)
         .distinct()
         .order_by("full_name", "pk")
     )

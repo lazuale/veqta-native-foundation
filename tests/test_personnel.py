@@ -1,168 +1,195 @@
-"""Синтетические кадровые выгрузки; реальных персональных данных нет."""
-
+"""Единый импорт: только синтетические данные."""
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
-from catalogs.imports import accept, parse
-from catalogs.models import Employee, Organization, PersonnelImport, current_employees
+from catalogs import imports
+from catalogs.models import (
+    CatalogImport, Department, Employee, Equipment, Organization, Position, current_employees,
+)
 
 
-class PersonnelTests(TestCase):
+class CatalogTests(TestCase):
     def setUp(self):
-        self.org = Organization.objects.create(
-            name="Организация А", external_id="org-a"
-        )
-        self.org_b = Organization.objects.create(
-            name="Организация Б", external_id="org-b"
-        )
-        self.uid = uuid4()
+        self.org, self.org2, self.pos, self.unit, self.root, self.person, self.person2, self.machine = [
+            uuid4() for _ in range(8)
+        ]
         self.today = timezone.localdate()
 
-    def data(self, number="001", org="org-a", uid=None, name="Тестовый Сотрудник"):
-        return {(org, number): (uid or self.uid, name, "Водитель", "Участок")}
+    def files(self, *, second=True, name="Тестовый сотрудник", number="001", org=None):
+        org = org or self.org
+        data = {
+            "Positions.csv": [f"{self.pos};Водитель"],
+            "Units.csv": [
+                f"{self.root};01;Корень;NULL;NULL;NULL",
+                f"{self.unit};02;Участок;{self.root};{self.org};Организация",
+                f"{self.unit};02;Участок;{self.root};{self.org2};Вторая",
+            ],
+            "Employees.csv": [
+                f"{self.person};{number};{name};Вахта;{self.pos};{self.unit};{org};"
+                + ("Организация" if org == self.org else "Вторая"),
+            ],
+            "Equipment.csv": [
+                f"{self.machine};Машина;Самосвал;А001;42;{self.root};NULL;NULL",
+                f"{uuid4()};Другая;Самосвал;А001;42;NULL;NULL;NULL",
+            ],
+        }
+        if second:
+            data["Employees.csv"].append(
+                f"{self.person2};002;Второй;Вахта;{self.pos};NULL;{self.org};Организация"
+            )
+        return {
+            key: (";".join(imports.FILES[key]) + "\n" + "\n".join(lines) + "\n").encode()
+            for key, lines in data.items()
+        }
 
-    def publish(self, data=None, date=None):
-        return accept(data or self.data(), date or self.today, apply=True)
+    def accept(self, *, apply=True, **kwargs):
+        return imports.accept(imports.parse_files(self.files(**kwargs)), self.today, apply=apply)
 
-    def test_preview_and_publish(self):
-        result = accept(self.data(), self.today)
-        self.assertEqual(result["new"], 1)
+    def test_preview_apply_and_absence(self):
+        files = self.files()
+        package = imports.parse_files(files)
+        report = imports.accept(package, self.today)
+        self.assertEqual(report["employees"]["new"], 2)
         self.assertFalse(Employee.objects.exists())
-        self.publish()
-        employee = Employee.objects.get()
-        self.assertEqual(employee.personnel_number, "001")
-        self.assertEqual(employee.organization, self.org)
-        self.assertEqual(current_employees().get(), employee)
-        self.assertEqual(PersonnelImport.objects.get().employee_count, 1)
-
-    def test_different_number_same_guid_is_different_employee(self):
-        self.publish()
-        old_id = Employee.objects.get().pk
-        report = self.publish(self.data(number="002"))
-        self.assertEqual(report["missing_from_previous"], 1)
-        self.assertEqual(Employee.objects.count(), 2)
-        self.assertNotEqual(current_employees().get().pk, old_id)
-        self.assertEqual(Employee.objects.get(pk=old_id).personnel_number, "001")
-
-    def test_shared_org_key_and_case(self):
-        batch = self.data() | self.data(org="org-b", uid=uuid4())
-        report = self.publish(batch)
-        self.assertEqual(report["numbers_in_multiple_organizations"], 1)
-        self.assertEqual(current_employees().count(), 2)
-
-    def test_updates_and_absence(self):
-        self.publish(self.data() | self.data(number="002", uid=uuid4()))
-        employee = Employee.objects.get(personnel_number="001")
-        self.publish(self.data(name="Новое ФИО"))
+        imports.accept(package, self.today, apply=True, expected=report)
+        employee = Employee.objects.get(employee_guid=self.person)
+        self.assertEqual(employee.position_name, "Водитель")
+        self.assertEqual(employee.department_name, "Участок")
+        self.assertEqual(employee.schedule, "Вахта")
+        self.assertEqual(employee.department.organizations.count(), 2)
+        self.assertEqual(Equipment.objects.filter(inv_number="42").count(), 2)
+        self.assertIsNone(Equipment.objects.get(external_id=self.machine).organization)
+        self.assertEqual(Department.objects.count(), 2)
+        self.assertEqual(Organization.objects.count(), 2)
+        self.assertEqual(Position.objects.count(), 1)
+        self.assertEqual(CatalogImport.objects.get().manifest["sha256"], package["hashes"])
+        employee.is_active = False
+        employee.save()
+        second = self.accept(second=False, number="003", name="Новое ФИО")
         employee.refresh_from_db()
         self.assertEqual(employee.full_name, "Новое ФИО")
-        self.assertEqual(Employee.objects.count(), 2)
-        self.assertEqual(current_employees().count(), 1)
+        self.assertEqual(employee.personnel_number, "003")
+        self.assertFalse(employee.is_active)
+        self.assertEqual(current_employees().get().employee_guid, self.person2)
+        self.assertEqual(second["employees"]["missing"], 1)
+        self.assertEqual(second["employees"]["changed"], 1)
+        self.assertEqual(str(CatalogImport.objects.first()), str(self.today))
 
-    def test_reject_conflicting_identity_without_changes(self):
-        self.publish()
+    def test_identity_and_date_conflicts(self):
+        self.accept()
+        for changes in ({"number": "002"}, {"org": self.org2}):
+            with self.subTest(changes=changes), self.assertRaises(ValidationError):
+                self.accept(second=False, **changes)
+        package = imports.parse_files(self.files())
+        for date in (self.today - timedelta(days=1), self.today + timedelta(days=1)):
+            with self.assertRaises(ValidationError):
+                imports.accept(package, date, apply=True)
         with self.assertRaises(ValidationError):
-            self.publish(self.data(uid=uuid4()))
-        self.assertEqual(PersonnelImport.objects.count(), 1)
-        self.assertEqual(Employee.objects.get().employee_guid, self.uid)
+            imports.accept(package, self.today, apply=True, expected={})
+        self.assertEqual(CatalogImport.objects.count(), 1)
 
-    def test_unmapped_organization_fails_entire_batch(self):
+    def test_manual_conflicts(self):
+        position = Position.objects.create(name="Водитель")
         with self.assertRaises(ValidationError):
-            self.publish(self.data() | self.data(number="003", org="unknown"))
-        self.assertFalse(PersonnelImport.objects.exists())
-        self.assertFalse(Employee.objects.exists())
+            self.accept()
+        position.external_id = self.pos
+        position.save()
+        org = Organization.objects.create(name="Организация", external_id=str(self.org))
+        employee = Employee.objects.create(organization=org, full_name="Ручной", personnel_number="001")
+        with self.assertRaises(ValidationError):
+            self.accept()
+        employee.employee_guid = self.person
+        employee.save()
+        self.accept()
+        self.assertEqual(Employee.objects.get(employee_guid=self.person).pk, employee.pk)
 
-    def test_invalid_export_date(self):
-        self.publish()
-        for bad in (self.today - timedelta(days=1), self.today + timedelta(days=1)):
-            with self.subTest(date=bad), self.assertRaises(ValidationError):
-                self.publish(date=bad)
+    def test_bad_csv(self):
+        for raw in (
+            b"", b"wrong\nvalue\n", b"extId;name;name\nx;y;z\n",
+            b"extId;name\nx\n", b"extId;name\nx;y;z\n", b"extId;name\nx;bad\x00\n",
+        ):
+            with self.subTest(raw=raw), self.assertRaises(ValidationError):
+                list(imports.rows(raw, "source.csv", ("extId", "name")))
+        for raw in ("not-a-guid", "00000000-0000-0000-0000-000000000000"):
+            with self.assertRaises(ValidationError):
+                imports.guid(raw)
+        with self.assertRaises(ValidationError):
+            imports.remember({"a": "one"}, "a", "two")
+        with self.assertRaises(ValidationError):
+            imports.value("x" * 256)
+        with self.assertRaises(ValidationError):
+            imports.parse_files({})
 
-    def test_physical_unique_key(self):
-        self.publish()
-        employee = Employee.objects.get()
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            Employee.objects.create(
-                employee_guid=uuid4(),
-                organization=self.org,
-                personnel_number=employee.personnel_number,
-                full_name="Другой",
-                last_seen_import=employee.last_seen_import,
-            )
+    def test_invalid_relations(self):
+        for file, old, new in (
+            ("Employees.csv", str(self.pos), str(uuid4())),
+            ("Employees.csv", str(self.unit), str(uuid4())),
+            ("Units.csv", str(self.root), str(self.unit)),
+            ("Equipment.csv", "NULL;NULL;NULL", "NULL;NULL;Несуществующая"),
+        ):
+            files = self.files()
+            files[file] = files[file].replace(old.encode(), new.encode())
+            with self.subTest(file=file), self.assertRaises(ValidationError):
+                imports.parse_files(files)
+        files = self.files()
+        files["Employees.csv"] = (";".join(imports.FILES["Employees.csv"]) + "\n").encode()
+        with self.assertRaises(ValidationError):
+            imports.parse_files(files)
 
-    def files(self, root, *, extra="", position=None, employee_text=None):
-        pos, unit = uuid4(), uuid4()
-        Path(root, "Positions.csv").write_text(
-            f"extId;name\n{pos};Водитель\n", encoding="utf-8-sig"
-        )
-        Path(root, "Units.csv").write_text(
-            f"extId;name;orgExtId;orgName\n{unit};Участок;ORG-A;А\n", encoding="utf-8"
-        )
-        header = "extId;tabNumber;name;positionExtId;unitExtId;orgExtId;orgName\n"
-        row = f"{self.uid};001;Тестовый Сотрудник;{position or pos};{unit};ORG-A;А\n"
-        Path(root, "Employees.csv").write_text(
-            header + (employee_text if employee_text is not None else row) + extra,
-            encoding="utf-8",
-        )
-
-    def test_csv_and_command(self):
+    def test_command(self):
         with TemporaryDirectory() as root:
-            self.files(root)
+            for name, content in self.files().items():
+                Path(root, name).write_bytes(content)
             output = StringIO()
-            call_command(
-                "import_personnel", root, source_date=self.today, stdout=output
-            )
+            call_command("import_catalogs", root, source_date=self.today, stdout=output)
             self.assertIn("ПРОВЕРКА БЕЗ ЗАПИСИ", output.getvalue())
             self.assertFalse(Employee.objects.exists())
-            call_command(
-                "import_personnel",
-                root,
-                source_date=self.today,
-                apply=True,
-                stdout=output,
-            )
-            self.assertEqual(Employee.objects.get().position_name, "Водитель")
-            self.assertEqual(Employee.objects.get().department_name, "Участок")
-
-    def test_malformed_csv_and_unknown_position(self):
-        with TemporaryDirectory() as root:
-            self.files(root, position=uuid4())
-            with self.assertRaises(ValidationError):
-                parse(root)
-            self.files(root, employee_text="invalid;002\n")
+            call_command("import_catalogs", root, source_date=self.today, apply=True, stdout=output)
+            self.assertEqual(Employee.objects.count(), 2)
+            Path(root, "Units.csv").unlink()
             with self.assertRaises(CommandError):
-                call_command(
-                    "import_personnel", root, source_date=self.today, apply=True
-                )
-            self.assertFalse(Employee.objects.exists())
+                call_command("import_catalogs", root, source_date=self.today, apply=True)
 
-    def test_duplicate_csv_lines_and_conflicts(self):
-        with TemporaryDirectory() as root:
-            self.files(root)
-            path = Path(root, "Employees.csv")
-            content = path.read_text(encoding="utf-8")
-            row = content.splitlines()[1]
-            path.write_text(content + row + "\n", encoding="utf-8")
-            self.assertEqual(len(parse(root)), 1)
-            path.write_text(
-                content + row.replace("Тестовый Сотрудник", "Другой") + "\n",
-                encoding="utf-8",
-            )
-            with self.assertRaises(ValidationError):
-                parse(root)
+    def test_admin_import_and_manual_creation(self):
+        user = get_user_model().objects.create_superuser("catalog-admin", password="test")
+        self.client.force_login(user)
+        url = reverse("admin:catalogs_import")
+        self.assertEqual(self.client.get(url).status_code, 200)
+        files = self.files()
 
-    def test_empty_csv_rejected(self):
-        with TemporaryDirectory() as root:
-            self.files(root, employee_text="")
-            with self.assertRaises(ValidationError):
-                parse(root)
+        def post(**extra):
+            return self.client.post(url, {
+                "source_date": self.today.isoformat(),
+                **{key[:-4].lower(): SimpleUploadedFile(key, data) for key, data in files.items()},
+                **extra,
+            })
+
+        preview = post()
+        self.assertEqual(preview.status_code, 200)
+        self.assertFalse(Employee.objects.exists())
+        token = preview.context["token"]
+        self.assertTrue(token)
+        self.assertContains(post(apply="invalid"), "Ошибка")
+        self.assertEqual(post(apply=token).status_code, 302)
+        self.assertEqual(CatalogImport.objects.get().accepted_by, user)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:catalogs_employee_add")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:catalogs_employee_changelist") + "?source=missing").status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:catalogs_employee_changelist") + "?source=manual").status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:catalogs_catalogimport_changelist")).status_code, 200)
+        self.assertContains(self.client.get(reverse("admin:catalogs_department_change", args=[Department.objects.first().pk])), "GUID")
+        user = get_user_model().objects.create_user("limited", is_staff=True)
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(url).status_code, 403)

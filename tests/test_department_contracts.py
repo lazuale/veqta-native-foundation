@@ -33,10 +33,13 @@ from activity.models import (
 from catalogs.models import (
     Direction,
     DocumentKind,
+    Department,
+    Equipment,
+    Position,
     Employee,
     OperationKind,
     Organization,
-    PersonnelImport,
+    CatalogImport,
     Site,
     WorkwearItem,
 )
@@ -888,7 +891,7 @@ class DepartmentContracts(TestCase):
         self.assertNotContains(invalid, "?requests=pending")
 
     def workwear_fixture(self):
-        batch = PersonnelImport.objects.create(
+        batch = CatalogImport.objects.create(
             source_date=timezone.localdate(), employee_count=1
         )
         employee = Employee.objects.create(
@@ -920,7 +923,7 @@ class DepartmentContracts(TestCase):
         cases = [
             (
                 "personnel_import_nonempty",
-                PersonnelImport,
+                CatalogImport,
                 batch.pk,
                 {"employee_count": 0},
             ),
@@ -1020,9 +1023,13 @@ class DepartmentContracts(TestCase):
         batch, employee, item, _request, _line = self.workwear_fixture()
         self.org.external_id = "gate-organization"
         self.org.save(update_fields=["external_id"])
+        position = Position.objects.create(name="Должность", external_id=uuid4(), last_seen_import=batch)
+        department = Department.objects.create(name="Участок", external_id=uuid4(), last_seen_import=batch)
+        department.organizations.add(self.org)
+        Equipment.objects.create(name="Техника", external_id=uuid4(), organization=self.org, department=department, last_seen_import=batch)
         models = list(department_models(include_auto_created=True))
         tables = {m._meta.db_table for m in models}
-        self.assertEqual(len(tables), 21)
+        self.assertEqual(len(tables), 25)
         expected = {
             (m._meta.db_table, f.column, f.remote_field.model._meta.db_table)
             for m in models
@@ -1038,7 +1045,7 @@ class DepartmentContracts(TestCase):
             )
             rows = cur.fetchall()
         self.assertEqual({tuple(row[1:]) for row in rows}, expected)
-        self.assertEqual(len(rows), 36)
+        self.assertEqual(len(rows), 48)
         from psycopg import sql
 
         for constraint, table, column, target in rows:

@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
-from catalogs.models import Employee, PersonnelImport
+from catalogs.models import Employee, CatalogImport
 from shared.access import require
 from shared.http import (
     action_shell,
@@ -118,7 +118,7 @@ def card_context(request, req, *, remove=None, notice="", error=""):
         )
         if edit
         else None,
-        "latest": PersonnelImport.objects.first(),
+        "latest": CatalogImport.objects.first(),
         "notice": notice,
         "error": error,
         "as_of": req.request_date or timezone.localdate(),

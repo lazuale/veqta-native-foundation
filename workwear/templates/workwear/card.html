@@ -22,14 +22,17 @@
         </div>
         {% if latest %}
           <div class="text-body-secondary small">
-            Кадровая выгрузка: {{ latest.source_date|date:"d.m.Y" }}
+            Обновление справочников: {{ latest.source_date|date:"d.m.Y" }}
           </div>
         {% else %}
           <div class="text-warning-emphasis small">
-            Кадровая выгрузка не принята.
+            Справочник ещё не синхронизирован с 1С.
           </div>
         {% endif %}
       </div>
+      {% if req.registered and request.user.is_staff and perms.workwear.change_workwearrequest %}
+        <a class="btn btn-outline-secondary btn-sm" href="{% url 'admin:workwear_workwearrequest_change' req.pk %}">Исправить заявку</a>
+      {% endif %}
       {% if req.registered %}
         <span class="badge lh-sm text-wrap text-start bg-success-subtle text-success-emphasis">Зарегистрирована</span>
       {% else %}

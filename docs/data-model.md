@@ -33,7 +33,7 @@ erDiagram
     Document ||--o{ DocumentEntry : document
     User ||--o{ DocumentEntry : actor
     Organization ||--o{ Employee : organization
-    PersonnelImport ||--o{ Employee : last_seen_import
+    CatalogImport ||--o{ Employee : last_seen_import
     Organization ||--o{ WorkwearRequest : organization
     User ||--o{ WorkwearRequest : created_by
     User o|--o{ WorkwearRequest : registered_by
@@ -62,7 +62,7 @@ erDiagram
 | WorkDocument | activity_workdocument | Текущая связь оригинала и работы с назначением |
 | WorkEntry | activity_workentry | Факт действия, ссылки на оригиналы, уточнения |
 | DocumentEntry | documents_documententry | Регистрация или исправление реквизитов оригинала |
-| PersonnelImport | catalogs_personnelimport | Принятая полная кадровая выгрузка |
+| CatalogImport | catalogs_catalogimport | Принятая полная кадровая выгрузка |
 | Employee | catalogs_employee | Идентичность и текущие кадровые сведения |
 | WorkwearItem | catalogs_workwearitem | Каталог СИЗ и контрольный интервал |
 | WorkwearRequest | workwear_workwearrequest | Черновик или зарегистрированный факт заявки |
