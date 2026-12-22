@@ -102,9 +102,7 @@ class ReverseLinkTests(TestCase):
         self.assertEqual(
             [w.pk for w in related_works(self.revision)], [self.revision_only.pk]
         )
-        self.assertEqual(
-            [w.pk for w in related_works(self.other)], [self.unrelated.pk]
-        )
+        self.assertEqual([w.pk for w in related_works(self.other)], [self.unrelated.pk])
         self.assertFalse(related_works(self.document("empty")).exists())
 
     def test_card_matches_previous_query_with_history_and_safe_return(self):
