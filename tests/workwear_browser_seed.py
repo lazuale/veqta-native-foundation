@@ -10,7 +10,14 @@ from django.contrib.auth.models import Permission
 from django.db.models import Q
 from django.utils import timezone
 
-from catalogs.models import Employee, Organization, CatalogImport, Department, Position, WorkwearItem
+from catalogs.models import (
+    CatalogImport,
+    Department,
+    Employee,
+    Organization,
+    Position,
+    WorkwearItem,
+)
 from workwear import services
 from workwear.models import WorkwearRequest
 

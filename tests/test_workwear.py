@@ -16,7 +16,14 @@ from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogs.models import Employee, Organization, CatalogImport, Department, Position, WorkwearItem
+from catalogs.models import (
+    CatalogImport,
+    Department,
+    Employee,
+    Organization,
+    Position,
+    WorkwearItem,
+)
 from workwear import queries, services
 from workwear.models import WorkwearLine, WorkwearRequest
 

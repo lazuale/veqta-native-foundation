@@ -62,13 +62,16 @@ erDiagram
 | WorkDocument | activity_workdocument | Текущая связь оригинала и работы с назначением |
 | WorkEntry | activity_workentry | Факт действия, ссылки на оригиналы, уточнения |
 | DocumentEntry | documents_documententry | Регистрация или исправление реквизитов оригинала |
-| CatalogImport | catalogs_catalogimport | Принятая полная кадровая выгрузка |
+| CatalogImport | catalogs_catalogimport | Принятый комплект 1С |
+| Position | catalogs_position | Должность |
+| Department | catalogs_department | Подразделение и иерархия |
+| Equipment | catalogs_equipment | Техника и оборудование |
 | Employee | catalogs_employee | Идентичность и текущие кадровые сведения |
 | WorkwearItem | catalogs_workwearitem | Каталог СИЗ и контрольный интервал |
 | WorkwearRequest | workwear_workwearrequest | Черновик или зарегистрированный факт заявки |
 | WorkwearLine | workwear_workwearline | Позиция СИЗ для сотрудника |
 
-Пять автоматически созданных таблиц M2M:
+Шесть автоматически созданных таблиц M2M:
 
 | Таблица | Левый / правый объект |
 | --- | --- |
@@ -77,9 +80,10 @@ erDiagram
 | documents_document_organizations | Document / Organization |
 | documents_document_sites | Document / Site |
 | activity_workentry_documents | WorkEntry / Document |
+| catalogs_department_organizations | Department / Organization |
 
-21 таблица предметной области и 10 системных, включая accounts_user,
-auth, admin, sessions и migrations. Всего в чистом CI — 31 таблица public.
+25 таблиц предметной области и 10 системных, включая accounts_user,
+auth, admin, sessions и migrations. Всего в чистом CI — 35 таблиц public.
 Каждая авто-связь уникальна по паре FK, у WorkDocument уникальна тройка
 (work_id, document_id, purpose).
 
@@ -124,7 +128,7 @@ Admin разрешает менять name / is_active, code — только п
 | Уникальная строка заявки | UNIQUE workwear_unique_line |
 | Организация сотрудника совпадает с заявкой; регистрация не пуста | services.py и ModelForm/Admin; блокировка WorkwearRequest для изменения состава |
 
-25 объявленных FK используют PROTECT, WorkwearLine.request — CASCADE
+Объявленные предметные FK используют PROTECT, WorkwearLine.request — CASCADE
 для удаления черновика средствами ORM. Таблицы имеют физические FK. БД не гарантирует полный бизнес-протокол:
 например, она не проверяет совпадение WorkEntry.work с WorkEntry.request.work.
 Прямые записи в SQL обходят эту предметную проверку.

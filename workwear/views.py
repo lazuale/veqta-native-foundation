@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
-from catalogs.models import Employee, CatalogImport
+from catalogs.models import CatalogImport, Employee
 from shared.access import require
 from shared.http import (
     action_shell,

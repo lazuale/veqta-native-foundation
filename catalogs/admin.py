@@ -10,16 +10,15 @@ from django.urls import path
 from django.utils import timezone
 
 from .imports import FILES, MAX_FILE_BYTES, accept, lock_catalogs, parse_files
-
 from .models import (
+    CatalogImport,
+    Department,
     Direction,
     DocumentKind,
     Employee,
+    Equipment,
     OperationKind,
     Organization,
-    CatalogImport,
-    Department,
-    Equipment,
     Position,
     Site,
     WorkwearItem,

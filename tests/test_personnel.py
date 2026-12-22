@@ -16,7 +16,13 @@ from django.utils import timezone
 
 from catalogs import imports
 from catalogs.models import (
-    CatalogImport, Department, Employee, Equipment, Organization, Position, current_employees,
+    CatalogImport,
+    Department,
+    Employee,
+    Equipment,
+    Organization,
+    Position,
+    current_employees,
 )
 
 

@@ -12,7 +12,14 @@ from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from .models import CatalogImport, Department, Employee, Equipment, Organization, Position
+from .models import (
+    CatalogImport,
+    Department,
+    Employee,
+    Equipment,
+    Organization,
+    Position,
+)
 
 FILES = {
     "Positions.csv": ("extId", "name"),
