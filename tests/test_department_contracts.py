@@ -1023,13 +1023,23 @@ class DepartmentContracts(TestCase):
         batch, employee, item, _request, _line = self.workwear_fixture()
         self.org.external_id = "gate-organization"
         self.org.save(update_fields=["external_id"])
-        position = Position.objects.create(name="Должность", external_id=uuid4(), last_seen_import=batch)
-        department = Department.objects.create(name="Участок", external_id=uuid4(), last_seen_import=batch)
+        position = Position.objects.create(
+            name="Должность", external_id=uuid4(), last_seen_import=batch
+        )
+        department = Department.objects.create(
+            name="Участок", external_id=uuid4(), last_seen_import=batch
+        )
         department.organizations.add(self.org)
         employee.position = position
         employee.department = department
         employee.save(update_fields=["position", "department"])
-        Equipment.objects.create(name="Техника", external_id=uuid4(), organization=self.org, department=department, last_seen_import=batch)
+        Equipment.objects.create(
+            name="Техника",
+            external_id=uuid4(),
+            organization=self.org,
+            department=department,
+            last_seen_import=batch,
+        )
         models = list(department_models(include_auto_created=True))
         tables = {m._meta.db_table for m in models}
         self.assertEqual(len(tables), 25)

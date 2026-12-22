@@ -99,7 +99,9 @@ def main():
     shared = {
         "Positions.csv": [f"{pos};Водитель"],
         "Units.csv": [f"{unit};01;Участок;NULL;{org.external_id};{org.name}"],
-        "Equipment.csv": [f"{equipment};Машина;Самосвал;NULL;NULL;{unit};{org.external_id};{org.name}"],
+        "Equipment.csv": [
+            f"{equipment};Машина;Самосвал;NULL;NULL;{unit};{org.external_id};{org.name}"
+        ],
     }
     directory = [
         f"{uuid4()};LOAD{i:05};Синтетический сотрудник {i:05};Вахта;{pos};{unit};{org.external_id};{org.name}"
@@ -121,7 +123,12 @@ def probe_directory(n, directory, shared, today, org, user, client, items):
     def check_import(result):
         assert result["employees"]["new"] + result["employees"]["existing"] == n, result
 
-    record("import", n, lambda: imports.accept(imports.parse_files(files), today, apply=True), check_import)
+    record(
+        "import",
+        n,
+        lambda: imports.accept(imports.parse_files(files), today, apply=True),
+        check_import,
+    )
     req = WorkwearRequest.objects.create(organization=org, created_by=user)
     endpoint = reverse("workwear:employee_options", args=[req.pk])
 

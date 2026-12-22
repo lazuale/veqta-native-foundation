@@ -11,12 +11,28 @@ class VeqtaAdminSite(AdminSite):
         if app_label:
             return apps
         groups = (
-            ("organization_catalogs", "Организационные справочники", (
-                "Employee", "Organization", "Department", "Position", "Equipment",
-            )),
-            ("subject_catalogs", "Предметные справочники", (
-                "Site", "Direction", "OperationKind", "DocumentKind", "WorkwearItem",
-            )),
+            (
+                "organization_catalogs",
+                "Организационные справочники",
+                (
+                    "Employee",
+                    "Organization",
+                    "Department",
+                    "Position",
+                    "Equipment",
+                ),
+            ),
+            (
+                "subject_catalogs",
+                "Предметные справочники",
+                (
+                    "Site",
+                    "Direction",
+                    "OperationKind",
+                    "DocumentKind",
+                    "WorkwearItem",
+                ),
+            ),
             ("sync", "Синхронизация", ("CatalogImport",)),
             ("access", "Управление доступом", ("User", "Group")),
         )
@@ -28,10 +44,15 @@ class VeqtaAdminSite(AdminSite):
         for label, title, names in groups:
             entries = [models.pop(name) for name in names if name in models]
             if entries:
-                result.append({
-                    "name": title, "app_label": label, "app_url": reverse("admin:index"),
-                    "has_module_perms": True, "models": entries,
-                })
+                result.append(
+                    {
+                        "name": title,
+                        "app_label": label,
+                        "app_url": reverse("admin:index"),
+                        "has_module_perms": True,
+                        "models": entries,
+                    }
+                )
         for app in apps:
             remaining = [m for m in app["models"] if m["object_name"] in models]
             if remaining:

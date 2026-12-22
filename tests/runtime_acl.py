@@ -9,9 +9,14 @@ append_only = (
     "catalogs_catalogimport",
 )
 no_delete = (
-    "activity_work", "activity_request", "documents_document",
-    "catalogs_employee", "catalogs_organization", "catalogs_position",
-    "catalogs_department", "catalogs_equipment",
+    "activity_work",
+    "activity_request",
+    "documents_document",
+    "catalogs_employee",
+    "catalogs_organization",
+    "catalogs_position",
+    "catalogs_department",
+    "catalogs_equipment",
 )
 read_only = ("django_migrations", "django_content_type", "auth_permission")
 with connection.cursor() as cursor:

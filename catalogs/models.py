@@ -29,7 +29,10 @@ class Organization(models.Model):
     )
 
     last_seen_import = models.ForeignKey(
-        "CatalogImport", on_delete=models.PROTECT, null=True, blank=True,
+        "CatalogImport",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         verbose_name="Последняя выгрузка",
     )
 
@@ -113,7 +116,10 @@ class CatalogImport(models.Model):
     source_date = models.DateField("Дата выгрузки")
     accepted_at = models.DateTimeField("Время приёма", auto_now_add=True)
     accepted_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         verbose_name="Кем принят",
     )
     employee_count = models.PositiveIntegerField("Количество сотрудников")
@@ -141,7 +147,10 @@ class ImportedCatalog(models.Model):
     name = models.CharField("Наименование", max_length=255)
     is_active = models.BooleanField("Активно", default=True)
     last_seen_import = models.ForeignKey(
-        CatalogImport, on_delete=models.PROTECT, null=True, blank=True,
+        CatalogImport,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         verbose_name="Последняя выгрузка",
     )
 
@@ -162,10 +171,16 @@ class Position(ImportedCatalog):
 class Department(ImportedCatalog):
     code = models.CharField("Код", max_length=64, blank=True)
     parent = models.ForeignKey(
-        "self", on_delete=models.PROTECT, null=True, blank=True, verbose_name="Родитель",
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        verbose_name="Родитель",
     )
     organizations = models.ManyToManyField(
-        Organization, blank=True, verbose_name="Организации",
+        Organization,
+        blank=True,
+        verbose_name="Организации",
     )
 
     class Meta(ImportedCatalog.Meta):
@@ -178,11 +193,17 @@ class Equipment(ImportedCatalog):
     gov_number = models.CharField("Госномер", max_length=64, blank=True)
     inv_number = models.CharField("Инвентарный номер", max_length=64, blank=True)
     organization = models.ForeignKey(
-        Organization, on_delete=models.PROTECT, null=True, blank=True,
+        Organization,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         verbose_name="Организация",
     )
     department = models.ForeignKey(
-        Department, on_delete=models.PROTECT, null=True, blank=True,
+        Department,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         verbose_name="Подразделение",
     )
 
@@ -201,16 +222,26 @@ class Employee(models.Model):
         Organization, on_delete=models.PROTECT, verbose_name="Организация"
     )
     position = models.ForeignKey(
-        Position, on_delete=models.PROTECT, null=True, blank=True, verbose_name="Должность",
+        Position,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        verbose_name="Должность",
     )
     department = models.ForeignKey(
-        Department, on_delete=models.PROTECT, null=True, blank=True,
+        Department,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         verbose_name="Подразделение",
     )
     schedule = models.CharField("График", max_length=255, blank=True)
     is_active = models.BooleanField("Активен", default=True)
     last_seen_import = models.ForeignKey(
-        CatalogImport, on_delete=models.PROTECT, null=True, blank=True,
+        CatalogImport,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         verbose_name="Последняя выгрузка",
     )
 

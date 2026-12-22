@@ -300,9 +300,7 @@ class WorkwearTests(TestCase):
 
     def test_new_import_does_not_remove_previous_composition(self):
         self.add()
-        CatalogImport.objects.create(
-            source_date=timezone.localdate(), employee_count=1
-        )
+        CatalogImport.objects.create(source_date=timezone.localdate(), employee_count=1)
         self.add(people=[self.second.pk])
         self.assertEqual(self.req.lines.count(), 2)
         services.register(self.req.pk, self.user, timezone.localdate())

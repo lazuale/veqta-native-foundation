@@ -25,12 +25,24 @@ FILES = {
     "Positions.csv": ("extId", "name"),
     "Units.csv": ("extId", "code", "name", "parentExtId", "orgExtId", "orgName"),
     "Employees.csv": (
-        "extId", "tabNumber", "name", "schedule", "positionExtId", "unitExtId",
-        "orgExtId", "orgName",
+        "extId",
+        "tabNumber",
+        "name",
+        "schedule",
+        "positionExtId",
+        "unitExtId",
+        "orgExtId",
+        "orgName",
     ),
     "Equipment.csv": (
-        "extId", "name", "type", "govNumber", "invNumber", "unitExtId",
-        "orgExtId", "orgName",
+        "extId",
+        "name",
+        "type",
+        "govNumber",
+        "invNumber",
+        "unitExtId",
+        "orgExtId",
+        "orgName",
     ),
 }
 MAX_FILE_BYTES = 32 * 1024 * 1024
@@ -47,7 +59,13 @@ def normalized(value):
 
 
 def missing(value):
-    return normalized(value) in {"", "null", "-", "—", "00000000-0000-0000-0000-000000000000"}
+    return normalized(value) in {
+        "",
+        "null",
+        "-",
+        "—",
+        "00000000-0000-0000-0000-000000000000",
+    }
 
 
 def guid(value, *, optional=False):
@@ -73,14 +91,18 @@ def rows(raw, filename, required):
     if not raw or len(raw) > MAX_FILE_BYTES:
         raise ValidationError(f"{filename}: недопустимый размер файла.")
     reader = csv.DictReader(
-        StringIO(raw.decode("utf-8-sig"), newline=""), delimiter=";", strict=True,
+        StringIO(raw.decode("utf-8-sig"), newline=""),
+        delimiter=";",
+        strict=True,
     )
     headers = reader.fieldnames or []
     if not set(required) <= set(headers) or len(headers) != len(set(headers)):
         raise ValidationError(f"{filename}: неверные колонки.")
     for number, row in enumerate(reader, 2):
         if None in row or any(v is None for v in row.values()):
-            raise ValidationError(f"{filename}: неверное число колонок в строке {number}.")
+            raise ValidationError(
+                f"{filename}: неверное число колонок в строке {number}."
+            )
         selected = {key: row[key].strip() for key in required}
         if any("\x00" in v for v in selected.values()):
             raise ValidationError(f"{filename}: недопустимый символ в строке {number}.")
@@ -130,15 +152,21 @@ def parse_files(files):
         return key
 
     for row in rows(files["Positions.csv"], "Positions.csv", FILES["Positions.csv"]):
-        remember(positions, guid(row["extId"]), {"name": value(row["name"], required=True)})
+        remember(
+            positions, guid(row["extId"]), {"name": value(row["name"], required=True)}
+        )
     for row in rows(files["Units.csv"], "Units.csv", FILES["Units.csv"]):
         identifier = guid(row["extId"])
         org = organization(row, optional=True)
-        remember(units, identifier, {
-            "name": value(row["name"], required=True),
-            "code": value(row["code"], 64),
-            "parent": guid(row["parentExtId"], optional=True),
-        })
+        remember(
+            units,
+            identifier,
+            {
+                "name": value(row["name"], required=True),
+                "code": value(row["code"], 64),
+                "parent": guid(row["parentExtId"], optional=True),
+            },
+        )
         if org:
             memberships[identifier].add(org)
     validate_hierarchy(units)
@@ -158,29 +186,47 @@ def parse_files(files):
         department = unit(row)
         if position not in positions:
             raise ValidationError("Должность отсутствует в комплекте.")
-        if department and memberships[department] and org not in memberships[department]:
+        if (
+            department
+            and memberships[department]
+            and org not in memberships[department]
+        ):
             raise ValidationError("Подразделение сотрудника не связано с организацией.")
         remember(numbers, (org, normalized(number)), identifier)
-        remember(employees, identifier, {
-            "full_name": value(row["name"], required=True),
-            "personnel_number": number,
-            "organization": org, "department": department, "position": position,
-            "schedule": value(row["schedule"]),
-        })
+        remember(
+            employees,
+            identifier,
+            {
+                "full_name": value(row["name"], required=True),
+                "personnel_number": number,
+                "organization": org,
+                "department": department,
+                "position": position,
+                "schedule": value(row["schedule"]),
+            },
+        )
     for row in rows(files["Equipment.csv"], "Equipment.csv", FILES["Equipment.csv"]):
-        remember(equipment, guid(row["extId"]), {
-            "name": value(row["name"], required=True),
-            "type_name": value(row["type"]),
-            "gov_number": value(row["govNumber"], 64),
-            "inv_number": value(row["invNumber"], 64),
-            "organization": organization(row, optional=True),
-            "department": unit(row),
-        })
+        remember(
+            equipment,
+            guid(row["extId"]),
+            {
+                "name": value(row["name"], required=True),
+                "type_name": value(row["type"]),
+                "gov_number": value(row["govNumber"], 64),
+                "inv_number": value(row["invNumber"], 64),
+                "organization": organization(row, optional=True),
+                "department": unit(row),
+            },
+        )
     if not all((organizations, positions, units, employees, equipment)):
         raise ValidationError("Пустой справочник в комплекте 1С.")
     return {
-        "organizations": organizations, "positions": positions, "departments": units,
-        "memberships": dict(memberships), "employees": employees, "equipment": equipment,
+        "organizations": organizations,
+        "positions": positions,
+        "departments": units,
+        "memberships": dict(memberships),
+        "employees": employees,
+        "equipment": equipment,
         "hashes": manifest,
     }
 
@@ -207,7 +253,9 @@ def plan(model, source, key_field, *, name_field="name"):
             # Ручные записи не связываются автоматически только по имени.
             candidates = manual[normalized(fields[name_field])]
             if candidates and model is not Employee:
-                raise ValidationError("Есть ручная запись с совпадающим именем. Сопоставьте GUID вручную.")
+                raise ValidationError(
+                    "Есть ручная запись с совпадающим именем. Сопоставьте GUID вручную."
+                )
             existing = model(**{key_field: identifier})
         targets[identifier] = existing
     return targets, {
@@ -236,7 +284,9 @@ def write(model, targets, source, batch, fields):
 def accept(package, source_date, *, apply=False, actor=None, expected=None):
     lock_catalogs()
     previous = CatalogImport.objects.first()
-    if source_date > timezone.localdate() or (previous and source_date < previous.source_date):
+    if source_date > timezone.localdate() or (
+        previous and source_date < previous.source_date
+    ):
         raise ValidationError("Дата выгрузки недопустима.")
 
     report = {}
@@ -261,10 +311,14 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
         obj = sources["employees"][identifier]
         org = organizations[row["organization"]]
         if obj.pk and obj.organization_id != org.pk:
-            raise ValidationError("Изменилась организация сотрудника. Требуется ручная сверка.")
+            raise ValidationError(
+                "Изменилась организация сотрудника. Требуется ручная сверка."
+            )
         other = existing_keys.get((org.pk, normalized(row["personnel_number"])))
         if other and other.pk != obj.pk:
-            raise ValidationError("Табельный номер связан с другой записью. Проверьте идентичность.")
+            raise ValidationError(
+                "Табельный номер связан с другой записью. Проверьте идентичность."
+            )
 
     # Сравнение по исходным идентификаторам, а не переводам названий.
     state = sha256()
@@ -282,27 +336,44 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
                 current[field] = item
             if name == "departments":
                 current_orgs = {org.external_id for org in obj.organizations.all()}
-                different_orgs = current_orgs != set(package["memberships"].get(identifier, ()))
+                different_orgs = current_orgs != set(
+                    package["memberships"].get(identifier, ())
+                )
             else:
                 current_orgs = set()
                 different_orgs = False
             changed += current != fields or different_orgs
-            state.update(json.dumps(
-                [name, str(identifier), obj.pk, current, sorted(map(str, current_orgs)),
-                 obj.is_active, obj.last_seen_import_id], default=str, sort_keys=True,
-            ).encode())
+            state.update(
+                json.dumps(
+                    [
+                        name,
+                        str(identifier),
+                        obj.pk,
+                        current,
+                        sorted(map(str, current_orgs)),
+                        obj.is_active,
+                        obj.last_seen_import_id,
+                    ],
+                    default=str,
+                    sort_keys=True,
+                ).encode()
+            )
         report[name]["changed"] = changed
         report[name]["unchanged"] = report[name]["existing"] - changed
     report["state"] = state.hexdigest()
 
     # Подтверждение привязано к проверенному пакету и итогам.
     if expected is not None and expected != report:
-        raise ValidationError("Справочники изменились. Повторите предварительную проверку.")
+        raise ValidationError(
+            "Справочники изменились. Повторите предварительную проверку."
+        )
     if not apply:
         return report
 
     batch = CatalogImport.objects.create(
-        source_date=source_date, accepted_by=actor, employee_count=len(package["employees"]),
+        source_date=source_date,
+        accepted_by=actor,
+        employee_count=len(package["employees"]),
         manifest={"sha256": package["hashes"], "report": report},
     )
     write(Organization, organizations, package["organizations"], batch, ["name"])
@@ -311,7 +382,9 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
     write(Department, departments, package["departments"], batch, ["name", "code"])
     for identifier, obj in departments.items():
         obj.parent = departments.get(package["departments"][identifier]["parent"])
-    Department.objects.bulk_update(list(departments.values()), ["parent"], batch_size=500)
+    Department.objects.bulk_update(
+        list(departments.values()), ["parent"], batch_size=500
+    )
     for identifier, obj in departments.items():
         obj.organizations.set(
             organizations[key].pk for key in package["memberships"].get(identifier, ())

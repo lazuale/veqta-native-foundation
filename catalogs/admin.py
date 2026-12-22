@@ -44,6 +44,7 @@ class CatalogAdmin(LockedCatalogAdmin):
     list_filter = ("is_active",)
     ordering = ("name", "pk")
 
+
 class CodedCatalogAdmin(CatalogAdmin):
     """Код задаётся при создании; после сохранения меняют только имя и активность."""
 
@@ -75,12 +76,20 @@ class OrganizationAdmin(CatalogAdmin):
     search_fields = ("name", "external_id")
 
     def get_readonly_fields(self, request, obj=None):
-        return ("last_seen_import", "external_id") if obj and obj.external_id else ("last_seen_import",)
+        return (
+            ("last_seen_import", "external_id")
+            if obj and obj.external_id
+            else ("last_seen_import",)
+        )
 
 
 class SourceAdmin(CatalogAdmin):
     def get_readonly_fields(self, request, obj=None):
-        return ("last_seen_import", "external_id") if obj and obj.external_id else ("last_seen_import",)
+        return (
+            ("last_seen_import", "external_id")
+            if obj and obj.external_id
+            else ("last_seen_import",)
+        )
 
 
 admin.site.register(Position, SourceAdmin)
@@ -115,7 +124,15 @@ class DepartmentAdmin(SourceAdmin):
 
 @admin.register(Equipment)
 class EquipmentAdmin(SourceAdmin):
-    list_display = ("name", "type_name", "gov_number", "inv_number", "organization", "department", "is_active")
+    list_display = (
+        "name",
+        "type_name",
+        "gov_number",
+        "inv_number",
+        "organization",
+        "department",
+        "is_active",
+    )
     search_fields = ("name", "gov_number", "inv_number", "type_name")
     list_filter = ("is_active", "organization", "type_name")
     list_select_related = ("organization", "department")
@@ -132,7 +149,9 @@ class MissingEmployeeFilter(admin.SimpleListFilter):
     def queryset(self, request, queryset):
         if self.value() == "missing":
             latest = CatalogImport.objects.values("pk")[:1]
-            return queryset.filter(last_seen_import__isnull=False).exclude(last_seen_import_id__in=latest)
+            return queryset.filter(last_seen_import__isnull=False).exclude(
+                last_seen_import_id__in=latest
+            )
         if self.value() == "manual":
             return queryset.filter(last_seen_import__isnull=True)
         return queryset
@@ -141,8 +160,13 @@ class MissingEmployeeFilter(admin.SimpleListFilter):
 @admin.register(Employee)
 class EmployeeAdmin(LockedCatalogAdmin):
     list_display = (
-        "full_name", "personnel_number", "organization", "position", "department",
-        "is_active", "last_seen_import",
+        "full_name",
+        "personnel_number",
+        "organization",
+        "position",
+        "department",
+        "is_active",
+        "last_seen_import",
     )
     search_fields = ("full_name", "personnel_number")
     list_filter = ("organization", "is_active", MissingEmployeeFilter)
@@ -191,14 +215,22 @@ class CatalogImportAdmin(admin.ModelAdmin):
         return False
 
     def can_import(self, request):
-        return self.has_view_permission(request) and request.user.has_perm("catalogs.import_catalogs")
+        return self.has_view_permission(request) and request.user.has_perm(
+            "catalogs.import_catalogs"
+        )
 
     def changelist_view(self, request, extra_context=None):
-        return super().changelist_view(request, {**(extra_context or {}), "can_import": self.can_import(request)})
+        return super().changelist_view(
+            request, {**(extra_context or {}), "can_import": self.can_import(request)}
+        )
 
     def get_urls(self):
         return [
-            path("import/", self.admin_site.admin_view(self.import_view), name="catalogs_import"),
+            path(
+                "import/",
+                self.admin_site.admin_view(self.import_view),
+                name="catalogs_import",
+            ),
             *super().get_urls(),
         ]
 
@@ -211,23 +243,54 @@ class CatalogImportAdmin(admin.ModelAdmin):
             try:
                 package = form.package()
                 source_date = form.cleaned_data["source_date"]
-                identity = [str(request.user.pk), source_date.isoformat(), package["hashes"]]
+                identity = [
+                    str(request.user.pk),
+                    source_date.isoformat(),
+                    package["hashes"],
+                ]
                 if request.POST.get("apply"):
-                    payload = signing.loads(request.POST["apply"], salt="catalog-import", max_age=900)
+                    payload = signing.loads(
+                        request.POST["apply"], salt="catalog-import", max_age=900
+                    )
                     if payload[0] != identity:
                         raise ValidationError("Комплект изменился. Повторите проверку.")
-                    accept(package, source_date, apply=True, actor=request.user, expected=payload[1])
+                    accept(
+                        package,
+                        source_date,
+                        apply=True,
+                        actor=request.user,
+                        expected=payload[1],
+                    )
                     self.message_user(request, "Справочники приняты.", messages.SUCCESS)
                     return redirect("admin:catalogs_catalogimport_changelist")
                 report = accept(package, source_date)
                 token = signing.dumps([identity, report], salt="catalog-import")
-            except (ValidationError, OSError, UnicodeError, csv.Error, signing.BadSignature) as exc:
-                form.add_error(None, exc if isinstance(exc, ValidationError) else "Ошибка файла или подтверждения. Повторите проверку.")
-        return render(request, "admin/catalogs/catalogimport/import.html", {
-            **self.admin_site.each_context(request), "title": "Импорт справочников 1С",
-            "form": form, "report": {k: v for k, v in report.items() if k != "state"} if report else None,
-            "token": token,
-        })
+            except (
+                ValidationError,
+                OSError,
+                UnicodeError,
+                csv.Error,
+                signing.BadSignature,
+            ) as exc:
+                form.add_error(
+                    None,
+                    exc
+                    if isinstance(exc, ValidationError)
+                    else "Ошибка файла или подтверждения. Повторите проверку.",
+                )
+        return render(
+            request,
+            "admin/catalogs/catalogimport/import.html",
+            {
+                **self.admin_site.each_context(request),
+                "title": "Импорт справочников 1С",
+                "form": form,
+                "report": {k: v for k, v in report.items() if k != "state"}
+                if report
+                else None,
+                "token": token,
+            },
+        )
 
 
 @admin.register(WorkwearItem)

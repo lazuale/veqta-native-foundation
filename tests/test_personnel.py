@@ -1,4 +1,5 @@
 """Единый импорт: только синтетические данные."""
+
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
@@ -28,9 +29,16 @@ from catalogs.models import (
 
 class CatalogTests(TestCase):
     def setUp(self):
-        self.org, self.org2, self.pos, self.unit, self.root, self.person, self.person2, self.machine = [
-            uuid4() for _ in range(8)
-        ]
+        (
+            self.org,
+            self.org2,
+            self.pos,
+            self.unit,
+            self.root,
+            self.person,
+            self.person2,
+            self.machine,
+        ) = [uuid4() for _ in range(8)]
         self.today = timezone.localdate()
 
     def files(self, *, second=True, name="Тестовый сотрудник", number="001", org=None):
@@ -56,12 +64,16 @@ class CatalogTests(TestCase):
                 f"{self.person2};002;Второй;Вахта;{self.pos};NULL;{self.org};Организация"
             )
         return {
-            key: (";".join(imports.FILES[key]) + "\n" + "\n".join(lines) + "\n").encode()
+            key: (
+                ";".join(imports.FILES[key]) + "\n" + "\n".join(lines) + "\n"
+            ).encode()
             for key, lines in data.items()
         }
 
     def accept(self, *, apply=True, **kwargs):
-        return imports.accept(imports.parse_files(self.files(**kwargs)), self.today, apply=apply)
+        return imports.accept(
+            imports.parse_files(self.files(**kwargs)), self.today, apply=apply
+        )
 
     def test_preview_apply_and_absence(self):
         files = self.files()
@@ -80,7 +92,9 @@ class CatalogTests(TestCase):
         self.assertEqual(Department.objects.count(), 2)
         self.assertEqual(Organization.objects.count(), 2)
         self.assertEqual(Position.objects.count(), 1)
-        self.assertEqual(CatalogImport.objects.get().manifest["sha256"], package["hashes"])
+        self.assertEqual(
+            CatalogImport.objects.get().manifest["sha256"], package["hashes"]
+        )
         employee.is_active = False
         employee.save()
         second = self.accept(second=False, number="003", name="Новое ФИО")
@@ -113,18 +127,26 @@ class CatalogTests(TestCase):
         position.external_id = self.pos
         position.save()
         org = Organization.objects.create(name="Организация", external_id=str(self.org))
-        employee = Employee.objects.create(organization=org, full_name="Ручной", personnel_number="001")
+        employee = Employee.objects.create(
+            organization=org, full_name="Ручной", personnel_number="001"
+        )
         with self.assertRaises(ValidationError):
             self.accept()
         employee.employee_guid = self.person
         employee.save()
         self.accept()
-        self.assertEqual(Employee.objects.get(employee_guid=self.person).pk, employee.pk)
+        self.assertEqual(
+            Employee.objects.get(employee_guid=self.person).pk, employee.pk
+        )
 
     def test_bad_csv(self):
         for raw in (
-            b"", b"wrong\nvalue\n", b"extId;name;name\nx;y;z\n",
-            b"extId;name\nx\n", b"extId;name\nx;y;z\n", b"extId;name\nx;bad\x00\n",
+            b"",
+            b"wrong\nvalue\n",
+            b"extId;name;name\nx;y;z\n",
+            b"extId;name\nx\n",
+            b"extId;name\nx;y;z\n",
+            b"extId;name\nx;bad\x00\n",
         ):
             with self.subTest(raw=raw), self.assertRaises(ValidationError):
                 list(imports.rows(raw, "source.csv", ("extId", "name")))
@@ -150,7 +172,9 @@ class CatalogTests(TestCase):
             with self.subTest(file=file), self.assertRaises(ValidationError):
                 imports.parse_files(files)
         files = self.files()
-        files["Employees.csv"] = (";".join(imports.FILES["Employees.csv"]) + "\n").encode()
+        files["Employees.csv"] = (
+            ";".join(imports.FILES["Employees.csv"]) + "\n"
+        ).encode()
         with self.assertRaises(ValidationError):
             imports.parse_files(files)
 
@@ -162,25 +186,41 @@ class CatalogTests(TestCase):
             call_command("import_catalogs", root, source_date=self.today, stdout=output)
             self.assertIn("ПРОВЕРКА БЕЗ ЗАПИСИ", output.getvalue())
             self.assertFalse(Employee.objects.exists())
-            call_command("import_catalogs", root, source_date=self.today, apply=True, stdout=output)
+            call_command(
+                "import_catalogs",
+                root,
+                source_date=self.today,
+                apply=True,
+                stdout=output,
+            )
             self.assertEqual(Employee.objects.count(), 2)
             Path(root, "Units.csv").unlink()
             with self.assertRaises(CommandError):
-                call_command("import_catalogs", root, source_date=self.today, apply=True)
+                call_command(
+                    "import_catalogs", root, source_date=self.today, apply=True
+                )
 
     def test_admin_import_and_manual_creation(self):
-        user = get_user_model().objects.create_superuser("catalog-admin", password="test")
+        user = get_user_model().objects.create_superuser(
+            "catalog-admin", password="test"
+        )
         self.client.force_login(user)
         url = reverse("admin:catalogs_import")
         self.assertEqual(self.client.get(url).status_code, 200)
         files = self.files()
 
         def post(**extra):
-            return self.client.post(url, {
-                "source_date": self.today.isoformat(),
-                **{key[:-4].lower(): SimpleUploadedFile(key, data) for key, data in files.items()},
-                **extra,
-            })
+            return self.client.post(
+                url,
+                {
+                    "source_date": self.today.isoformat(),
+                    **{
+                        key[:-4].lower(): SimpleUploadedFile(key, data)
+                        for key, data in files.items()
+                    },
+                    **extra,
+                },
+            )
 
         preview = post()
         self.assertEqual(preview.status_code, 200)
@@ -191,11 +231,36 @@ class CatalogTests(TestCase):
         self.assertEqual(post(apply=token).status_code, 302)
         self.assertEqual(CatalogImport.objects.get().accepted_by, user)
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
-        self.assertEqual(self.client.get(reverse("admin:catalogs_employee_add")).status_code, 200)
-        self.assertEqual(self.client.get(reverse("admin:catalogs_employee_changelist") + "?source=missing").status_code, 200)
-        self.assertEqual(self.client.get(reverse("admin:catalogs_employee_changelist") + "?source=manual").status_code, 200)
-        self.assertEqual(self.client.get(reverse("admin:catalogs_catalogimport_changelist")).status_code, 200)
-        self.assertContains(self.client.get(reverse("admin:catalogs_department_change", args=[Department.objects.first().pk])), "GUID")
+        self.assertEqual(
+            self.client.get(reverse("admin:catalogs_employee_add")).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("admin:catalogs_employee_changelist") + "?source=missing"
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("admin:catalogs_employee_changelist") + "?source=manual"
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("admin:catalogs_catalogimport_changelist")
+            ).status_code,
+            200,
+        )
+        self.assertContains(
+            self.client.get(
+                reverse(
+                    "admin:catalogs_department_change",
+                    args=[Department.objects.first().pk],
+                )
+            ),
+            "GUID",
+        )
         user = get_user_model().objects.create_user("limited", is_staff=True)
         self.client.force_login(user)
         self.assertEqual(self.client.get(url).status_code, 403)

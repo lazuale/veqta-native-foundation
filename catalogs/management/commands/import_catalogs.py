@@ -19,10 +19,16 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         try:
             report = accept(
-                parse(options["directory"]), options["source_date"], apply=options["apply"],
+                parse(options["directory"]),
+                options["source_date"],
+                apply=options["apply"],
             )
         except (ValidationError, OSError, UnicodeError, csv.Error) as exc:
-            message = "; ".join(exc.messages) if isinstance(exc, ValidationError) else "Ошибка чтения выгрузки."
+            message = (
+                "; ".join(exc.messages)
+                if isinstance(exc, ValidationError)
+                else "Ошибка чтения выгрузки."
+            )
             raise CommandError(message) from exc
         self.stdout.write("ПРИЁМ" if options["apply"] else "ПРОВЕРКА БЕЗ ЗАПИСИ")
         self.stdout.write(json.dumps(report, ensure_ascii=False))
