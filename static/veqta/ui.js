@@ -38,6 +38,7 @@
       score: catalogScore,
       allowEmptyOption: true,
       hideSelected: !select.multiple,
+      closeAfterSelect: !select.multiple,
       placeholder: select.multiple ? "Выберите значения" : undefined,
       plugins: select.multiple ? {
         dropdown_input: {},

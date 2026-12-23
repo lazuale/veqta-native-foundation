@@ -9,6 +9,38 @@ const root = "http://127.0.0.1:8766";
 const evidence = process.env.EVIDENCE;
 const seed = JSON.parse(fs.readFileSync(path.join(evidence, "workwear-browser-fixture.json"), "utf8"));
 
+// Реальная внутренняя прокрутка: проверяем положение и перекрытие строк шапкой.
+async function checkSticky(page, selector, kind) {
+  for (const [width,height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
+    await page.setViewportSize({width,height});
+    const wrapper = page.locator(selector);
+    await wrapper.scrollIntoViewIfNeeded();
+    const state = await wrapper.evaluate(el => {
+      el.scrollTop = 137;
+      const header = el.querySelector("thead"), box = el.getBoundingClientRect();
+      const head = header.getBoundingClientRect();
+      const hit = document.elementFromPoint(head.left + 20, head.top + head.height / 2);
+      return {scroll:el.scrollTop, distance:Math.abs(head.top-box.top-el.clientTop),
+        background:getComputedStyle(header).backgroundColor, headerOnTop:header.contains(hit)};
+    });
+    assert.ok(state.scroll > 0, `${kind}: no scroll ${width}`);
+    assert.ok(state.distance <= 2, `${kind}: header offset ${width}: ${state.distance}`);
+    assert.notEqual(state.background, "rgba(0, 0, 0, 0)");
+    assert.ok(state.headerOnTop, `${kind}: header behind rows ${width}`);
+    await page.screenshot({path:path.join(evidence,`a08r-${kind}-${width}.png`)});
+    await wrapper.evaluate(el => el.scrollTop = 0);
+  }
+  await page.setViewportSize({width:1366,height:768});
+}
+async function waitPreview(page, count, newCount) {
+  await page.waitForFunction(({count,newCount}) => {
+    const target = document.querySelector("#workwear-preview");
+    return target && !target.inert &&
+      target.querySelector("[data-preview-selected]")?.dataset.previewSelected === String(count) &&
+      target.querySelector("[data-new-count]")?.textContent.trim() === String(newCount);
+  }, {count,newCount});
+}
+
 async function main() {
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN, headless: true});
   try {
@@ -130,25 +162,65 @@ async function main() {
     await page.locator(".ts-dropdown:visible").waitFor({state:"hidden"});
     await page.getByRole("button", {name: "Вставить список из Excel"}).click();
     await page.locator("textarea[name=paste]").fill("SYN002\nSYN003\nSYN002");
-    await page.getByText("Однозначно найдено: 3", {exact:true}).waitFor();
-    assert.equal(await page.locator("[data-new-count]").innerText(), "0");
-    // Установить значения через публичный API Tom Select, без подмены формы.
-    await page.locator("form[data-workwear-selection] select[name=items]").evaluate(select => {
-      select.tomselect.setValue([...select.options].map(option => option.value));
+    await waitPreview(page, 3, 0);
+    // A08-R: два реальных клика, второй — пока первый POST считает предпросмотр.
+    await page.getByText("Все найденные сотрудники (3)", {exact:true}).click();
+    const picker = page.locator("#pick_items + .ts-wrapper");
+    const previewUrl = url => url.pathname === "/workwear/" + seed.request_id + "/preview/";
+    let releaseFirst, firstArrived;
+    const held = new Promise(resolve => { releaseFirst = resolve; });
+    const arrived = new Promise(resolve => { firstArrived = resolve; });
+    await page.route(previewUrl, async route => {
+      const response = await route.fetch();
+      firstArrived();
+      await held;
+      await route.fulfill({response}).catch(() => {}); // hx-sync may abort superseded request.
+    }, {times:1});
+    await page.evaluate(() => {
+      window.a08rSwappedCounts = [];
+      document.addEventListener("htmx:after:swap", e => {
+        if (e.detail.ctx?.target?.id === "workwear-preview")
+          window.a08rSwappedCounts.push(document.querySelector("[data-new-count]")?.textContent.trim());
+      });
     });
-    await page.screenshot({path: path.join(evidence,"workwear-selection-1366.png")});
-    await page.getByText("Однозначно найдено: 3", {exact:false}).waitFor();
-    assert.equal(await page.locator("[data-new-count]").innerText(), "6");
+    await picker.locator(".ts-control").click();
+    const itemOptions = picker.locator(".ts-dropdown [data-selectable]");
+    try {
+      await itemOptions.filter({hasText:"Каска (тест)"}).click();
+      await Promise.race([arrived, new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("First preview was not intercepted")), 15000).unref())]);
+      assert.ok(await picker.locator(".ts-dropdown").isVisible());
+      assert.ok(await picker.evaluate(el => el.contains(document.activeElement)));
+      assert.ok(await page.locator("#workwear-preview").evaluate(el => el.inert));
+      assert.ok(await page.locator("#workwear-preview button[type=submit]").isDisabled());
+      assert.equal(await page.locator("form[data-workwear-selection]").evaluate(el => el.inert), false);
+      await itemOptions.filter({hasText:"Костюм (тест)"}).click();
+      assert.ok(await picker.locator(".ts-dropdown").isVisible());
+      assert.ok(await page.locator("#workwear-preview").evaluate(el => el.inert));
+    } finally {
+      releaseFirst();
+    }
+    await waitPreview(page, 3, 6);
+    assert.deepEqual(await page.evaluate(() => window.a08rSwappedCounts), ["6"]);
+    assert.ok(await picker.locator(".ts-dropdown").isVisible());
+    assert.ok(await picker.evaluate(el => el.contains(document.activeElement)));
+    assert.ok(await page.locator('details[data-preview-section="known"]').evaluate(el => el.open));
+    await page.screenshot({path:path.join(evidence,"a08r-multi-open-1366.png")});
+    await page.keyboard.press("Escape");
+    await picker.locator(".ts-dropdown").waitFor({state:"hidden"});
+    await page.screenshot({path:path.join(evidence,"workwear-selection-1366.png")});
+    console.log("PASS A08-R: real checkbox clicks during pending preview, stale response blocked and details retained");
     assert.equal(await page.locator("[data-repeat-count]").innerText(), "1");
     await page.locator("label[for=exceptions-repeated]").click();
     assert.ok(await page.locator("[data-duplicate-column]").first().isHidden());
     await page.locator("label[for=exceptions-all]").click();
     assert.equal(await page.locator("[data-existing-count]").innerText(), "0");
     // Исключить сотрудника и вернуть его: результат пересчитывается сервером.
-    await page.getByText("Все найденные сотрудники (3)", {exact:true}).click();
+    assert.ok(await page.locator('details[data-preview-section="known"]').evaluate(el => el.open));
     await page.locator("[data-exclude-person]").first().click();
     await page.getByText("Однозначно найдено: 2", {exact:true}).waitFor();
     assert.equal(await page.locator("[data-new-count]").innerText(), "4");
+    assert.ok(await page.locator('details[data-preview-section="known"]').evaluate(el => el.open));
     await page.getByText("Исключены (1)", {exact:true}).click();
     await page.locator("[data-restore-person]").first().click();
     await page.getByText("Однозначно найдено: 3", {exact:true}).waitFor();
@@ -244,13 +316,37 @@ async function main() {
       await page.locator("form[data-workwear-selection] select[name=items]").evaluate(select => {
         select.tomselect.setValue([...select.options].map(option => option.value));
       });
-      await page.getByText("Однозначно найдено: " + count, {exact:true}).waitFor();
-      assert.equal(await page.locator("[data-new-count]").innerText(), String(count*2));
+      await waitPreview(page, count, count*2);
       assert.equal(await page.locator("[data-existing-count]").innerText(), "0");
+      if (count === 50) {
+        await page.getByText("Все найденные сотрудники (50)", {exact:true}).click();
+        await checkSticky(page, 'details[data-preview-section="known"] .table-responsive', "preview-scroll");
+        for (const [width,height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
+          await page.setViewportSize({width,height});
+          const itemPicker = page.locator("#pick_items + .ts-wrapper");
+          await itemPicker.locator(".ts-control").click();
+          const helmet = itemPicker.locator(".ts-dropdown [data-selectable]").filter({hasText:"Каска (тест)"});
+          await helmet.click();
+          await waitPreview(page, 50, 50);
+          assert.ok(await itemPicker.locator(".ts-dropdown").isVisible());
+          assert.ok(await itemPicker.evaluate(el => el.contains(document.activeElement)));
+          await helmet.click();
+          await waitPreview(page, 50, 100);
+          assert.ok(await itemPicker.locator(".ts-dropdown").isVisible());
+          assert.ok(await page.locator('details[data-preview-section="known"]').evaluate(el => el.open));
+          await page.screenshot({path:path.join(evidence,`a08r-multi-${width}.png`)});
+          await page.keyboard.press("Escape");
+          await itemPicker.locator(".ts-dropdown").waitFor({state:"hidden"});
+        }
+        await page.setViewportSize({width:1366,height:768});
+      }
       if (count === 500) await page.screenshot({path:path.join(evidence,"workwear-mass-500-1366.png")});
       await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:/Добавить позиции:/}).click()]);
       await page.getByText(count + " сотрудников · " + count*2 + " позиций", {exact:false}).waitFor();
     }
+    await page.goto(root + "/workwear/employees/" + seed.history_employee + "/history/");
+    await checkSticky(page, "#main .table-responsive", "history-scroll");
+    console.log("PASS A08-R: opaque sticky headers under real scroll at all four desktop viewports");
     // Импорт: штатный multipart, выбранные файлы не сбрасываются при проверке.
     const adminPage = await browser.newPage({viewport:{width:1366,height:768},locale:"ru-RU"});
     adminPage.on("pageerror", error => errors.push(error.message));

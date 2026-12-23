@@ -33,6 +33,11 @@ async function designGeometry(page, name, results) {
   }
   assert.ok(actual.scrollWidth <= actual.innerWidth + 1);
   assert.deepEqual(actual.styles, ["/static/veqta/veqta.min.css"]);
+  // Прозрачная шапка при прокрутке накладывает текст строк на подписи столбцов.
+  const stickyHeaders = await page.locator("thead.sticky-top").evaluateAll(headers =>
+    headers.map(header => getComputedStyle(header).backgroundColor));
+  assert.ok(stickyHeaders.every(color => color !== "rgba(0, 0, 0, 0)" && color !== "transparent"),
+    `Transparent sticky header: ${name} ${size.width}`);
   // В реестрах размеры и сжатие задают общие утилиты Bootstrap.
   if (["works", "documents", "workwear"].includes(name)) {
     const registry = await page.evaluate(() => {

@@ -26,7 +26,7 @@
     {% if missing %}
       <div class="alert alert-warning py-2">
         <strong>Не найдено: {{ missing|length }}.</strong> Эти строки не добавятся.
-        <details>
+        <details data-preview-section="missing">
           <summary>
             Посмотреть список
           </summary>
@@ -76,7 +76,7 @@
       </div>
       <div class="table-responsive border rounded mb-3 overflow-auto mh-44vh">
         <table class="table table-sm align-middle mb-0">
-          <thead class="sticky-top z-1">
+          <thead class="sticky-top z-1 bg-table-heading">
             <tr>
               <th>
                 Сотрудник
@@ -120,13 +120,13 @@
       </div>
     {% endif %}
     {% if known %}
-      <details class="mb-3">
+      <details class="mb-3" data-preview-section="known">
         <summary class="small">
           Все найденные сотрудники ({{ selected_count }})
         </summary>
         <div class="table-responsive mh-28vh overflow-auto">
           <table class="table table-sm mb-0">
-            <thead class="sticky-top z-1">
+            <thead class="sticky-top z-1 bg-table-heading">
               <tr>
                 <th>
                   Сотрудник
@@ -167,7 +167,7 @@
       </details>
     {% endif %}
     {% if excluded_people %}
-      <details class="mb-3">
+      <details class="mb-3" data-preview-section="excluded">
         <summary class="small">
           Исключены ({{ excluded_people|length }})
         </summary>

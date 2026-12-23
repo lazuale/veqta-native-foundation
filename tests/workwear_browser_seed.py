@@ -84,6 +84,23 @@ Employee.objects.bulk_create(
         for index in range(1, 501)
     ]
 )
+# Отдельная история с настоящей прокруткой на всех целевых разрешениях.
+history_employee = Employee.objects.create(
+    organization=mass_org,
+    employee_guid=uuid4(),
+    personnel_number="HISTORY",
+    full_name="Синтетическая история запросов",
+    position=position,
+    last_seen_import=batch,
+)
+history_item = WorkwearItem.objects.get(code="TEST_HELMET")
+for _ in range(16):
+    history_request = WorkwearRequest.objects.create(
+        organization=mass_org, created_by=user
+    )
+    services.add_lines(history_request.pk, [history_employee.pk], [history_item.pk])
+    services.register(history_request.pk, user, timezone.localdate())
+
 mass_requests = {
     count: WorkwearRequest.objects.create(organization=mass_org, created_by=user).pk
     for count in (50, 100, 500)
@@ -95,6 +112,7 @@ Path(os.environ["EVIDENCE"], "workwear-browser-fixture.json").write_text(
             "mass_requests": mass_requests,
             "group_root": group_root.pk,
             "mechanic": mechanic.pk,
+            "history_employee": history_employee.pk,
         }
     ),
     encoding="utf-8",
