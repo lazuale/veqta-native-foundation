@@ -214,7 +214,7 @@ class ContextOriginals(TestCase):
         for user in (self.reader, self.blind):
             self.client.force_login(user)
             self.assertNotContains(
-                self.client.get(route("work_note", work.pk)), "Загрузить оригинал"
+                self.client.get(route("work_note", work.pk)), "Загрузить файл"
             )
             self.assertEqual(
                 self.client.post(

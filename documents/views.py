@@ -71,9 +71,7 @@ def document_download(request, pk, preview=False):
         stream = doc.file.open("rb")
     except OSError as error:
         log_original_failure("Open original", error, document_id=doc.pk)
-        return HttpResponse(
-            "Оригинал недоступен. Обратитесь к администратору.", status=503
-        )
+        return HttpResponse("Файл недоступен. Обратитесь к администратору.", status=503)
     if preview:
         try:
             valid = matches_signature(media_type, stream.read(16))
@@ -81,11 +79,11 @@ def document_download(request, pk, preview=False):
         except OSError as error:
             stream.close()
             log_original_failure("Read original preview", error, document_id=doc.pk)
-            return HttpResponse("Оригинал недоступен.", status=503)
+            return HttpResponse("Файл недоступен.", status=503)
         if not valid:
             stream.close()
             return HttpResponse(
-                "Формат оригинала не подтверждён.",
+                "Не удалось определить формат файла.",
                 status=415,
                 content_type="text/plain; charset=utf-8",
             )
@@ -189,7 +187,7 @@ def document_create(request, previous_pk=None):
     )
     return document_form_page(
         request,
-        "Новая редакция" if previous else "Зарегистрировать оригинал",
+        "Новая редакция" if previous else "Зарегистрировать документ",
         form,
         back=back,
         attach_mode="upload",

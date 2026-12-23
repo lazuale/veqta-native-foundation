@@ -1,6 +1,7 @@
 from django.db.models import Exists, F, OuterRef, Q
 
 from catalogs.scope import descendants
+from shared.record_numbers import parse_record_number
 
 from .models import Document
 
@@ -14,8 +15,11 @@ def document_queryset():
 
 def document_scalar_match(term):
     """Поиск по реквизитам, не размножающим строки оригинала."""
+    parsed = parse_record_number(term)
+    number_match = Q(pk=parsed[1]) if parsed is not None else Q()
     return (
-        Q(number__icontains=term)
+        number_match
+        | Q(number__icontains=term)
         | Q(original_name__icontains=term)
         | Q(context_note__icontains=term)
         | Q(direction__name__icontains=term)
@@ -25,6 +29,10 @@ def document_scalar_match(term):
 
 def document_match(term):
     """Поиск по реквизитам и независимым связям без размножения строк."""
+    parsed = parse_record_number(term)
+    if parsed is not None and parsed[0] is not None:
+        kind, pk = parsed
+        return Q(pk=pk if kind in ("", "документ") else 0)
     organizations = Document.organizations.through.objects.filter(
         document_id=OuterRef("pk"), organization__name__icontains=term
     )
@@ -38,6 +46,9 @@ def document_match(term):
 
 def document_match_ids(term):
     """Множество ID для поиска связанных работ, без JOIN двух коллекций."""
+    parsed = parse_record_number(term)
+    if parsed is not None and parsed[0] is not None:
+        return Document.objects.filter(document_match(term)).order_by().values("pk")
     scalar_ids = (
         Document.objects.filter(document_scalar_match(term)).order_by().values("pk")
     )

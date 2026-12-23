@@ -37,6 +37,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
             "period_end",
             "context_note",
         ]
+        labels = {"number": "Номер на документе"}
         widgets = {
             "document_date": date_widget(),
             "period_start": date_widget(),
@@ -67,7 +68,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
         upload = self.cleaned_data["file"]
         if upload.size > settings.MAX_ORIGINAL_BYTES:
             raise ValidationError(
-                "Размер оригинала превышает допустимый предел (%(size)s байт).",
+                "Размер файла превышает допустимый предел (%(size)s байт).",
                 params={"size": settings.MAX_ORIGINAL_BYTES},
             )
         return upload
@@ -93,7 +94,7 @@ class DocumentFilter(FilterForm):
         widget=forms.TextInput(
             attrs={
                 "type": "search",
-                "placeholder": "Название, номер или организация",
+                "placeholder": "№, название, организация",
                 "class": "form-control border-start-0",
             }
         ),
@@ -102,10 +103,10 @@ class DocumentFilter(FilterForm):
         label="Сортировка",
         required=False,
         choices=[
-            ("", "Новые регистрации"),
-            ("old", "Старые регистрации"),
-            ("date_desc", "Дата оригинала: новые"),
-            ("date_asc", "Дата оригинала: старые"),
+            ("", "Сначала новые"),
+            ("old", "Сначала старые"),
+            ("date_desc", "По дате документа: новые"),
+            ("date_asc", "По дате документа: старые"),
         ],
     )
     document_kind = forms.ModelChoiceField(
@@ -114,7 +115,7 @@ class DocumentFilter(FilterForm):
         empty_label="Все виды",
         required=False,
     )
-    number = forms.CharField(label="Номер", required=False, max_length=255)
+    number = forms.CharField(label="Номер на документе", required=False, max_length=255)
     document_date = forms.DateField(
         label="Дата документа", required=False, widget=date_widget()
     )

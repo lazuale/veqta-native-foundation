@@ -19,7 +19,7 @@
                   aria-controls="{{ field.auto_id }}_upload"
                   aria-expanded="{% if field.field.inline_original.is_bound %}true{% else %}false{% endif %}" data-js-only>
                     {% include "components/icon.html" with name="plus" only %}
-            Загрузить оригинал
+            Загрузить файл
           </button>
         {% endif %}
         <span class="small text-body-secondary" data-picker-count></span>
@@ -37,7 +37,7 @@
                maxlength="200"
                value="{{ picker.query }}"
                aria-label="Поиск: {{ field.label }}"
-               placeholder="Номер, имя файла, организация…"
+               placeholder="№, название, имя файла…"
                hx-get="{{ request.path }}?_picker={{ field.name }}"
                hx-trigger="input changed delay:350ms"
                hx-include="#{{ field.auto_id }}_choices .picker-options"

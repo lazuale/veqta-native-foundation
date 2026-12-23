@@ -170,7 +170,7 @@ class CompletedWorkForm(WorkForm):
         label="Фактический момент", required=False, widget=datetime_widget()
     )
     result_documents = forms.ModelMultipleChoiceField(
-        label="Подтверждённые оригиналы",
+        label="Подтверждающие документы",
         queryset=Document.objects.none(),
         required=False,
     )
@@ -193,7 +193,7 @@ class CompletedWorkForm(WorkForm):
             data,
             "result",
             "result_documents",
-            "Укажите результат или выберите подтверждённые оригиналы.",
+            "Укажите результат или добавьте подтверждающие документы.",
         )
         return data
 
@@ -239,7 +239,7 @@ class DocumentOrTextForm(NoteForm):
             data,
             "text",
             "documents",
-            "Укажите содержание или выберите подтверждённые оригиналы.",
+            "Укажите содержание или добавьте подтверждающие документы.",
         )
         return data
 
@@ -292,7 +292,7 @@ class AnswerForm(OccurrenceForm):
     )
     text = forms.CharField(label="Содержание", required=False, widget=forms.Textarea)
     documents = forms.ModelMultipleChoiceField(
-        label="Оригиналы", queryset=Document.objects.none(), required=False
+        label="Документы", queryset=Document.objects.none(), required=False
     )
     anchor = forms.IntegerField(widget=forms.HiddenInput)
 
@@ -309,7 +309,7 @@ class AnswerForm(OccurrenceForm):
             data,
             "text",
             "documents",
-            "Укажите содержание ответа или подтверждённый оригинал.",
+            "Укажите содержание ответа или добавьте подтверждающий документ.",
         )
         return data
 
@@ -411,7 +411,7 @@ class AttachmentForm(ArchiveAwareForm, forms.Form):
     """Выбор существующей регистрации; право чтения проверяет представление."""
 
     document = forms.ModelChoiceField(
-        label="Оригинал", queryset=Document.objects.none()
+        label="Документ", queryset=Document.objects.none()
     )
 
     def __init__(self, *args, **kwargs):
@@ -437,7 +437,7 @@ class WorkFilter(FilterForm):
         widget=forms.TextInput(
             attrs={
                 "type": "search",
-                "placeholder": "Поиск по названию, организации, подразделению",
+                "placeholder": "№ работы, название, организация",
                 "class": "form-control border-start-0",
             }
         ),

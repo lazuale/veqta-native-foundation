@@ -88,7 +88,7 @@
                 Документ
               </th>
               <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
-                Дата оригинала
+                Дата документа
               </th>
               <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Регистрация
@@ -97,7 +97,7 @@
                 Редакция
               </th>
               <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
-                Оригинал
+                Файл
               </th>
             </tr>
           </thead>
@@ -108,6 +108,7 @@
                   <div class="d-flex align-items-center gap-2">
                     {% include "components/icon.html" with name="file-text" only %}
                     <div class="min-w-0">
+                      <div class="small text-body-secondary">{{ doc.record_label }}</div>
                       <a class="record-link" href="{% url 'documents:document_detail' doc.pk %}?return={{ return_url|urlencode }}">{{ doc.display_name }}</a>
                       <div class="small text-body-secondary">{{ doc.original_name }}</div>
                     </div>
@@ -132,7 +133,7 @@
                 <td>
                   <div class="d-flex align-items-center flex-wrap gap-1">
                     {% include "documents/preview_link.html" with original=doc compact=True icon_only=True %}
-                    <a class="btn btn-text btn-sm w-34px p-0 d-inline-grid align-items-center" href="{% url 'documents:document_download' doc.pk %}" aria-label="Скачать {{ doc.display_name }}" title="Скачать оригинал">
+                    <a class="btn btn-text btn-sm w-34px p-0 d-inline-grid align-items-center" href="{% url 'documents:document_download' doc.pk %}" aria-label="Скачать {{ doc.display_name }}" title="Скачать файл">
                       {% include "components/icon.html" with name="download" only %}
                     </a>
                   </div>
