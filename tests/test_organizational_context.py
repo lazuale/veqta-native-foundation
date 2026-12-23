@@ -162,6 +162,32 @@ class OrganizationalContextTests(TestCase):
             )
         self.assertNotContains(response, "Закрепление")
 
+    def test_equipment_manual_and_imported_admin(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from django.utils import timezone
+
+        from catalogs.models import CatalogImport
+
+        user = get_user_model().objects.create_superuser("equipment-admin")
+        self.client.force_login(user)
+        url = reverse("admin:catalogs_equipment_add")
+        invalid = self.client.post(url, {"name": "Manual", "is_active": "on"})
+        self.assertEqual(invalid.status_code, 200)
+        self.assertTrue(invalid.context["adminform"].form.errors)
+        self.assertFalse(Equipment.objects.filter(name="Manual").exists())
+        self.assertEqual(self.client.post(url, {"name": "Manual"}).status_code, 302)
+        self.assertFalse(Equipment.objects.get(name="Manual").is_active)
+        batch = CatalogImport.objects.create(
+            source_date=timezone.localdate(), employee_count=1
+        )
+        self.machine.last_seen_import = batch
+        self.machine.save(update_fields=["last_seen_import"])
+        url = reverse("admin:catalogs_equipment_change", args=[self.machine.pk])
+        form = self.client.get(url).context["adminform"].form
+        for field in ("organization", "department", "is_active"):
+            self.assertNotIn(field, form.fields)
+
     def test_admin_subject_catalogs_generate_code(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse
@@ -252,4 +278,3 @@ class OrganizationalContextTests(TestCase):
             self.assertEqual(
                 list(archive_queryset(form.cleaned_data)), [] if exact else [document]
             )
-

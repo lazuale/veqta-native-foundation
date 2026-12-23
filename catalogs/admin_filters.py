@@ -21,8 +21,10 @@ class NonemptyFacets:
             for key, choice in zip(self.facet_keys(), choices[1:], strict=True)
             if self.counts[key] > 0
         ]
-        if active or len(visible) > 1 or (
-            visible and max(self.counts.values()) < changelist.result_count
+        if (
+            active
+            or len(visible) > 1
+            or (visible and max(self.counts.values()) < changelist.result_count)
         ):
             choices[0]["expand"] = active or len(visible) <= 12
             yield choices[0]

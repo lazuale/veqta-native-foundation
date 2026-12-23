@@ -52,9 +52,14 @@ class CatalogAdmin(LockedCatalogAdmin):
 
     def get_list_filter(self, request):
         filters = super().get_list_filter(request)
-        if filters == CatalogAdmin.list_filter and "is_active__exact" not in request.GET:
+        if (
+            filters == CatalogAdmin.list_filter
+            and "is_active__exact" not in request.GET
+        ):
             values = (
-                self.get_queryset(request).order_by().values_list("is_active", flat=True)
+                self.get_queryset(request)
+                .order_by()
+                .values_list("is_active", flat=True)
             )
             if len(list(values.distinct()[:2])) < 2:
                 return ()
