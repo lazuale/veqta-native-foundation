@@ -9,6 +9,7 @@
 <tr><th>{{ name }}</th><td>{{ stats.new }}</td><td>{{ stats.existing }}</td><td>{{ stats.changed }}</td><td>{{ stats.missing }}</td><td>{{ stats.outside_scope|default_if_none:"" }}</td></tr>
 {% endif %}{% endfor %}</tbody>
 </table>
+<p>Техника: повторно активируются {{ report.equipment.activated }}, деактивируются {{ report.equipment.deactivated }}.</p>
 <p>Отсутствующие записи не удаляются и не деактивируются. Для подтверждения повторно выберите те же четыре файла; подтверждение действует 15 минут.</p>
 {% endif %}
 <form method="post" enctype="multipart/form-data">

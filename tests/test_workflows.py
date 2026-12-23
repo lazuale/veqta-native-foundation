@@ -22,7 +22,7 @@ from activity.models import (
 from catalogs.models import (
     Direction,
     DocumentKind,
-    Equipment,
+    Employee,
     OperationKind,
     Organization,
 )
@@ -93,7 +93,11 @@ class Workflows(TestCase):
         cls.kind = OperationKind.objects.create(code="fix", name="Исправление")
         cls.doc_kind = DocumentKind.objects.create(code="sz", name="Служебная записка")
         cls.org = Organization.objects.create(name="АЛМАЗ")
-        Equipment.objects.create(name="Synthetic organization", organization=cls.org)
+        Employee.objects.create(
+            full_name="Synthetic organization",
+            personnel_number="synthetic",
+            organization=cls.org,
+        )
         cls.a = actor("analyst-a", *REGULAR)
         cls.b = actor("analyst-b", *REGULAR)
         cls.manager = actor("lead", *REGULAR, "manage_work")

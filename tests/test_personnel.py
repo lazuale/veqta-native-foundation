@@ -55,7 +55,7 @@ class CatalogTests(TestCase):
                 + ("Организация" if org == self.org else "Вторая"),
             ],
             "Equipment.csv": [
-                f"{self.machine};Машина;Самосвал;А001;42;{self.root};NULL;NULL",
+                f"{self.machine};Машина;Самосвал;А001;42;{self.root};{self.org};Организация",
                 f"{uuid4()};Другая;Самосвал;А001;42;NULL;NULL;NULL",
             ],
         }
@@ -94,7 +94,8 @@ class CatalogTests(TestCase):
             employee.department_id, Department.objects.get(external_id=self.unit).pk
         )
         self.assertEqual(Equipment.objects.filter(inv_number="42").count(), 2)
-        self.assertIsNone(Equipment.objects.get(external_id=self.machine).organization)
+        self.assertTrue(Equipment.objects.get(external_id=self.machine).is_active)
+        self.assertFalse(Equipment.objects.get(name="Другая").is_active)
         self.assertEqual(Department.objects.count(), 2)
         self.assertEqual(Organization.objects.count(), 1)
         self.assertEqual(Position.objects.count(), 1)
@@ -112,6 +113,45 @@ class CatalogTests(TestCase):
         self.assertEqual(second["employees"]["missing"], 1)
         self.assertEqual(second["employees"]["changed"], 1)
         self.assertEqual(str(CatalogImport.objects.first()), str(self.today))
+
+    def test_equipment_activity_from_source(self):
+        package = imports.parse_files(self.files())
+        imports.accept(package, self.today, apply=True)
+        machine = Equipment.objects.get(external_id=self.machine)
+        initial_pk = machine.pk
+        files = self.files()
+        files["Equipment.csv"] = files["Equipment.csv"].replace(
+            f"{self.root};{self.org};Организация".encode(), b"NULL;NULL;NULL"
+        )
+        package = imports.parse_files(files)
+        report = imports.accept(package, self.today)
+        self.assertTrue(Equipment.objects.get(pk=initial_pk).is_active)
+        self.assertEqual(report["equipment"]["changed"], 1)
+        self.assertEqual(report["equipment"]["deactivated"], 1)
+        imports.accept(package, self.today, apply=True, expected=report)
+        machine.refresh_from_db()
+        self.assertFalse(machine.is_active)
+        self.assertIsNone(machine.organization_id)
+        self.accept()
+        machine.refresh_from_db()
+        self.assertTrue(machine.is_active)
+        self.assertEqual(machine.pk, initial_pk)
+        files = self.files()
+        files["Equipment.csv"] = files["Equipment.csv"].replace(
+            f"{self.root};{self.org};Организация".encode(),
+            f"{self.root};NULL;NULL".encode(),
+        )
+        with self.assertRaises(ValidationError):
+            imports.parse_files(files)
+        files = self.files()
+        files["Equipment.csv"] = b"\n".join(
+            line
+            for line in files["Equipment.csv"].splitlines()
+            if not line.startswith(str(self.machine).encode())
+        )
+        imports.accept(imports.parse_files(files), self.today, apply=True)
+        machine.refresh_from_db()
+        self.assertTrue(machine.is_active)
 
     def test_identity_and_date_conflicts(self):
         self.accept()

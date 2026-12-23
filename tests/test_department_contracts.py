@@ -941,6 +941,12 @@ class DepartmentContracts(TestCase):
                 request.pk,
                 {"registered_by_id": None},
             ),
+            (
+                "equipment_active_assignment",
+                Equipment,
+                Equipment.objects.get(organization=self.org).pk,
+                {"department_id": None},
+            ),
             ("work_period_pair", Work, self.w.pk, {"period_start": t}),
             ("work_status_choice", Work, self.w.pk, {"status": "invalid"}),
             ("work_priority_choice", Work, self.w.pk, {"priority": "bad"}),

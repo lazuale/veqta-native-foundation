@@ -196,6 +196,10 @@ def parse_files(files):
             },
         )
     for row in rows(files["Equipment.csv"], "Equipment.csv", FILES["Equipment.csv"]):
+        org = organization(row, optional=True)
+        department = unit(row)
+        if (org is None) != (department is None):
+            raise ValidationError("У техники неполное закрепление.")
         remember(
             equipment,
             guid(row["extId"]),
@@ -204,8 +208,9 @@ def parse_files(files):
                 "type_name": value(row["type"]),
                 "gov_number": value(row["govNumber"], 64),
                 "inv_number": value(row["invNumber"], 64),
-                "organization": organization(row, optional=True),
-                "department": unit(row),
+                "organization": org,
+                "department": department,
+                "is_active": org is not None,
             },
         )
     if not all((organizations, positions, units, employees, equipment)):
@@ -368,6 +373,18 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
             )
         report[name]["changed"] = changed
         report[name]["unchanged"] = report[name]["existing"] - changed
+    report["equipment"]["activated"] = sum(
+        obj.pk is not None
+        and not obj.is_active
+        and package["equipment"][key]["is_active"]
+        for key, obj in sources["equipment"].items()
+    )
+    report["equipment"]["deactivated"] = sum(
+        obj.pk is not None
+        and obj.is_active
+        and not package["equipment"][key]["is_active"]
+        for key, obj in sources["equipment"].items()
+    )
     report["state"] = state.hexdigest()
 
     # Подтверждение привязано к проверенному пакету и итогам.

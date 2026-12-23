@@ -14,7 +14,7 @@ from activity.view_helpers import change_lines
 from catalogs.models import (
     Direction,
     DocumentKind,
-    Equipment,
+    Employee,
     OperationKind,
     Organization,
 )
@@ -39,7 +39,11 @@ class EditFixtures:
         self.operation = OperationKind.objects.create(code="edit", name="Edit")
         self.kind = DocumentKind.objects.create(code="edit", name="Edit")
         self.org = Organization.objects.create(name="Organization")
-        Equipment.objects.create(name="Synthetic organization", organization=self.org)
+        Employee.objects.create(
+            full_name="Synthetic organization",
+            personnel_number="synthetic",
+            organization=self.org,
+        )
         self.work = Work.objects.create(
             direction=self.direction,
             operation_kind=self.operation,

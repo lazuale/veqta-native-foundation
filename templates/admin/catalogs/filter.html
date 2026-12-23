@@ -1,0 +1,11 @@
+{% load i18n %}
+{% if choices %}
+<details data-filter-title="{{ title }}" {% if choices.0.expand %}open{% endif %}>
+  <summary>{% blocktranslate %}By {{ title }}{% endblocktranslate %}</summary>
+  <ul>
+  {% for choice in choices %}
+    <li{% if choice.selected %} class="selected"{% endif %}><a href="{{ choice.query_string|iriencode }}">{{ choice.display }}</a></li>
+  {% endfor %}
+  </ul>
+</details>
+{% endif %}

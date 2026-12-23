@@ -33,7 +33,7 @@ class OrganizationalContextTests(TestCase):
         cls.machine = Equipment.objects.create(
             name="Machine", organization=cls.b, department=cls.right
         )
-        cls.retired = Equipment.objects.create(name="Retired")
+        cls.retired = Equipment.objects.create(name="Retired", is_active=False)
         cls.direction = Direction.objects.create(name="Direction", code="direction")
         cls.operation = OperationKind.objects.create(name="Operation", code="operation")
         cls.user = actor("scope", *REGULAR)
@@ -64,7 +64,8 @@ class OrganizationalContextTests(TestCase):
         self.assertEqual(list(current_equipment()), [self.machine])
         self.retired.organization = self.a
         self.retired.department = self.left
-        self.retired.save(update_fields=["organization", "department"])
+        self.retired.is_active = True
+        self.retired.save(update_fields=["organization", "department", "is_active"])
         self.assertTrue(current_equipment().filter(pk=self.retired.pk).exists())
         self.retired.is_active = False
         self.retired.save(update_fields=["is_active"])
@@ -123,36 +124,61 @@ class OrganizationalContextTests(TestCase):
                 },
             )
 
-    def test_admin_aggregate_filters_and_statuses(self):
+    def test_admin_facets_use_actual_counts_and_hide_empty_choices(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse
 
         admin = get_user_model().objects.create_superuser("scope-admin")
         self.client.force_login(admin)
-        partial = Equipment.objects.create(name="Partial", organization=self.a)
-        for params, expected in (
-            ({"usage": "direct"}, {self.left.pk, self.right.pk}),
-            ({"usage": "parent"}, {self.root.pk}),
-            ({"usage": "retained"}, {self.unused.pk}),
-            ({"actual_organization": self.a.pk}, {self.left.pk, self.root.pk}),
-        ):
-            response = self.client.get(
-                reverse("admin:catalogs_department_changelist"), params
+        unused_org = Organization.objects.create(name="No assignments")
+        url = reverse("admin:catalogs_department_changelist")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        cl = response.context["cl"]
+        choices = {
+            str(choice["display"])
+            for spec in cl.filter_specs
+            if getattr(spec, "parameter_name", None) == "actual_organization"
+            for choice in spec.choices(cl)
+        }
+        self.assertIn("A (2)", choices)
+        self.assertIn("B (2)", choices)
+        self.assertNotIn(f"{unused_org.name} (0)", choices)
+        response = self.client.get(url, {"actual_organization": self.a.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertSetEqual(
+            {row.pk for row in response.context["cl"].result_list},
+            {self.left.pk, self.root.pk},
+        )
+
+        url = reverse("admin:catalogs_equipment_changelist")
+        response = self.client.get(url, {"is_active__exact": "0"})
+        self.assertEqual(response.status_code, 200)
+        cl = response.context["cl"]
+        self.assertEqual(list(cl.result_list), [self.retired])
+        for spec in cl.filter_specs:
+            self.assertFalse(
+                any(str(c["display"]).endswith(" (0)") for c in spec.choices(cl))
             )
-            self.assertEqual(response.status_code, 200)
-            self.assertSetEqual(
-                {row.pk for row in response.context["cl"].result_list}, expected
-            )
-        for status, expected in (
-            ("assigned", self.machine),
-            ("retired", self.retired),
-            ("incomplete", partial),
-        ):
-            response = self.client.get(
-                reverse("admin:catalogs_equipment_changelist"), {"assignment": status}
-            )
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(list(response.context["cl"].result_list), [expected])
+        self.assertNotContains(response, "Закрепление")
+
+    def test_admin_subject_catalogs_generate_code(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        from catalogs.models import DocumentKind, WorkwearItem
+
+        admin = get_user_model().objects.create_superuser("subject-admin")
+        self.client.force_login(admin)
+        for model in (Direction, OperationKind, DocumentKind, WorkwearItem):
+            url = reverse(f"admin:catalogs_{model._meta.model_name}_add")
+            response = self.client.get(url)
+            self.assertNotIn("code", response.context["adminform"].form.fields)
+            data = {"name": "New", "is_active": "on"}
+            if model is WorkwearItem:
+                data["interval_days"] = 365
+            self.assertEqual(self.client.post(url, data).status_code, 302)
+            self.assertTrue(model.objects.get(name="New").code)
 
     def test_bounded_aggregate_at_realistic_scale(self):
         from time import perf_counter
@@ -174,7 +200,7 @@ class OrganizationalContextTests(TestCase):
                 Equipment(name="Synthetic", organization=self.b, department=self.right)
                 for _ in range(2976)
             ]
-            + [Equipment(name="Departed") for _ in range(111)],
+            + [Equipment(name="Departed", is_active=False) for _ in range(111)],
             batch_size=500,
         )
         started = perf_counter()
@@ -226,3 +252,4 @@ class OrganizationalContextTests(TestCase):
             self.assertEqual(
                 list(archive_queryset(form.cleaned_data)), [] if exact else [document]
             )
+
