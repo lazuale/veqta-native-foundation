@@ -62,8 +62,10 @@ async function main() {
     await department.locator(".ts-control").click();
     await department.locator(".dropdown-input").fill("ОРЕЛ");
     const departmentRows = department.locator(".ts-dropdown [data-selectable]");
-    await departmentRows.filter({hasText:"Орёл — учебное управление"}).waitFor();
-    assert.equal(await departmentRows.count(), 1);
+    await page.waitForFunction(() => {
+      const rows = document.querySelectorAll("#pick_department + .ts-wrapper .ts-dropdown [data-selectable]");
+      return rows.length === 1 && rows[0].textContent.includes("Орёл — учебное управление");
+    });
     await departmentRows.first().click();
     assert.equal(await page.locator("#pick_department").inputValue(), String(seed.group_root));
     await page.locator("input[name=group]").check();

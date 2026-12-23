@@ -283,8 +283,10 @@ async function main() {
     const single = page.locator("#id_operation_kind + .ts-wrapper");
     await single.locator(".ts-control").click();
     await single.locator(".dropdown-input").fill("МАЙ");
-    await single.locator(".ts-dropdown [data-selectable]").filter({hasText:"Май — контроль"}).waitFor();
-    assert.equal(await single.locator(".ts-dropdown [data-selectable]").count(),1);
+    await page.waitForFunction(() => {
+      const rows = document.querySelectorAll("#id_operation_kind + .ts-wrapper .ts-dropdown [data-selectable]");
+      return rows.length === 1 && rows[0].textContent.includes("Май — контроль");
+    });
     await single.locator(".dropdown-input").fill("Исправление");
     await page.waitForFunction(()=>document.querySelectorAll("#id_operation_kind + .ts-wrapper .ts-dropdown [data-selectable]").length===1);
     await single.locator(".ts-dropdown [data-selectable]").filter({hasText:"Исправление"}).click();
