@@ -14,7 +14,7 @@ erDiagram
     Direction ||--o{ Work : direction
     OperationKind ||--o{ Work : operation_kind
     Organization }o--o{ Work : organizations
-    Site }o--o{ Work : sites
+    Department }o--o{ Work : departments
     Work ||--o{ Request : work
     User ||--o{ Request : created_by
     Work ||--o{ WorkEntry : work
@@ -28,10 +28,14 @@ erDiagram
     Direction ||--o{ Document : direction
     DocumentKind ||--o{ Document : document_kind
     Organization }o--o{ Document : organizations
-    Site }o--o{ Document : sites
+    Department }o--o{ Document : departments
     Document o|--o{ Document : supersedes
     Document ||--o{ DocumentEntry : document
     User ||--o{ DocumentEntry : actor
+    Department o|--o{ Department : parent
+    Department o|--o{ Employee : department
+    Department o|--o{ Equipment : department
+    Organization o|--o{ Equipment : organization
     Organization ||--o{ Employee : organization
     CatalogImport ||--o{ Employee : last_seen_import
     Organization ||--o{ WorkwearRequest : organization
@@ -55,7 +59,6 @@ erDiagram
 | OperationKind | catalogs_operationkind | Вид операции |
 | DocumentKind | catalogs_documentkind | Вид документа |
 | Organization | catalogs_organization | Организация |
-| Site | catalogs_site | Участок |
 | Work | activity_work | Текущее состояние и реквизиты работы |
 | Request | activity_request | Запрос внешнему адресату и состояние ответа |
 | Document | documents_document | Регистрация закрытого файла и его реквизиты |
@@ -71,19 +74,18 @@ erDiagram
 | WorkwearRequest | workwear_workwearrequest | Черновик или зарегистрированный факт заявки |
 | WorkwearLine | workwear_workwearline | Позиция СИЗ для сотрудника |
 
-Шесть автоматически созданных таблиц M2M:
+Пять автоматически созданных таблиц M2M:
 
 | Таблица | Левый / правый объект |
 | --- | --- |
 | activity_work_organizations | Work / Organization |
-| activity_work_sites | Work / Site |
+| activity_work_departments | Work / Department |
 | documents_document_organizations | Document / Organization |
-| documents_document_sites | Document / Site |
+| documents_document_departments | Document / Department |
 | activity_workentry_documents | WorkEntry / Document |
-| catalogs_department_organizations | Department / Organization |
 
-25 таблиц предметной области и 10 системных, включая accounts_user,
-auth, admin, sessions и migrations. Всего в чистом CI — 35 таблиц public.
+23 таблицы предметной области и 10 системных, включая accounts_user,
+auth, admin, sessions и migrations. Всего в чистом CI — 33 таблицы public.
 Каждая авто-связь уникальна по паре FK, у WorkDocument уникальна тройка
 (work_id, document_id, purpose).
 
@@ -91,15 +93,15 @@ auth, admin, sessions и migrations. Всего в чистом CI — 35 таб
 
 | Модель | Поля |
 | --- | --- |
-| Work | creator, created_at; assignee (может отсутствовать); direction, operation_kind; organizations, sites; description; period_start/end; status, priority, due_date, next_check_at |
+| Work | creator, created_at; assignee (может отсутствовать); direction, operation_kind; organizations, departments; description; period_start/end; status, priority, due_date, next_check_at |
 | Request | work, created_by, created_at; recipient, subject; sent_on/at; due_date (обязателен), status, next_check_at |
-| Document | direction, document_kind, organizations, sites, period_start/end, context_note, number, document_date; registrar, registered_at, original_name, file, size_bytes, sha256; supersedes (предыдущая редакция, может отсутствовать) |
+| Document | direction, document_kind, organizations, departments, period_start/end, context_note, number, document_date; registrar, registered_at, original_name, file, size_bytes, sha256; supersedes (предыдущая редакция, может отсутствовать) |
 | WorkDocument | work, document, purpose (basis, material, result) |
 | WorkEntry | work, actor, kind, recorded_at; occurred_on/at, text, changes; request и corrects (необязательны), documents |
 | DocumentEntry | document, actor, recorded_at, kind, text, changes |
 
 Direction, OperationKind, DocumentKind: code (unique), name, is_active.
-Organization, Site: name, is_active. Уникальность названия не задана.
+Organization: name, is_active. Уникальность названия не задана.
 Organization.external_id — необязательный уникальный идентификатор 1С.
 Admin разрешает менять name / is_active, code — только при создании.
 Уже выбранное неактивное значение доступно при редактировании существующего объекта
@@ -180,7 +182,7 @@ flowchart LR
 ```
 
 Пример работы: «Исправление Путевые листы — АЛМАЗ — Аббакумово — 12.2026».
-Порядок частей задаёт naming.py; для нескольких организаций или участков
+Порядок частей задаёт naming.py; для нескольких организаций или подразделений
 берётся первое по алфавиту имя и количество остальных. Целый месяц отображается
 как MM.YYYY. Имя не хранится отдельным полем и меняется вслед за справочником.
 

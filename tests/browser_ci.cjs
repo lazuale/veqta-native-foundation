@@ -255,7 +255,16 @@ async function main() {
     await options.nth(1).waitFor({state:"visible"});
     const ids = await options.evaluateAll(rows=>rows.slice(0,2).map(row=>row.dataset.value));
     await options.nth(0).click();
+    await page.waitForFunction(() => {
+      const select = document.querySelector("#id_departments");
+      const options = Object.values(select.tomselect.options);
+      return options.filter(option => !option.disabled).length === 1;
+    });
     await options.nth(1).click();
+    await page.waitForFunction(() => {
+      const select = document.querySelector("#id_departments");
+      return Object.values(select.tomselect.options).filter(option => !option.disabled).length === 2;
+    });
     assert.deepEqual(await page.locator("#id_organizations").evaluate(el=>[...el.selectedOptions].map(o=>o.value).sort()),ids.slice().sort());
     await page.waitForFunction(()=>document.querySelectorAll("#id_organizations + .ts-wrapper .ts-dropdown input[type=checkbox]:checked").length===2);
     await page.screenshot({path:path.join(evidence,"catalog-dropdown-1440.png"),animations:"disabled"});

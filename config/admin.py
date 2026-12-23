@@ -26,7 +26,6 @@ class VeqtaAdminSite(AdminSite):
                 "subject_catalogs",
                 "Предметные справочники",
                 (
-                    "Site",
                     "Direction",
                     "OperationKind",
                     "DocumentKind",

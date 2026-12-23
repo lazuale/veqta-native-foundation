@@ -12,7 +12,14 @@ from django.contrib.auth.models import Permission
 from django.utils import timezone
 
 from activity.models import Request, Work, WorkDocument, WorkEntry, WorkKind, WorkStatus
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from catalogs.models import (
+    Department,
+    Direction,
+    DocumentKind,
+    Equipment,
+    OperationKind,
+    Organization,
+)
 from documents.models import Document
 
 user = get_user_model().objects.create_user(
@@ -74,8 +81,19 @@ for i, (direction, operation, organization, priority, delta) in enumerate(
     org, _ = Organization.objects.get_or_create(name=organization)
     row.organizations.add(org)
 work.organizations.add(Organization.objects.get(name="Организация А"))
-work.sites.add(Site.objects.create(name="Участок 1"))
-Site.objects.create(name="Участок 2")
+for name, organization in (
+    ("Участок 1", "Организация А"),
+    ("Участок 2", "Организация Б"),
+    ("Участок 3", "Организация В"),
+):
+    department = Department.objects.create(name=name)
+    Equipment.objects.create(
+        name="Synthetic",
+        organization=Organization.objects.get(name=organization),
+        department=department,
+    )
+    if name == "Участок 1":
+        work.departments.add(department)
 work.description = "Проверить путевые листы за отчётный период, уточнить сведения и подготовить исправления."
 work.due_date = today + timedelta(days=2)
 work.save(update_fields=["description", "due_date"])

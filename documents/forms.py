@@ -2,8 +2,14 @@ from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
-from catalogs.forms import FilterForm, catalog_choices, clean_name_fields
-from catalogs.models import Direction, DocumentKind, Organization, Site
+from catalogs.forms import (
+    FilterForm,
+    catalog_choices,
+    clean_name_fields,
+    context_choices,
+    validate_context,
+)
+from catalogs.models import Direction, DocumentKind, Organization
 from shared.forms import StyledForm, date_widget
 
 from .models import Document
@@ -26,7 +32,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
             "number",
             "document_date",
             "organizations",
-            "sites",
+            "departments",
             "period_start",
             "period_end",
             "context_note",
@@ -43,14 +49,19 @@ class DocumentForm(StyledForm, forms.ModelForm):
             ("direction", Direction),
             ("document_kind", DocumentKind),
             ("organizations", Organization),
-            ("sites", Site),
         ):
             catalog_choices(self, name, model)
+        context_choices(self)
         if self.instance.pk:
             self.fields.pop("file")
             self.fields["reason"].required = True
         else:
             self.fields.pop("reason")
+
+    def clean(self):
+        data = super().clean()
+        validate_context(self, data)
+        return data
 
     def clean_file(self):
         upload = self.cleaned_data["file"]
@@ -72,6 +83,8 @@ class ContextOriginalForm(DocumentForm):
 
 class DocumentFilter(FilterForm):
     """Фильтры реквизитов и даты самого документа, а не момента регистрации."""
+
+    context_model = Document
 
     q = forms.CharField(
         label="Поиск",
@@ -122,7 +135,7 @@ def document_name_preview(query, form):
             data["number"],
             data["document_date"],
             data["organizations"],
-            data["sites"],
+            data["departments"],
             data["period_start"],
             data["period_end"],
             original,

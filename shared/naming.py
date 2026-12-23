@@ -1,10 +1,10 @@
 from calendar import monthrange
 
 
-def context_parts(organizations, sites, start, end):
+def context_parts(organizations, departments, start, end):
     """Общие части названия: первое имя + число остальных, затем период."""
     parts = []
-    for values in (organizations, sites):
+    for values in (organizations, departments):
         names = sorted((item.name for item in values), key=str.casefold)
         if names:
             parts.append(names[0] + (f" +{len(names) - 1}" if len(names) > 1 else ""))

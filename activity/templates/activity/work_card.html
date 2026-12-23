@@ -78,12 +78,12 @@
           {% endfor %}
         </div>
       {% endif %}
-      {% if work.sites.all|length > 1 %}
+      {% if work.departments.all|length > 1 %}
         <div class="col-12">
           <div class="small">
-            Участки
+            Подразделения
           </div>
-          {% for x in work.sites.all %}
+          {% for x in work.departments.all %}
             {{ x.name }}
             {% if not forloop.last %}
               ,

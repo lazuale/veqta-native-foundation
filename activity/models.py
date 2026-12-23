@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from catalogs.models import Direction, OperationKind, Organization, Site
+from catalogs.models import Department, Direction, OperationKind, Organization
 from documents.models import Document
 from shared.constraints import period_constraint
 
@@ -106,7 +106,9 @@ class Work(models.Model):
     organizations = models.ManyToManyField(
         Organization, blank=True, verbose_name="Организации"
     )
-    sites = models.ManyToManyField(Site, blank=True, verbose_name="Участки")
+    departments = models.ManyToManyField(
+        Department, blank=True, verbose_name="Подразделения"
+    )
     documents = models.ManyToManyField(
         "documents.Document", through="WorkDocument", related_name="works"
     )
@@ -141,7 +143,7 @@ class Work(models.Model):
             self.operation_kind,
             self.direction,
             self.organizations.all(),
-            self.sites.all(),
+            self.departments.all(),
             self.period_start,
             self.period_end,
         )
@@ -153,7 +155,7 @@ class Work(models.Model):
             self.operation_kind,
             self.direction,
             self.organizations.all(),
-            self.sites.all(),
+            self.departments.all(),
             self.period_start,
             self.period_end,
             registry=True,

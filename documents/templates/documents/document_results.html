@@ -7,7 +7,7 @@
           hx-swap="outerHTML"
           hx-push-url="true"
           hx-indicator="#document-results-loading"
-          hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select"
+          hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select, change from:#id_department_exact"
           hx-sync="#document-results:replace"
           class="filter-panel flex-shrink-0">
       <div class="d-flex flex-wrap gap-2 border-bottom p-3">
@@ -33,7 +33,7 @@
                   data-bs-toggle="collapse"
                   data-bs-target="#document-filters"
                   aria-controls="document-filters"
-                  aria-expanded="{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}" data-js-only>
+                  aria-expanded="{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.department or form.cleaned_data.department_exact or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}" data-js-only>
                   Фильтры
 {% include "components/icon.html" with name="chevron-down" only %}
           </button>
@@ -50,7 +50,7 @@
           </button>
         </div>
       </div>
-      <div data-collapse-fallback class="border-bottom{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.site or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
+      <div data-collapse-fallback class="border-bottom{% if form.cleaned_data.number or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.department or form.cleaned_data.department_exact or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
            id="document-filters">
         <div class="px-3 pt-3">
           <div class="row g-2">

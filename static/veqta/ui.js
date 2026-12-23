@@ -64,6 +64,26 @@
     target.dispatchEvent(new CustomEvent("veqta-name"));
   }
   // Фрагменты HTMX заменяют DOM; новые поля получают ту же настройку, без повторного оборачивания.
+  function filterDepartments(form) {
+    const departments = form?.querySelector("select[data-context-organizations]");
+    const organizations = form?.querySelector("select[name=organizations]");
+    if (!departments || !organizations) return;
+    const selected = new Set(Array.from(organizations.selectedOptions, option => option.value));
+    const current = new Set(Array.from(departments.selectedOptions, option => option.value));
+    const retained = new Set(JSON.parse(departments.dataset.contextRetained).map(String));
+    const pairs = JSON.parse(departments.dataset.contextOrganizations);
+    const disabled = key => selected.size > 0 && !current.has(key) && !retained.has(key) &&
+      !(pairs[key] || []).some(org => selected.has(String(org)));
+    for (const option of departments.options) option.disabled = disabled(option.value);
+    const control = departments.tomselect;
+    if (control) {
+      for (const [key, option] of Object.entries(control.options)) {
+        const next = disabled(key);
+        if (!!option.disabled !== next) control.updateOption(key, {...option, disabled: next});
+      }
+      control.refreshOptions(false);
+    }
+  }
   function initialize(root) {
     root.querySelectorAll("[data-js-only].d-none").forEach(element => {
       element.classList.remove("d-none");
@@ -83,6 +103,7 @@
       dialog.removeAttribute("data-modal-fallback");
     });
     root.querySelectorAll("select[data-searchable-select]").forEach(enhanceSelect);
+    root.querySelectorAll("select[data-context-organizations]").forEach(select => filterDepartments(select.form));
     root.querySelectorAll(".optional-archive").forEach(updateArchive);
     root.querySelectorAll(".context-original").forEach(updateUpload);
   }
@@ -92,7 +113,8 @@
     if (archive) updateArchive(archive);
     const upload = event.target.closest(".context-original");
     if (upload) updateUpload(upload);
-    if (["direction","operation_kind","document_kind","organizations","sites","period_start","period_end","number","document_date","file"].includes(event.target.name)) preview(event.target.form);
+    if (["organizations","departments"].includes(event.target.name)) filterDepartments(event.target.form);
+    if (["direction","operation_kind","document_kind","organizations","departments","period_start","period_end","number","document_date","file"].includes(event.target.name)) preview(event.target.form);
   });
   document.addEventListener("input", event => {
     if (event.target.name === "number") preview(event.target.form);

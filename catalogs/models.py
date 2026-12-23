@@ -44,20 +44,6 @@ class Organization(models.Model):
         return self.name
 
 
-class Site(models.Model):
-    """Справочник участков, общий для работ и архива."""
-
-    name = models.CharField("Участок", max_length=255)
-    is_active = models.BooleanField("Активен", default=True)
-
-    class Meta:
-        verbose_name = "участок"
-        verbose_name_plural = "Участки"
-
-    def __str__(self):
-        return self.name
-
-
 class OperationKind(models.Model):
     """Вид операции участвует в названии работы; code не является её названием."""
 
@@ -177,11 +163,6 @@ class Department(ImportedCatalog):
         blank=True,
         verbose_name="Родитель",
     )
-    organizations = models.ManyToManyField(
-        Organization,
-        blank=True,
-        verbose_name="Организации",
-    )
 
     class Meta(ImportedCatalog.Meta):
         verbose_name = "подразделение"
@@ -275,3 +256,10 @@ class Employee(models.Model):
 def current_employees():
     """Доступность независима от присутствия в последней выгрузке."""
     return Employee.objects.filter(is_active=True)
+
+
+def current_equipment():
+    """Выбывшая техника сохраняется, но не участвует в рабочем подборе."""
+    return Equipment.objects.filter(is_active=True).exclude(
+        organization__isnull=True, department__isnull=True
+    )

@@ -3,8 +3,13 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from catalogs.forms import FilterForm, catalog_choices
-from catalogs.models import Direction, OperationKind, Organization, Site
+from catalogs.forms import (
+    FilterForm,
+    catalog_choices,
+    context_choices,
+    validate_context,
+)
+from catalogs.models import Direction, OperationKind, Organization
 from documents.access import can_read_document
 from documents.forms import ContextOriginalForm
 from documents.models import Document
@@ -99,7 +104,7 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
             "direction",
             "operation_kind",
             "organizations",
-            "sites",
+            "departments",
             "period_start",
             "period_end",
             "description",
@@ -119,9 +124,9 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
             ("direction", Direction),
             ("operation_kind", OperationKind),
             ("organizations", Organization),
-            ("sites", Site),
         ):
             catalog_choices(self, name, model)
+        context_choices(self)
         # Назначение изменяет отдельное действие, а не произвольный POST реквизитов.
         if self.instance.pk:
             self.fields.pop("assignee")
@@ -147,6 +152,11 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
                 "basis",
                 can_read_document(user) and user.has_perm("activity.change_work"),
             )
+
+    def clean(self):
+        data = super().clean()
+        validate_context(self, data)
+        return data
 
 
 class CompletedWorkForm(WorkForm):
@@ -418,6 +428,8 @@ class CorrectEntryForm(StyledForm, forms.Form):
 class WorkFilter(FilterForm):
     """Фильтры списка работ, включая вычисляемые ожидание и контроль."""
 
+    context_model = Work
+
     q = forms.CharField(
         label="Поиск",
         required=False,
@@ -425,7 +437,7 @@ class WorkFilter(FilterForm):
         widget=forms.TextInput(
             attrs={
                 "type": "search",
-                "placeholder": "Поиск по названию, организации, участку",
+                "placeholder": "Поиск по названию, организации, подразделению",
                 "class": "form-control border-start-0",
             }
         ),
