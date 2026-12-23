@@ -99,6 +99,30 @@ class OrganizationalContextTests(TestCase):
         self.assertTrue(changed.is_valid(), changed.errors)
         self.assertEqual(list(work.departments.all()), [self.left])
 
+    def test_department_choices_use_only_catalog_name(self):
+        from activity.forms import WorkFilter
+        from documents.forms import DocumentFilter, DocumentForm
+
+        for form in (WorkForm(user=self.user), DocumentForm()):
+            field = form.fields["departments"]
+            choices = {value.value: str(label) for value, label in field.choices}
+            self.assertEqual(
+                choices, {self.left.pk: self.left.name, self.right.pk: self.right.name}
+            )
+        for form in (WorkFilter(), DocumentFilter()):
+            field = form.fields["department"]
+            choices = {
+                value.value: str(label) for value, label in field.choices if value != ""
+            }
+            self.assertEqual(
+                choices,
+                {
+                    self.root.pk: self.root.name,
+                    self.left.pk: self.left.name,
+                    self.right.pk: self.right.name,
+                },
+            )
+
     def test_admin_aggregate_filters_and_statuses(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse
