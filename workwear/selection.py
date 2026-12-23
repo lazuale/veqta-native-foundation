@@ -6,6 +6,8 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q, Value
 from django.db.models.functions import Lower, Replace
 
+from catalogs.scope import descendants
+
 from .queries import eligible
 
 
@@ -15,13 +17,13 @@ def normalized(value):
 
 def search(req, query):
     """Поиск в БД, а не загрузка всего кадрового справочника в браузер."""
+    name_match = Q()
+    for token in normalized(query).split():
+        name_match &= Q(search_name__contains=token)
     return (
         eligible(req)
         .annotate(search_name=Replace(Lower("full_name"), Value("ё"), Value("е")))
-        .filter(
-            Q(search_name__contains=normalized(query))
-            | Q(personnel_number__icontains=query)
-        )
+        .filter(name_match | Q(personnel_number__icontains=query.strip()))
         .order_by("full_name", "pk")[:40]
     )
 
@@ -36,7 +38,7 @@ def resolve(req, data):
         if data["position"]:
             group = group.filter(position_id=data["position"])
         if data["department"]:
-            group = group.filter(department_id=data["department"])
+            group = group.filter(department_id__in=descendants(int(data["department"])))
         selected.update(group.values_list("pk", flat=True))
     raw_lines = [
         normalized(line) for line in data["paste"].splitlines() if line.strip()

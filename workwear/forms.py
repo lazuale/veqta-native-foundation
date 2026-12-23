@@ -5,7 +5,8 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from catalogs.forms import catalog_choices
-from catalogs.models import Organization, WorkwearItem
+from catalogs.models import Department, Organization, WorkwearItem
+from catalogs.scope import used_tree_ids
 from shared.forms import StyledForm, date_widget
 
 from .models import WorkwearLine, WorkwearRequest
@@ -61,12 +62,12 @@ class SelectionForm(StyledForm, forms.Form):
     position = forms.ChoiceField(
         label="Должность",
         required=False,
-        widget=forms.Select(attrs={"data-searchable-select": "true"}),
+        widget=forms.Select(attrs={"data-searchable-select": "always"}),
     )
     department = forms.ChoiceField(
         label="Подразделение",
         required=False,
-        widget=forms.Select(attrs={"data-searchable-select": "true"}),
+        widget=forms.Select(attrs={"data-searchable-select": "always"}),
     )
     items = forms.ModelMultipleChoiceField(
         label="Позиции СИЗ",
@@ -78,19 +79,29 @@ class SelectionForm(StyledForm, forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["paste"].widget.attrs["rows"] = 4
         people = eligible(req)
-        for name, field in (
-            ("position", "position"),
-            ("department", "department"),
-        ):
-            values = (
-                people.exclude(**{f"{field}__isnull": True})
-                .order_by(f"{field}__name", f"{field}_id")
-                .values_list(f"{field}_id", f"{field}__name")
-                .distinct()
-            )
-            self.fields[name].choices = [("", "Все")] + [
-                (str(pk), label) for pk, label in values
-            ]
+        positions = (
+            people.exclude(position_id=None)
+            .order_by("position__name", "position_id")
+            .values_list("position_id", "position__name")
+            .distinct()
+        )
+        direct = (
+            people.exclude(department_id=None)
+            .order_by()
+            .values_list("department_id", flat=True)
+            .distinct()
+        )
+        departments = (
+            Department.objects.filter(pk__in=used_tree_ids(direct))
+            .order_by("name", "pk")
+            .values_list("pk", "name")
+        )
+        self.fields["position"].choices = [("", "Все")] + [
+            (str(pk), label) for pk, label in positions
+        ]
+        self.fields["department"].choices = [("", "Все")] + [
+            (str(pk), label) for pk, label in departments
+        ]
         self.fields["items"].queryset = WorkwearItem.objects.filter(is_active=True)
 
     def clean(self):

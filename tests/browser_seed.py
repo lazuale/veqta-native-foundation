@@ -144,6 +144,8 @@ for i, label in enumerate(
     ]
 ):
     OperationKind.objects.create(code=f"ui04-long-{i}", name=label)
+OperationKind.objects.create(code="a08-may", name="Май — контроль")
+OperationKind.objects.create(code="a08-mai", name="Маи — контроль")
 fixture_pdf = Path("tests/fixtures/context-original.pdf").read_bytes()
 docs = Document.objects.bulk_create(
     [

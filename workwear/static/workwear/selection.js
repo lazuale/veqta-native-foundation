@@ -1,44 +1,77 @@
 /* Работа с выбором, без клиентской модели заявки и без синхронизации её состава. */
 (() => {
-  // Предпросмотр — только чтение на сервере. Итог устаревает при изменении выбора.
+  // Состояние интерфейса, не клиентская модель состава заявки.
+  let version = 0;
+  const requests = new WeakMap();
+  const details = new Map();
+  const preview = () => document.getElementById("workwear-preview");
+  const hasPeople = form => form.elements.employee_ids.value || form.elements.paste.value.trim() || form.elements.group.checked;
+  const current = ctx => requests.get(ctx) === version;
+  function rememberDetails(target) {
+    for (const section of target.querySelectorAll("details[data-preview-section]")) {
+      details.set(section.dataset.previewSection, section.open);
+    }
+  }
+  function pending(target, busy) {
+    target.inert = busy;
+    target.classList.toggle("opacity-50", busy);
+    target.setAttribute("aria-busy", String(busy));
+    // Даже до отправки отложенного запроса старое подтверждение недоступно.
+    if (busy) target.querySelectorAll('button[type="submit"]').forEach(button => button.disabled = true);
+  }
+  function emptyPreview(target, form) {
+    details.clear();
+    const empty = document.getElementById("workwear-empty-preview");
+    target.replaceChildren(empty.content.cloneNode(true));
+    pending(target, false);
+    form.querySelector("[data-preview-people]").textContent = "0";
+  }
+  // Не блокируем форму подбора: пользователь продолжает выбирать СИЗ и сотрудников.
+  // Старый результат остаётся на экране, но недоступен до актуального ответа.
   function schedulePreview(form) {
-    if (!form) return;
-    const target = document.querySelector("#workwear-preview");
-    if (!target) return;
+    const target = preview();
+    if (!form || !target) return;
+    version++;
+    rememberDetails(target);
     if (window.htmx) form.querySelector("[data-preview-retry]")?.classList.add("d-none");
-    target.replaceChildren();
-    const count = form.querySelector("[data-preview-people]");
-    if (count) count.textContent = "—";
-    const hasPeople = form.elements.employee_ids.value || form.elements.paste.value.trim() || form.elements.group.checked;
-    if (hasPeople) {
+    if (hasPeople(form)) {
+      pending(target, true);
+      form.querySelector("[data-preview-people]").textContent = "—";
       form.dispatchEvent(new CustomEvent("workwear-preview"));
     } else {
-      const empty = document.querySelector("#workwear-empty-preview");
-      if (empty) target.append(empty.content.cloneNode(true));
-      if (count) count.textContent = "0";
+      emptyPreview(target, form);
     }
   }
   document.addEventListener("htmx:before:request", event => {
-    const form = event.detail.ctx?.sourceElement?.closest("form[data-workwear-selection]");
-    if (form) {
-      form.inert = true;
-      document.querySelector("#workwear-preview")?.replaceChildren();
+    const ctx = event.detail.ctx;
+    const form = ctx?.sourceElement?.closest("form[data-workwear-selection]");
+    if (!form || ctx.target?.id !== "workwear-preview") return;
+    // Отложенный запрос может сработать после полной очистки подбора.
+    if (!hasPeople(form)) {
+      event.preventDefault();
+      return;
     }
+    requests.set(ctx, version);
+    rememberDetails(ctx.target);
+    pending(ctx.target, true);
   });
-  document.addEventListener("htmx:finally:request", event => {
-    const form = event.detail.ctx?.sourceElement?.closest("form[data-workwear-selection]");
-    if (form) form.inert = false;
+  document.addEventListener("htmx:before:swap", event => {
+    const ctx = event.detail.ctx;
+    // Защита и от ответа в интервале debounce до начала следующего запроса.
+    if (ctx?.target?.id === "workwear-preview" && !current(ctx)) event.preventDefault();
   });
   for (const name of ["htmx:error", "htmx:response:error"]) {
     document.addEventListener(name, event => {
-      if (event.detail.ctx?.target?.id !== "workwear-preview") return;
-      const target = document.querySelector("#workwear-preview");
+      const ctx = event.detail.ctx;
+      if (ctx?.target?.id !== "workwear-preview" || !current(ctx)) return;
+      const target = preview();
       if (!target) return;
       const alert = document.createElement("div");
       alert.className = "alert alert-danger mt-2 mb-0";
       alert.setAttribute("role", "alert");
       alert.textContent = "Проверка не выполнена. Повторите подбор.";
       target.replaceChildren(alert);
+      pending(target, false);
       document.querySelector("[data-preview-retry]")?.classList.remove("d-none");
     });
   }
@@ -77,7 +110,12 @@
           fetch(url, {credentials: "same-origin"})
             .then(response => { if (!response.ok) throw new Error("Поиск недоступен"); return response.json(); })
             .then(data => { if (error) error.textContent = ""; callback(data.results); })
-            .catch(() => { if (error) error.textContent = "Поиск недоступен. Повторите запрос."; callback(); });
+            .catch(() => {
+              // Ошибочный запрос нельзя считать загруженным: повторный ввод должен обращаться к серверу.
+              delete this.loadedSearches[query];
+              if (error) error.textContent = "Поиск недоступен. Повторите запрос.";
+              callback();
+            });
         },
         onChange: () => { sync(); schedulePreview(select.form); },
         render: {
@@ -89,9 +127,16 @@
     }
   }
   mount(document);
-  document.addEventListener("htmx:after:swap", () => {
+  document.addEventListener("htmx:after:swap", event => {
     mount(document);
-    const selected = document.querySelector("#workwear-preview [data-preview-selected]");
+    const ctx = event.detail.ctx;
+    if (ctx?.target?.id !== "workwear-preview" || !current(ctx)) return;
+    const target = preview();
+    for (const section of target.querySelectorAll("details[data-preview-section]")) {
+      if (details.has(section.dataset.previewSection)) section.open = details.get(section.dataset.previewSection);
+    }
+    pending(target, false);
+    const selected = target.querySelector("[data-preview-selected]");
     const count = document.querySelector("[data-preview-people]");
     if (count && selected) count.textContent = selected.dataset.previewSelected;
   });
