@@ -11,6 +11,7 @@ from django.shortcuts import redirect, render
 from django.urls import path
 from django.utils import timezone
 
+from .admin_filters import ActiveFilter, RelatedFilter, SimpleFilter, ValueFilter
 from .imports import FILES, MAX_FILE_BYTES, accept, lock_catalogs, parse_files
 from .models import (
     CatalogImport,
@@ -25,10 +26,12 @@ from .models import (
     WorkwearItem,
     current_equipment,
 )
-from .scope import department_organizations, used_tree_ids
+from .scope import current_organizations, department_organizations, used_tree_ids
 
 
 class LockedCatalogAdmin(admin.ModelAdmin):
+    show_facets = admin.ShowFacets.ALWAYS
+
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         with transaction.atomic():
             if request.method == "POST":
@@ -44,21 +47,26 @@ class CatalogAdmin(LockedCatalogAdmin):
 
     list_display = ("name", "is_active")
     search_fields = ("name",)
-    list_filter = ("is_active",)
+    list_filter = (("is_active", ActiveFilter),)
     ordering = ("name", "pk")
 
+    def get_list_filter(self, request):
+        filters = super().get_list_filter(request)
+        if (
+            filters == CatalogAdmin.list_filter
+            and "is_active__exact" not in request.GET
+        ):
+            values = (
+                self.get_queryset(request)
+                .order_by()
+                .values_list("is_active", flat=True)
+            )
+            if len(list(values.distinct()[:2])) < 2:
+                return ()
+        return filters
 
-class CodedCatalogAdmin(CatalogAdmin):
-    """Код задаётся при создании; после сохранения меняют только имя и активность."""
 
-    list_display = ("name", "code", "is_active")
-    search_fields = ("name", "code")
-
-    def get_readonly_fields(self, request, obj=None):
-        return ("code",) if obj else ()
-
-
-admin.site.register(Direction, CodedCatalogAdmin)
+admin.site.register(Direction, CatalogAdmin)
 
 
 class OrganizationForm(forms.ModelForm):
@@ -71,20 +79,6 @@ class OrganizationForm(forms.ModelForm):
         return value.strip().casefold() if value else None
 
 
-@admin.register(Organization)
-class OrganizationAdmin(CatalogAdmin):
-    form = OrganizationForm
-    list_display = ("name", "external_id", "is_active")
-    search_fields = ("name", "external_id")
-
-    def get_readonly_fields(self, request, obj=None):
-        return (
-            ("last_seen_import", "external_id")
-            if obj and obj.external_id
-            else ("last_seen_import",)
-        )
-
-
 class SourceAdmin(CatalogAdmin):
     def get_readonly_fields(self, request, obj=None):
         return (
@@ -92,6 +86,41 @@ class SourceAdmin(CatalogAdmin):
             if obj and obj.external_id
             else ("last_seen_import",)
         )
+
+
+class OrganizationScopeFilter(admin.SimpleListFilter):
+    title = "Состав справочника"
+    parameter_name = "scope"
+
+    def lookups(self, request, model_admin):
+        if (
+            self.value() == "archive"
+            or model_admin.get_queryset(request)
+            .exclude(pk__in=current_organizations().values("pk"))
+            .exists()
+        ):
+            return (("archive", "Без действующих сотрудников и техники"),)
+        return ()
+
+    def queryset(self, request, queryset):
+        current = current_organizations().values("pk")
+        if self.value() == "archive":
+            return queryset.exclude(pk__in=current)
+        return queryset.filter(pk__in=current)
+
+    def choices(self, changelist):
+        for index, choice in enumerate(super().choices(changelist)):
+            if index == 0:
+                choice["display"] = "Текущие"
+            yield choice
+
+
+@admin.register(Organization)
+class OrganizationAdmin(SourceAdmin):
+    form = OrganizationForm
+    list_filter = (OrganizationScopeFilter,)
+    show_facets = admin.ShowFacets.NEVER
+    search_fields = ("name", "external_id")
 
 
 admin.site.register(Position, SourceAdmin)
@@ -114,12 +143,17 @@ class DepartmentForm(forms.ModelForm):
         return parent
 
 
-class DepartmentOrganizationFilter(admin.SimpleListFilter):
-    title = "Организация (фактическая)"
+class DepartmentOrganizationFilter(SimpleFilter):
+    title = "Организация"
     parameter_name = "actual_organization"
 
     def lookups(self, request, model_admin):
-        return list(Organization.objects.order_by("name").values_list("pk", "name"))
+        return [
+            (str(pk), name)
+            for pk, name in current_organizations()
+            .order_by("name")
+            .values_list("pk", "name")
+        ]
 
     def queryset(self, request, queryset):
         if self.value():
@@ -129,28 +163,6 @@ class DepartmentOrganizationFilter(admin.SimpleListFilter):
                 if self.value() in {str(org) for org in orgs}
             }
             return queryset.filter(pk__in=used_tree_ids(direct))
-        return queryset
-
-
-class DepartmentUsageFilter(admin.SimpleListFilter):
-    title = "Использование"
-    parameter_name = "usage"
-
-    def lookups(self, request, model_admin):
-        return (
-            ("direct", "Используется"),
-            ("parent", "Родительский узел"),
-            ("retained", "Вне текущей структуры"),
-        )
-
-    def queryset(self, request, queryset):
-        direct = set(department_organizations())
-        if self.value() == "direct":
-            return queryset.filter(pk__in=direct)
-        if self.value() == "parent":
-            return queryset.filter(pk__in=used_tree_ids(direct) - direct)
-        if self.value() == "retained":
-            return queryset.exclude(pk__in=used_tree_ids(direct))
         return queryset
 
 
@@ -166,7 +178,7 @@ class DepartmentAdmin(SourceAdmin):
         "is_active",
     )
     list_select_related = ("parent",)
-    list_filter = ("is_active", DepartmentOrganizationFilter, DepartmentUsageFilter)
+    list_filter = (("is_active", ActiveFilter), DepartmentOrganizationFilter)
     search_fields = ("name", "code")
 
     def get_queryset(self, request):
@@ -200,29 +212,6 @@ class DepartmentAdmin(SourceAdmin):
         return obj.equipment_total
 
 
-class EquipmentStatusFilter(admin.SimpleListFilter):
-    title = "Состояние закрепления"
-    parameter_name = "assignment"
-
-    def lookups(self, request, model_admin):
-        return (
-            ("assigned", "Закреплена"),
-            ("retired", "Выбыла"),
-            ("incomplete", "Требует проверки"),
-        )
-
-    def queryset(self, request, queryset):
-        if self.value() == "assigned":
-            return queryset.filter(organization__isnull=False, department__isnull=False)
-        if self.value() == "retired":
-            return queryset.filter(organization__isnull=True, department__isnull=True)
-        if self.value() == "incomplete":
-            return queryset.exclude(
-                organization__isnull=True, department__isnull=True
-            ).exclude(organization__isnull=False, department__isnull=False)
-        return queryset
-
-
 @admin.register(Equipment)
 class EquipmentAdmin(SourceAdmin):
     list_display = (
@@ -232,30 +221,32 @@ class EquipmentAdmin(SourceAdmin):
         "inv_number",
         "organization",
         "department",
-        "assignment_status",
         "is_active",
     )
-    search_fields = ("name", "gov_number", "inv_number", "type_name")
-    list_filter = (
-        "is_active",
-        "organization",
+    search_fields = (
+        "name",
+        "gov_number",
+        "inv_number",
         "type_name",
-        EquipmentStatusFilter,
-        ("department", admin.RelatedOnlyFieldListFilter),
+        "department__name",
+    )
+    list_filter = (
+        ("is_active", ActiveFilter),
+        ("organization", RelatedFilter),
+        ("type_name", ValueFilter),
+        ("department", RelatedFilter),
     )
     list_select_related = ("organization", "department")
     autocomplete_fields = ("organization", "department")
 
-    @admin.display(description="Закрепление")
-    def assignment_status(self, obj):
-        if obj.organization_id is None and obj.department_id is None:
-            return "Выбыла"
-        if obj.organization_id is None or obj.department_id is None:
-            return "Требует проверки"
-        return "Закреплена"
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if obj and obj.last_seen_import_id:
+            return (*fields, "organization", "department", "is_active")
+        return fields
 
 
-class MissingEmployeeFilter(admin.SimpleListFilter):
+class MissingEmployeeFilter(SimpleFilter):
     title = "Наличие в 1С"
     parameter_name = "source"
 
@@ -282,16 +273,20 @@ class EmployeeAdmin(LockedCatalogAdmin):
         "position",
         "department",
         "is_active",
-        "last_seen_import",
     )
-    search_fields = ("full_name", "personnel_number")
+    search_fields = (
+        "full_name",
+        "personnel_number",
+        "position__name",
+        "department__name",
+    )
     list_filter = (
-        "organization",
-        "is_active",
+        ("organization", RelatedFilter),
+        ("is_active", ActiveFilter),
         MissingEmployeeFilter,
-        ("department", admin.RelatedOnlyFieldListFilter),
+        ("department", RelatedFilter),
     )
-    list_select_related = ("organization", "last_seen_import", "position", "department")
+    list_select_related = ("organization", "position", "department")
     autocomplete_fields = ("organization", "position", "department")
 
     def get_readonly_fields(self, request, obj=None):
@@ -305,10 +300,10 @@ class EmployeeAdmin(LockedCatalogAdmin):
 
 class ImportForm(forms.Form):
     source_date = forms.DateField(label="Дата выгрузки", initial=timezone.localdate)
-    positions = forms.FileField(label="Positions.csv")
-    units = forms.FileField(label="Units.csv")
-    employees = forms.FileField(label="Employees.csv")
-    equipment = forms.FileField(label="Equipment.csv")
+    positions = forms.FileField(label="Должности (Positions.csv)")
+    units = forms.FileField(label="Подразделения (Units.csv)")
+    employees = forms.FileField(label="Сотрудники (Employees.csv)")
+    equipment = forms.FileField(label="Техника (Equipment.csv)")
 
     def package(self):
         files = {}
@@ -320,11 +315,73 @@ class ImportForm(forms.Form):
         return parse_files(files)
 
 
+REPORT_LABELS = {
+    "organizations": "Организации",
+    "departments": "Подразделения",
+    "positions": "Должности",
+    "employees": "Сотрудники",
+    "equipment": "Техника и оборудование",
+}
+
+
+def report_rows(report):
+    return [
+        {
+            "label": label,
+            "total": (
+                report[key]["new"] + report[key]["existing"]
+                if "new" in report[key] and "existing" in report[key]
+                else None
+            ),
+            "stats": {
+                field: report[key].get(field)
+                for field in ("new", "changed", "unchanged", "missing")
+            },
+        }
+        for key, label in REPORT_LABELS.items()
+        if key in report
+    ]
+
+
 @admin.register(CatalogImport)
 class CatalogImportAdmin(admin.ModelAdmin):
-    list_display = ("source_date", "accepted_at", "employee_count", "accepted_by")
+    list_display = (
+        "source_date",
+        "accepted_at",
+        "accepted_by",
+        "employee_count",
+        "equipment_count",
+    )
+
+    @admin.display(description="Техника в выгрузке", empty_value="—")
+    def equipment_count(self, obj):
+        stats = obj.manifest.get("report", {}).get("equipment", {})
+        if "new" in stats and "existing" in stats:
+            return stats["new"] + stats["existing"]
+        return None
+
     list_select_related = ("accepted_by",)
     change_list_template = "admin/catalogs/catalogimport/change_list.html"
+    change_form_template = "admin/catalogs/catalogimport/detail.html"
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        obj = self.get_object(request, object_id)
+        report = obj.manifest.get("report", {}) if obj else {}
+        return super().change_view(
+            request,
+            object_id,
+            form_url,
+            {
+                **(extra_context or {}),
+                "report": report,
+                "report_rows": report_rows(report),
+                "hashes": obj.manifest.get("sha256", {}) if obj else {},
+            },
+        )
+
+    def history_view(self, request, object_id, extra_context=None):
+        # Импорт сам является неизменяемым событием, отдельная история не нужна.
+        return redirect("admin:catalogs_catalogimport_change", object_id)
 
     def has_add_permission(self, request):
         return False
@@ -406,18 +463,17 @@ class CatalogImportAdmin(admin.ModelAdmin):
                 **self.admin_site.each_context(request),
                 "title": "Импорт справочников 1С",
                 "form": form,
-                "report": {k: v for k, v in report.items() if k != "state"}
-                if report
-                else None,
+                "report": report,
+                "report_rows": report_rows(report or {}),
                 "token": token,
             },
         )
 
 
 @admin.register(WorkwearItem)
-class WorkwearItemAdmin(CodedCatalogAdmin):
-    list_display = ("name", "code", "interval_days", "is_active")
+class WorkwearItemAdmin(CatalogAdmin):
+    list_display = ("name", "interval_days", "is_active")
 
 
-admin.site.register(OperationKind, CodedCatalogAdmin)
-admin.site.register(DocumentKind, CodedCatalogAdmin)
+admin.site.register(OperationKind, CatalogAdmin)
+admin.site.register(DocumentKind, CatalogAdmin)

@@ -201,6 +201,46 @@ async function main() {
       await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:/Добавить позиции:/}).click()]);
       await page.getByText(count + " сотрудников · " + count*2 + " позиций", {exact:false}).waitFor();
     }
+    // Импорт: штатный multipart, выбранные файлы не сбрасываются при проверке.
+    const adminPage = await browser.newPage({viewport:{width:1366,height:768},locale:"ru-RU"});
+    adminPage.on("pageerror", error => errors.push(error.message));
+    const importUrl = root + "/admin/catalogs/catalogimport/import/";
+    await adminPage.goto(importUrl);
+    await adminPage.locator("#id_username").fill("nf-catalog-browser");
+    await adminPage.locator("#id_password").fill("NF-ci-catalog-only-2026!");
+    await adminPage.locator("input[type=submit]").click();
+    await adminPage.locator("#catalog-import").waitFor();
+    const id = n => "10000000-0000-0000-0000-" + String(n).padStart(12,"0");
+    const csv = {
+      positions: "extId;name\n" + id(1) + ";Учебная должность импорта\n",
+      units: "extId;code;name;parentExtId;orgExtId;orgName\n" + id(2) + ";CI;Учебное подразделение импорта;NULL;" + id(3) + ";Учебное юрлицо импорта\n",
+      employees: "extId;tabNumber;name;schedule;positionExtId;unitExtId;orgExtId;orgName\n" + id(4) + ";CI-001;Синтетический сотрудник;5/2;" + id(1) + ";" + id(2) + ";" + id(3) + ";Учебное юрлицо импорта\n",
+      equipment: "extId;name;type;govNumber;invNumber;unitExtId;orgExtId;orgName\n" + id(5) + ";Синтетическая техника;Учебная;NULL;CI-001;" + id(2) + ";" + id(3) + ";Учебное юрлицо импорта\n"
+    };
+    for (const [key, content] of Object.entries(csv)) {
+      await adminPage.locator("#id_" + key).setInputFiles({
+        name:key + ".csv",mimeType:"text/csv",buffer:Buffer.from(content)
+      });
+    }
+    await adminPage.locator("#import-preview").click();
+    await adminPage.getByRole("button",{name:"Принять комплект",exact:true}).waitFor();
+    assert.equal(await adminPage.locator("input[type=file]").evaluateAll(
+      inputs => inputs.filter(input => input.files.length===1).length
+    ),4);
+    await adminPage.screenshot({path:path.join(evidence,"catalog-import-preview-1366.png"),fullPage:true});
+    await adminPage.locator("#id_equipment").setInputFiles({
+      name:"equipment.csv",mimeType:"text/csv",buffer:Buffer.from(csv.equipment)
+    });
+    assert.equal(await adminPage.getByRole("button",{name:"Принять комплект",exact:true}).count(),0);
+    await adminPage.locator("#import-preview").click();
+    await adminPage.getByRole("button",{name:"Принять комплект",exact:true}).click();
+    await adminPage.waitForURL("**/admin/catalogs/catalogimport/");
+    await adminPage.locator("#result_list tbody tr").first().locator("th a").click();
+    await adminPage.getByRole("heading",{name:"Итоги импорта",exact:true}).waitFor();
+    assert.equal(await adminPage.getByRole("link",{name:"История",exact:true}).count(),0);
+    await adminPage.screenshot({path:path.join(evidence,"catalog-import-protocol-1366.png"),fullPage:true});
+    await adminPage.close();
+    console.log("PASS: импорт CSV, проверка без сброса файлов, аннулирование подтверждения, приём и протокол");
     assert.equal(designResults.length, 16);
     fs.writeFileSync(path.join(evidence, "workwear-design-geometry.json"), JSON.stringify(designResults, null, 2));
     assert.deepEqual(errors,[]);

@@ -103,7 +103,8 @@ auth, admin, sessions и migrations. Всего в чистом CI — 33 таб
 Direction, OperationKind, DocumentKind: code (unique), name, is_active.
 Organization: name, is_active. Уникальность названия не задана.
 Organization.external_id — необязательный уникальный идентификатор 1С.
-Admin разрешает менять name / is_active, code — только при создании.
+Admin разрешает менять name / is_active; технический code создаётся автоматически
+и не вводится вручную. Существующие коды не изменяются.
 Уже выбранное неактивное значение доступно при редактировании существующего объекта
 (`catalog_choices`), но не как новое значение справочника.
 
@@ -125,6 +126,7 @@ Admin разрешает менять name / is_active, code — только п
 | Содержимое файла соответствует размеру и SHA-256 при регистрации | originals.prepare_original |
 | Непустая выгрузка, табельный номер и ФИО | CHECK personnel_import_nonempty / personnel_employee_required |
 | Один табельный номер в организации | UNIQUE personnel_org_number_unique |
+| Активная техника имеет организацию и подразделение | CHECK equipment_active_assignment |
 | Положительный интервал СИЗ | CHECK workwear_interval_positive |
 | Дата, время и автор регистрации заявки заполнены совместно либо все отсутствуют | CHECK workwear_registration_complete |
 | Уникальная строка заявки | UNIQUE workwear_unique_line |

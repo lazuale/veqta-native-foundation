@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -6,7 +8,9 @@ from django.db.models import Q
 class Direction(models.Model):
     """Направление классифицирует как работы, так и документы."""
 
-    code = models.CharField("Код", max_length=64, unique=True)
+    code = models.CharField(
+        "Код", max_length=64, unique=True, default=uuid4, editable=False
+    )
     name = models.CharField("Направление", max_length=255)
     is_active = models.BooleanField("Активно", default=True)
 
@@ -47,7 +51,9 @@ class Organization(models.Model):
 class OperationKind(models.Model):
     """Вид операции участвует в названии работы; code не является её названием."""
 
-    code = models.CharField("Код", max_length=64, unique=True)
+    code = models.CharField(
+        "Код", max_length=64, unique=True, default=uuid4, editable=False
+    )
     name = models.CharField("Вид операции", max_length=255)
     is_active = models.BooleanField("Активен", default=True)
 
@@ -62,7 +68,9 @@ class OperationKind(models.Model):
 class DocumentKind(models.Model):
     """Вид оригинала определяет первую часть отображаемого имени."""
 
-    code = models.CharField("Код", max_length=64, unique=True)
+    code = models.CharField(
+        "Код", max_length=64, unique=True, default=uuid4, editable=False
+    )
     name = models.CharField("Вид документа", max_length=255)
     is_active = models.BooleanField("Активен", default=True)
 
@@ -77,7 +85,9 @@ class DocumentKind(models.Model):
 class WorkwearItem(models.Model):
     """Каталог запрашиваемых СИЗ. Интервал не является сроком фактической выдачи."""
 
-    code = models.CharField("Код", max_length=64, unique=True)
+    code = models.CharField(
+        "Код", max_length=64, unique=True, default=uuid4, editable=False
+    )
     name = models.CharField("Наименование", max_length=255)
     interval_days = models.PositiveIntegerField("Контрольный интервал, дней")
     is_active = models.BooleanField("Активна", default=True)
@@ -191,6 +201,13 @@ class Equipment(ImportedCatalog):
     class Meta(ImportedCatalog.Meta):
         verbose_name = "единица техники"
         verbose_name_plural = "Техника и оборудование"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(is_active=False)
+                | Q(organization__isnull=False, department__isnull=False),
+                name="equipment_active_assignment",
+            ),
+        ]
 
 
 class Employee(models.Model):
@@ -259,7 +276,4 @@ def current_employees():
 
 
 def current_equipment():
-    """Выбывшая техника сохраняется, но не участвует в рабочем подборе."""
-    return Equipment.objects.filter(is_active=True).exclude(
-        organization__isnull=True, department__isnull=True
-    )
+    return Equipment.objects.filter(is_active=True)

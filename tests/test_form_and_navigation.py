@@ -9,7 +9,7 @@ from activity.models import Work, WorkDocument, WorkEntry
 from catalogs.models import (
     Direction,
     DocumentKind,
-    Equipment,
+    Employee,
     OperationKind,
     Organization,
 )
@@ -28,8 +28,10 @@ class FormAndNavigationTests(TestCase):
         cls.operation = OperationKind.objects.create(code="fix", name="Исправление")
         cls.kind = DocumentKind.objects.create(code="sz", name="Служебная записка")
         cls.organization = Organization.objects.create(name="АВМ")
-        Equipment.objects.create(
-            name="Synthetic organization", organization=cls.organization
+        Employee.objects.create(
+            full_name="Synthetic organization",
+            personnel_number="synthetic",
+            organization=cls.organization,
         )
         cls.work = Work.objects.create(
             direction=cls.direction,

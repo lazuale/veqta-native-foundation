@@ -88,3 +88,7 @@ Path(os.environ["EVIDENCE"], "workwear-browser-fixture.json").write_text(
     json.dumps({"request_id": request.pk, "mass_requests": mass_requests}),
     encoding="utf-8",
 )
+
+get_user_model().objects.create_superuser(
+    "nf-catalog-browser", password="NF-ci-catalog-only-2026!"
+)

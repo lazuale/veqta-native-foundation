@@ -55,7 +55,7 @@ class CatalogTests(TestCase):
                 + ("Организация" if org == self.org else "Вторая"),
             ],
             "Equipment.csv": [
-                f"{self.machine};Машина;Самосвал;А001;42;{self.root};NULL;NULL",
+                f"{self.machine};Машина;Самосвал;А001;42;{self.root};{self.org};Организация",
                 f"{uuid4()};Другая;Самосвал;А001;42;NULL;NULL;NULL",
             ],
         }
@@ -94,7 +94,8 @@ class CatalogTests(TestCase):
             employee.department_id, Department.objects.get(external_id=self.unit).pk
         )
         self.assertEqual(Equipment.objects.filter(inv_number="42").count(), 2)
-        self.assertIsNone(Equipment.objects.get(external_id=self.machine).organization)
+        self.assertTrue(Equipment.objects.get(external_id=self.machine).is_active)
+        self.assertFalse(Equipment.objects.get(name="Другая").is_active)
         self.assertEqual(Department.objects.count(), 2)
         self.assertEqual(Organization.objects.count(), 1)
         self.assertEqual(Position.objects.count(), 1)
@@ -112,6 +113,60 @@ class CatalogTests(TestCase):
         self.assertEqual(second["employees"]["missing"], 1)
         self.assertEqual(second["employees"]["changed"], 1)
         self.assertEqual(str(CatalogImport.objects.first()), str(self.today))
+
+    def test_organizations_are_derived_from_objects_not_units(self):
+        files = self.files()
+        # Второе юрлицо присутствует в Units, но становится фактическим
+        # только при закреплении техники.
+        package = imports.parse_files(files)
+        self.assertEqual(set(package["organizations"]), {str(self.org)})
+        files["Equipment.csv"] = files["Equipment.csv"].replace(
+            f"{self.root};{self.org};Организация".encode(),
+            f"{self.root};{self.org2};Вторая".encode(),
+        )
+        package = imports.parse_files(files)
+        self.assertEqual(set(package["organizations"]), {str(self.org), str(self.org2)})
+        imports.accept(package, self.today, apply=True)
+        self.assertEqual(Organization.objects.count(), 2)
+
+    def test_equipment_activity_from_source(self):
+        package = imports.parse_files(self.files())
+        imports.accept(package, self.today, apply=True)
+        machine = Equipment.objects.get(external_id=self.machine)
+        initial_pk = machine.pk
+        files = self.files()
+        files["Equipment.csv"] = files["Equipment.csv"].replace(
+            f"{self.root};{self.org};Организация".encode(), b"NULL;NULL;NULL"
+        )
+        package = imports.parse_files(files)
+        report = imports.accept(package, self.today)
+        self.assertTrue(Equipment.objects.get(pk=initial_pk).is_active)
+        self.assertEqual(report["equipment"]["changed"], 1)
+        self.assertEqual(report["equipment"]["deactivated"], 1)
+        imports.accept(package, self.today, apply=True, expected=report)
+        machine.refresh_from_db()
+        self.assertFalse(machine.is_active)
+        self.assertIsNone(machine.organization_id)
+        self.accept()
+        machine.refresh_from_db()
+        self.assertTrue(machine.is_active)
+        self.assertEqual(machine.pk, initial_pk)
+        files = self.files()
+        files["Equipment.csv"] = files["Equipment.csv"].replace(
+            f"{self.root};{self.org};Организация".encode(),
+            f"{self.root};NULL;NULL".encode(),
+        )
+        with self.assertRaises(ValidationError):
+            imports.parse_files(files)
+        files = self.files()
+        files["Equipment.csv"] = b"\n".join(
+            line
+            for line in files["Equipment.csv"].splitlines()
+            if not line.startswith(str(self.machine).encode())
+        )
+        imports.accept(imports.parse_files(files), self.today, apply=True)
+        machine.refresh_from_db()
+        self.assertTrue(machine.is_active)
 
     def test_identity_and_date_conflicts(self):
         self.accept()
@@ -206,6 +261,36 @@ class CatalogTests(TestCase):
                     "import_catalogs", root, source_date=self.today, apply=True
                 )
 
+    def test_import_protocol_and_legacy_history(self):
+        user = get_user_model().objects.create_superuser("history-admin")
+        self.client.force_login(user)
+        package = imports.parse_files(self.files())
+        imports.accept(package, self.today, apply=True, actor=user)
+        batch = CatalogImport.objects.get()
+        detail = reverse("admin:catalogs_catalogimport_change", args=[batch.pk])
+        response = self.client.get(detail)
+        self.assertContains(response, "Протокол импорта")
+        self.assertContains(response, "Контрольные суммы файлов")
+        self.assertContains(response, "Сотрудники")
+        self.assertContains(response, package["hashes"]["Employees.csv"])
+        self.assertNotContains(response, batch.manifest["report"]["state"])
+        self.assertRedirects(
+            self.client.get(
+                reverse("admin:catalogs_catalogimport_history", args=[batch.pk])
+            ),
+            detail,
+        )
+        legacy = CatalogImport.objects.create(source_date=self.today, employee_count=1)
+        response = self.client.get(
+            reverse("admin:catalogs_catalogimport_change", args=[legacy.pk])
+        )
+        self.assertContains(response, "Детализация итогов")
+        self.assertContains(
+            self.client.get(reverse("admin:catalogs_catalogimport_changelist")),
+            "Техника в выгрузке",
+        )
+        self.assertEqual(CatalogImport.objects.count(), 2)
+
     def test_admin_import_and_manual_creation(self):
         user = get_user_model().objects.create_superuser(
             "catalog-admin", password="test"
@@ -230,6 +315,10 @@ class CatalogTests(TestCase):
 
         preview = post()
         self.assertEqual(preview.status_code, 200)
+        self.assertContains(preview, "Результат проверки")
+        self.assertContains(preview, "catalog-import.js")
+        self.assertContains(preview, "Техника и оборудование")
+        self.assertNotContains(preview, "<th>organizations</th>")
         self.assertFalse(Employee.objects.exists())
         token = preview.context["token"]
         self.assertTrue(token)

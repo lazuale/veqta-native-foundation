@@ -1,0 +1,25 @@
+{% extends "admin/change_form.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'veqta/catalog-import.css' %}">{% endblock %}
+{% block content_subtitle %}{% endblock %}
+{% block object-tools %}{% endblock %}
+{% block content %}
+<div id="content-main" class="catalog-import-panel">
+  <h2>Протокол импорта №{{ original.pk }}</h2>
+  <dl class="catalog-import-meta">
+    <div><dt>Дата выгрузки</dt><dd>{{ original.source_date|date:"d.m.Y" }}</dd></div>
+    <div><dt>Принято</dt><dd>{{ original.accepted_at|date:"d.m.Y H:i:s" }}</dd></div>
+    <div><dt>Кем принято</dt><dd>{{ original.accepted_by|default:"Не указано" }}</dd></div>
+    <div><dt>Сотрудников в выгрузке</dt><dd>{{ original.employee_count }}</dd></div>
+  </dl>
+  <h2>Итоги импорта</h2>
+  {% include "admin/catalogs/catalogimport/report.html" %}
+  {% if hashes %}
+  <details class="module">
+    <summary>Контрольные суммы файлов (SHA-256)</summary>
+    <table><tbody>{% for name, hash in hashes.items %}<tr><th scope="row">{{ name }}</th><td><code>{{ hash }}</code></td></tr>{% endfor %}</tbody></table>
+  </details>
+  {% endif %}
+  <div class="submit-row"><a class="closelink" href="{% url 'admin:catalogs_catalogimport_changelist' %}">К истории импорта</a></div>
+</div>
+{% endblock %}

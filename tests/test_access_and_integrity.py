@@ -146,7 +146,9 @@ class AccessAndIntegrityTests(TestCase):
             },
         )
         self.assertEqual(r.status_code, 302)
-        obj = Direction.objects.get(code="review")
+        obj = Direction.objects.get(name="Категория проверки")
+        original_code = obj.code
+        self.assertNotEqual(original_code, "review")
         self.assertEqual(
             self.client.post(
                 reverse("admin:catalogs_direction_change", args=[obj.pk]),
@@ -155,7 +157,7 @@ class AccessAndIntegrityTests(TestCase):
             302,
         )
         obj.refresh_from_db()
-        self.assertEqual(obj.code, "review")
+        self.assertEqual(obj.code, original_code)
         self.assertFalse(obj.is_active)
         self.client.force_login(self.a)
         self.assertEqual(

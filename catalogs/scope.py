@@ -2,7 +2,9 @@
 
 from collections import defaultdict
 
-from .models import Department, Employee, current_equipment
+from django.db.models import Exists, OuterRef, Q
+
+from .models import Department, Employee, Organization, current_equipment
 
 
 def actual_pairs():
@@ -16,6 +18,13 @@ def actual_pairs():
         current_equipment().order_by().values_list("organization_id", "department_id")
     )
     return employees.union(equipment).order_by()
+
+
+def current_organizations():
+    """Фактическое закрепление, независимо от членства в дереве."""
+    employees = Employee.objects.filter(is_active=True, organization_id=OuterRef("pk"))
+    equipment = current_equipment().filter(organization_id=OuterRef("pk"))
+    return Organization.objects.filter(Q(Exists(employees)) | Q(Exists(equipment)))
 
 
 def department_organizations():
@@ -56,24 +65,3 @@ def used_tree_ids(direct_ids):
             required.add(department)
             department = parents.get(department)
     return required
-
-
-def department_labels():
-    """Путь для поиска по иерархии без запросов на каждый вариант."""
-    rows = {
-        pk: (name, parent)
-        for pk, name, parent in Department.objects.values_list(
-            "pk", "name", "parent_id"
-        )
-    }
-    labels = {}
-    for pk in rows:
-        names = []
-        seen = set()
-        node = pk
-        while node in rows and node not in seen:
-            seen.add(node)
-            name, node = rows[node]
-            names.append(name)
-        labels[pk] = " / ".join(reversed(names))
-    return labels

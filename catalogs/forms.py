@@ -9,7 +9,7 @@ from shared.forms import StyledForm, date_widget
 from .models import Department, Direction, Organization
 from .scope import (
     actual_pairs,
-    department_labels,
+    current_organizations,
     department_organizations,
     used_tree_ids,
 )
@@ -27,8 +27,11 @@ def catalog_choices(form, field, model):
             if hasattr(value, "all")
             else [value.pk]
         )
+    active = Q(is_active=True)
+    if model is Organization:
+        active &= Q(pk__in=current_organizations().values("pk"))
     form.fields[field].queryset = model.objects.filter(
-        Q(is_active=True) | Q(pk__in=current)
+        active | Q(pk__in=current)
     ).order_by("name", "pk")
 
 
@@ -59,8 +62,6 @@ def context_choices(form):
     field.queryset = Department.objects.filter(
         Q(is_active=True, pk__in=organizations) | Q(pk__in=retained)
     ).order_by("name", "pk")
-    labels = department_labels()
-    field.label_from_instance = lambda obj: labels.get(obj.pk, obj.name)
     field.widget.attrs["data-context-organizations"] = json.dumps(
         {
             dept: [org for org in orgs if org is not None]
@@ -125,8 +126,6 @@ class FilterForm(StyledForm, forms.Form):
         field.queryset = Department.objects.filter(
             pk__in=used_tree_ids(direct)
         ).order_by("name", "pk")
-        labels = department_labels()
-        field.label_from_instance = lambda obj: labels.get(obj.pk, obj.name)
 
     def clean(self):
         data = super().clean()

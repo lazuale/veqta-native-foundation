@@ -33,7 +33,7 @@ class OrganizationalContextTests(TestCase):
         cls.machine = Equipment.objects.create(
             name="Machine", organization=cls.b, department=cls.right
         )
-        cls.retired = Equipment.objects.create(name="Retired")
+        cls.retired = Equipment.objects.create(name="Retired", is_active=False)
         cls.direction = Direction.objects.create(name="Direction", code="direction")
         cls.operation = OperationKind.objects.create(name="Operation", code="operation")
         cls.user = actor("scope", *REGULAR)
@@ -64,7 +64,8 @@ class OrganizationalContextTests(TestCase):
         self.assertEqual(list(current_equipment()), [self.machine])
         self.retired.organization = self.a
         self.retired.department = self.left
-        self.retired.save(update_fields=["organization", "department"])
+        self.retired.is_active = True
+        self.retired.save(update_fields=["organization", "department", "is_active"])
         self.assertTrue(current_equipment().filter(pk=self.retired.pk).exists())
         self.retired.is_active = False
         self.retired.save(update_fields=["is_active"])
@@ -99,36 +100,159 @@ class OrganizationalContextTests(TestCase):
         self.assertTrue(changed.is_valid(), changed.errors)
         self.assertEqual(list(work.departments.all()), [self.left])
 
-    def test_admin_aggregate_filters_and_statuses(self):
+    def test_department_choices_use_only_catalog_name(self):
+        from activity.forms import WorkFilter
+        from documents.forms import DocumentFilter, DocumentForm
+
+        for form in (WorkForm(user=self.user), DocumentForm()):
+            field = form.fields["departments"]
+            choices = {value.value: str(label) for value, label in field.choices}
+            self.assertEqual(
+                choices, {self.left.pk: self.left.name, self.right.pk: self.right.name}
+            )
+        for form in (WorkFilter(), DocumentFilter()):
+            field = form.fields["department"]
+            choices = {
+                value.value: str(label) for value, label in field.choices if value != ""
+            }
+            self.assertEqual(
+                choices,
+                {
+                    self.root.pk: self.root.name,
+                    self.left.pk: self.left.name,
+                    self.right.pk: self.right.name,
+                },
+            )
+
+    def test_admin_facets_use_actual_counts_and_hide_empty_choices(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse
 
         admin = get_user_model().objects.create_superuser("scope-admin")
         self.client.force_login(admin)
-        partial = Equipment.objects.create(name="Partial", organization=self.a)
-        for params, expected in (
-            ({"usage": "direct"}, {self.left.pk, self.right.pk}),
-            ({"usage": "parent"}, {self.root.pk}),
-            ({"usage": "retained"}, {self.unused.pk}),
-            ({"actual_organization": self.a.pk}, {self.left.pk, self.root.pk}),
-        ):
-            response = self.client.get(
-                reverse("admin:catalogs_department_changelist"), params
+        unused_org = Organization.objects.create(name="No assignments")
+        url = reverse("admin:catalogs_department_changelist")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        cl = response.context["cl"]
+        choices = {
+            str(choice["display"])
+            for spec in cl.filter_specs
+            if getattr(spec, "parameter_name", None) == "actual_organization"
+            for choice in spec.choices(cl)
+        }
+        self.assertIn("A (2)", choices)
+        self.assertIn("B (2)", choices)
+        self.assertNotIn(f"{unused_org.name} (0)", choices)
+        response = self.client.get(url, {"actual_organization": self.a.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertSetEqual(
+            {row.pk for row in response.context["cl"].result_list},
+            {self.left.pk, self.root.pk},
+        )
+
+        url = reverse("admin:catalogs_equipment_changelist")
+        response = self.client.get(url, {"is_active__exact": "0"})
+        self.assertEqual(response.status_code, 200)
+        cl = response.context["cl"]
+        self.assertEqual(list(cl.result_list), [self.retired])
+        for spec in cl.filter_specs:
+            self.assertFalse(
+                any(str(c["display"]).endswith(" (0)") for c in spec.choices(cl))
             )
-            self.assertEqual(response.status_code, 200)
-            self.assertSetEqual(
-                {row.pk for row in response.context["cl"].result_list}, expected
-            )
-        for status, expected in (
-            ("assigned", self.machine),
-            ("retired", self.retired),
-            ("incomplete", partial),
-        ):
-            response = self.client.get(
-                reverse("admin:catalogs_equipment_changelist"), {"assignment": status}
-            )
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(list(response.context["cl"].result_list), [expected])
+        self.assertNotContains(response, "Закрепление")
+
+    def test_organization_scope_and_historical_selection(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        from catalogs.scope import current_organizations
+        from workwear.forms import RequestForm
+        from workwear.models import WorkwearRequest
+
+        user = get_user_model().objects.create_superuser("org-admin")
+        self.client.force_login(user)
+        archive = Organization.objects.create(name="Archive")
+        self.assertSetEqual(set(current_organizations()), {self.a, self.b})
+        url = reverse("admin:catalogs_organization_changelist")
+        self.assertSetEqual(
+            set(self.client.get(url).context["cl"].result_list), {self.a, self.b}
+        )
+        self.assertEqual(
+            list(self.client.get(url, {"scope": "archive"}).context["cl"].result_list),
+            [archive],
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("admin:catalogs_organization_change", args=[archive.pk])
+            ).status_code,
+            200,
+        )
+        self.assertNotIn(
+            archive, WorkForm(user=self.user).fields["organizations"].queryset
+        )
+        self.assertNotIn(archive, RequestForm().fields["organization"].queryset)
+        request = WorkwearRequest.objects.create(
+            organization=archive, created_by=self.user
+        )
+        self.assertIn(
+            archive, RequestForm(instance=request).fields["organization"].queryset
+        )
+        self.employee.is_active = False
+        self.employee.save(update_fields=["is_active"])
+        self.assertSetEqual(set(current_organizations()), {self.b})
+        self.machine.is_active = False
+        self.machine.save(update_fields=["is_active"])
+        self.assertFalse(current_organizations().exists())
+        self.retired.organization = archive
+        self.retired.department = self.left
+        self.retired.is_active = True
+        self.retired.save()
+        self.assertSetEqual(set(current_organizations()), {archive})
+
+    def test_equipment_manual_and_imported_admin(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from django.utils import timezone
+
+        from catalogs.models import CatalogImport
+
+        user = get_user_model().objects.create_superuser("equipment-admin")
+        self.client.force_login(user)
+        url = reverse("admin:catalogs_equipment_add")
+        invalid = self.client.post(url, {"name": "Manual", "is_active": "on"})
+        self.assertEqual(invalid.status_code, 200)
+        self.assertTrue(invalid.context["adminform"].form.errors)
+        self.assertFalse(Equipment.objects.filter(name="Manual").exists())
+        self.assertEqual(self.client.post(url, {"name": "Manual"}).status_code, 302)
+        self.assertFalse(Equipment.objects.get(name="Manual").is_active)
+        batch = CatalogImport.objects.create(
+            source_date=timezone.localdate(), employee_count=1
+        )
+        self.machine.last_seen_import = batch
+        self.machine.save(update_fields=["last_seen_import"])
+        url = reverse("admin:catalogs_equipment_change", args=[self.machine.pk])
+        form = self.client.get(url).context["adminform"].form
+        for field in ("organization", "department", "is_active"):
+            self.assertNotIn(field, form.fields)
+
+    def test_admin_subject_catalogs_generate_code(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        from catalogs.models import DocumentKind, WorkwearItem
+
+        admin = get_user_model().objects.create_superuser("subject-admin")
+        self.client.force_login(admin)
+        for model in (Direction, OperationKind, DocumentKind, WorkwearItem):
+            url = reverse(f"admin:catalogs_{model._meta.model_name}_add")
+            response = self.client.get(url)
+            self.assertNotIn("code", response.context["adminform"].form.fields)
+            data = {"name": "New", "is_active": "on"}
+            if model is WorkwearItem:
+                data["interval_days"] = 365
+            self.assertEqual(self.client.post(url, data).status_code, 302)
+            self.assertTrue(model.objects.get(name="New").code)
 
     def test_bounded_aggregate_at_realistic_scale(self):
         from time import perf_counter
@@ -150,7 +274,7 @@ class OrganizationalContextTests(TestCase):
                 Equipment(name="Synthetic", organization=self.b, department=self.right)
                 for _ in range(2976)
             ]
-            + [Equipment(name="Departed") for _ in range(111)],
+            + [Equipment(name="Departed", is_active=False) for _ in range(111)],
             batch_size=500,
         )
         started = perf_counter()
