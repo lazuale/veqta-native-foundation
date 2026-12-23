@@ -1,21 +1,34 @@
 {% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrahead %}{{ block.super }}<script src="{% static 'veqta/catalog-import.js' %}" defer></script>{% endblock %}
 {% block content %}
 <p><a href="{% url 'admin:catalogs_catalogimport_changelist' %}">История импорта</a></p>
-{% if report %}
-<p>Структура: {{ report.projection.direct_departments }} используемых, {{ report.projection.parent_only }} предков, {{ report.projection.excluded_departments }} вне проекции. Фактические пары: {{ report.projection.organization_department_pairs }}.</p>
-<table>
-<thead><tr><th>Справочник</th><th>Новые</th><th>Существующие</th><th>Изменённые</th><th>Отсутствуют</th><th>Вне текущей проекции</th></tr></thead>
-<tbody>{% for name, stats in report.items %}{% if name != "projection" %}
-<tr><th>{{ name }}</th><td>{{ stats.new }}</td><td>{{ stats.existing }}</td><td>{{ stats.changed }}</td><td>{{ stats.missing }}</td><td>{{ stats.outside_scope|default_if_none:"" }}</td></tr>
-{% endif %}{% endfor %}</tbody>
-</table>
-<p>Техника: повторно активируются {{ report.equipment.activated }}, деактивируются {{ report.equipment.deactivated }}.</p>
-<p>Отсутствующие записи не удаляются и не деактивируются. Для подтверждения повторно выберите те же четыре файла; подтверждение действует 15 минут.</p>
-{% endif %}
-<form method="post" enctype="multipart/form-data">
+<form id="catalog-import" method="post" enctype="multipart/form-data" style="max-width: 1050px">
   {% csrf_token %}
-  {{ form.as_p }}
-  <input type="submit" value="Проверить без записи">
-  {% if token %}<button type="submit" name="apply" value="{{ token }}">Принять проверенный комплект</button>{% endif %}
+  <fieldset class="module aligned">
+    <h2>Комплект выгрузки 1С</h2>
+    {% for field in form %}
+    <div class="form-row">
+      <div>
+        {{ field.label_tag }}
+        {{ field }}
+      </div>
+    </div>
+    {% endfor %}
+  </fieldset>
+  <div class="submit-row">
+    <input id="import-preview" type="submit" value="Проверить комплект">
+  </div>
+  <div id="import-result" aria-live="polite">
+    {{ form.non_field_errors }}
+    {% for field in form %}{% if field.errors %}<p>{{ field.label }}: {{ field.errors }}</p>{% endif %}{% endfor %}
+    {% if report %}
+      <h2>Результат проверки — данные не изменены</h2>
+      {% include "admin/catalogs/catalogimport/report.html" %}
+      <p>Отсутствующие записи сохраняются. Подтверждение действует 15 минут.</p>
+      <noscript><p>Для подтверждения повторно выберите те же четыре файла.</p></noscript>
+      <p><button class="button default" type="submit" name="apply" value="{{ token }}">Принять комплект</button></p>
+    {% endif %}
+  </div>
 </form>
 {% endblock %}

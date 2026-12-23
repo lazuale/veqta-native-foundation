@@ -26,7 +26,7 @@ from .models import (
     WorkwearItem,
     current_equipment,
 )
-from .scope import department_organizations, used_tree_ids
+from .scope import current_organizations, department_organizations, used_tree_ids
 
 
 class LockedCatalogAdmin(admin.ModelAdmin):
@@ -88,9 +88,38 @@ class SourceAdmin(CatalogAdmin):
         )
 
 
+class OrganizationScopeFilter(admin.SimpleListFilter):
+    title = "Состав справочника"
+    parameter_name = "scope"
+
+    def lookups(self, request, model_admin):
+        if (
+            self.value() == "archive"
+            or model_admin.get_queryset(request)
+            .exclude(pk__in=current_organizations().values("pk"))
+            .exists()
+        ):
+            return (("archive", "Без действующих сотрудников и техники"),)
+        return ()
+
+    def queryset(self, request, queryset):
+        current = current_organizations().values("pk")
+        if self.value() == "archive":
+            return queryset.exclude(pk__in=current)
+        return queryset.filter(pk__in=current)
+
+    def choices(self, changelist):
+        for index, choice in enumerate(super().choices(changelist)):
+            if index == 0:
+                choice["display"] = "Текущие"
+            yield choice
+
+
 @admin.register(Organization)
 class OrganizationAdmin(SourceAdmin):
     form = OrganizationForm
+    list_filter = (OrganizationScopeFilter,)
+    show_facets = admin.ShowFacets.NEVER
     search_fields = ("name", "external_id")
 
 
@@ -121,7 +150,7 @@ class DepartmentOrganizationFilter(SimpleFilter):
     def lookups(self, request, model_admin):
         return [
             (str(pk), name)
-            for pk, name in Organization.objects.order_by("name").values_list(
+            for pk, name in current_organizations().order_by("name").values_list(
                 "pk", "name"
             )
         ]
@@ -286,11 +315,68 @@ class ImportForm(forms.Form):
         return parse_files(files)
 
 
+REPORT_LABELS = {
+    "organizations": "Организации",
+    "departments": "Подразделения",
+    "positions": "Должности",
+    "employees": "Сотрудники",
+    "equipment": "Техника и оборудование",
+}
+
+
+def report_rows(report):
+    return [
+        {
+            "label": label,
+            "stats": {
+                field: report[key].get(field)
+                for field in ("new", "changed", "unchanged", "missing")
+            },
+        }
+        for key, label in REPORT_LABELS.items()
+        if key in report
+    ]
+
+
 @admin.register(CatalogImport)
 class CatalogImportAdmin(admin.ModelAdmin):
-    list_display = ("source_date", "accepted_at", "employee_count", "accepted_by")
+    list_display = (
+        "source_date",
+        "accepted_at",
+        "accepted_by",
+        "employee_count",
+        "equipment_count",
+    )
+
+    @admin.display(description="Техника в выгрузке", empty_value="—")
+    def equipment_count(self, obj):
+        stats = obj.manifest.get("report", {}).get("equipment", {})
+        if "new" in stats and "existing" in stats:
+            return stats["new"] + stats["existing"]
+        return None
+
     list_select_related = ("accepted_by",)
     change_list_template = "admin/catalogs/catalogimport/change_list.html"
+    change_form_template = "admin/catalogs/catalogimport/detail.html"
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        obj = self.get_object(request, object_id)
+        report = obj.manifest.get("report", {}) if obj else {}
+        return super().change_view(
+            request,
+            object_id,
+            form_url,
+            {
+                **(extra_context or {}),
+                "report": report,
+                "report_rows": report_rows(report),
+                "hashes": obj.manifest.get("sha256", {}) if obj else {},
+            },
+        )
+
+    def history_view(self, request, object_id, extra_context=None):
+        # Импорт сам является неизменяемым событием, отдельная история не нужна.
+        return redirect("admin:catalogs_catalogimport_change", object_id)
 
     def has_add_permission(self, request):
         return False
@@ -372,9 +458,8 @@ class CatalogImportAdmin(admin.ModelAdmin):
                 **self.admin_site.each_context(request),
                 "title": "Импорт справочников 1С",
                 "form": form,
-                "report": {k: v for k, v in report.items() if k != "state"}
-                if report
-                else None,
+                "report": report,
+                "report_rows": report_rows(report or {}),
                 "token": token,
             },
         )

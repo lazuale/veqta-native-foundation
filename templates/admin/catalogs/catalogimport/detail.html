@@ -1,0 +1,22 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools %}{% endblock %}
+{% block content %}
+<div id="content-main">
+  <h2>Протокол импорта №{{ original.pk }}</h2>
+  <fieldset class="module aligned">
+    <div class="form-row"><div><label>Дата выгрузки:</label><div class="readonly">{{ original.source_date|date:"d.m.Y" }}</div></div></div>
+    <div class="form-row"><div><label>Принято:</label><div class="readonly">{{ original.accepted_at|date:"d.m.Y H:i:s" }}</div></div></div>
+    <div class="form-row"><div><label>Кем принято:</label><div class="readonly">{{ original.accepted_by|default:"Не указано" }}</div></div></div>
+    <div class="form-row"><div><label>Сотрудников в выгрузке:</label><div class="readonly">{{ original.employee_count }}</div></div></div>
+  </fieldset>
+  <h2>Итоги импорта</h2>
+  {% include "admin/catalogs/catalogimport/report.html" %}
+  {% if hashes %}
+  <details class="module">
+    <summary>Контрольные суммы файлов (SHA-256)</summary>
+    <table><tbody>{% for name, hash in hashes.items %}<tr><th scope="row">{{ name }}</th><td><code>{{ hash }}</code></td></tr>{% endfor %}</tbody></table>
+  </details>
+  {% endif %}
+  <div class="submit-row"><a class="closelink" href="{% url 'admin:catalogs_catalogimport_changelist' %}">К истории импорта</a></div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% if report_rows %}
+<div class="module" style="max-width: 1050px">
+  <table style="width: 100%">
+    <thead><tr><th>Справочник</th><th>Новые</th><th>Изменено</th><th>Без изменений</th><th>Нет в выгрузке</th></tr></thead>
+    <tbody>
+    {% for row in report_rows %}
+      <tr><th scope="row">{{ row.label }}</th><td>{{ row.stats.new|default_if_none:"—" }}</td><td>{{ row.stats.changed|default_if_none:"—" }}</td><td>{{ row.stats.unchanged|default_if_none:"—" }}</td><td>{{ row.stats.missing|default_if_none:"—" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p>Детализация итогов для этого импорта не сохранена.</p>
+{% endif %}
+{% if report.projection %}
+<p>Подразделения: {{ report.projection.direct_departments }} с закреплением, {{ report.projection.parent_only }} родительских, {{ report.projection.excluded_departments }} не включены.</p>
+{% endif %}
+{% if report.departments.outside_scope %}
+<p>Ранее загруженные подразделения вне текущей структуры: {{ report.departments.outside_scope }}. Записи сохранены.</p>
+{% endif %}
+{% if report.equipment.activated != None and report.equipment.deactivated != None %}
+<p>Изменения активности техники: активировано — {{ report.equipment.activated }}, деактивировано — {{ report.equipment.deactivated }}.</p>
+{% endif %}

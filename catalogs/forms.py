@@ -7,7 +7,12 @@ from django.db.models import Q
 from shared.forms import StyledForm, date_widget
 
 from .models import Department, Direction, Organization
-from .scope import actual_pairs, department_organizations, used_tree_ids
+from .scope import (
+    actual_pairs,
+    current_organizations,
+    department_organizations,
+    used_tree_ids,
+)
 
 
 def catalog_choices(form, field, model):
@@ -22,8 +27,11 @@ def catalog_choices(form, field, model):
             if hasattr(value, "all")
             else [value.pk]
         )
+    active = Q(is_active=True)
+    if model is Organization:
+        active &= Q(pk__in=current_organizations().values("pk"))
     form.fields[field].queryset = model.objects.filter(
-        Q(is_active=True) | Q(pk__in=current)
+        active | Q(pk__in=current)
     ).order_by("name", "pk")
 
 

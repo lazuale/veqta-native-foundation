@@ -162,6 +162,54 @@ class OrganizationalContextTests(TestCase):
             )
         self.assertNotContains(response, "Закрепление")
 
+    def test_organization_scope_and_historical_selection(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        from catalogs.scope import current_organizations
+        from workwear.forms import RequestForm
+        from workwear.models import WorkwearRequest
+
+        user = get_user_model().objects.create_superuser("org-admin")
+        self.client.force_login(user)
+        archive = Organization.objects.create(name="Archive")
+        self.assertSetEqual(set(current_organizations()), {self.a, self.b})
+        url = reverse("admin:catalogs_organization_changelist")
+        self.assertSetEqual(
+            set(self.client.get(url).context["cl"].result_list), {self.a, self.b}
+        )
+        self.assertEqual(
+            list(self.client.get(url, {"scope": "archive"}).context["cl"].result_list),
+            [archive],
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("admin:catalogs_organization_change", args=[archive.pk])
+            ).status_code,
+            200,
+        )
+        self.assertNotIn(
+            archive, WorkForm(user=self.user).fields["organizations"].queryset
+        )
+        self.assertNotIn(archive, RequestForm().fields["organization"].queryset)
+        request = WorkwearRequest.objects.create(
+            organization=archive, created_by=self.user
+        )
+        self.assertIn(
+            archive, RequestForm(instance=request).fields["organization"].queryset
+        )
+        self.employee.is_active = False
+        self.employee.save(update_fields=["is_active"])
+        self.assertSetEqual(set(current_organizations()), {self.b})
+        self.machine.is_active = False
+        self.machine.save(update_fields=["is_active"])
+        self.assertFalse(current_organizations().exists())
+        self.retired.organization = archive
+        self.retired.department = self.left
+        self.retired.is_active = True
+        self.retired.save()
+        self.assertSetEqual(set(current_organizations()), {archive})
+
     def test_equipment_manual_and_imported_admin(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse
