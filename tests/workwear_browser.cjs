@@ -328,7 +328,12 @@ async function main() {
         for (const [width,height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
           await page.setViewportSize({width,height});
           const itemPicker = page.locator("#pick_items + .ts-wrapper");
-          await itemPicker.locator(".ts-control").click();
+          // При заполненном поле клик в центре может попасть в тег,
+          // а не в переключатель меню. Открываем правую стрелку.
+          const control = itemPicker.locator(".ts-control");
+          const bounds = await control.boundingBox();
+          await control.click({position:{x:bounds.width-16,y:bounds.height/2}});
+          await itemPicker.locator(".ts-dropdown").waitFor({state:"visible"});
           const helmet = itemPicker.locator(".ts-dropdown [data-selectable]").filter({hasText:"Каска (тест)"});
           await helmet.click();
           await waitPreview(page, 50, 50);
