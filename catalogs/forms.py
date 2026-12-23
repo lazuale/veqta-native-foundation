@@ -1,10 +1,13 @@
+import json
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 
 from shared.forms import StyledForm, date_widget
 
-from .models import Direction, Organization, Site
+from .models import Department, Direction, Organization
+from .scope import actual_pairs
 
 
 def catalog_choices(form, field, model):
@@ -24,6 +27,53 @@ def catalog_choices(form, field, model):
     ).order_by("name", "pk")
 
 
+def context_choices(form):
+    """Текущий состав для новых связей; сохранённый/унаследованный контекст доступен."""
+    if "departments" not in form.fields:
+        return
+    retained = {
+        getattr(value, "pk", value) for value in form.initial.get("departments", [])
+    }
+    organizations = {}
+    current_orgs = set()
+    for org, dept in actual_pairs():
+        if org is not None:
+            current_orgs.add(org)
+        if dept is not None:
+            organizations.setdefault(dept, set()).add(org)
+    retained_orgs = {
+        getattr(value, "pk", value) for value in form.initial.get("organizations", [])
+    }
+    form.fields["organizations"].queryset = Organization.objects.filter(
+        Q(is_active=True, pk__in=current_orgs) | Q(pk__in=retained_orgs)
+    ).order_by("name", "pk")
+    form.department_organizations = organizations
+    form.retained_departments = retained
+    field = form.fields["departments"]
+    field.queryset = Department.objects.filter(
+        Q(is_active=True, pk__in=organizations) | Q(pk__in=retained)
+    ).order_by("name", "pk")
+    field.widget.attrs["data-context-organizations"] = json.dumps(
+        {
+            dept: [org for org in orgs if org is not None]
+            for dept, orgs in organizations.items()
+        }
+    )
+    field.widget.attrs["data-context-retained"] = json.dumps(sorted(retained))
+
+
+def validate_context(form, data):
+    if "departments" not in data or "organizations" not in data:
+        return
+    selected = {org.pk for org in data["organizations"]}
+    if selected and any(
+        dept.pk not in form.retained_departments
+        and not selected.intersection(form.department_organizations.get(dept.pk, ()))
+        for dept in data["departments"]
+    ):
+        raise ValidationError("Подразделение не используется выбранными организациями.")
+
+
 class FilterForm(StyledForm, forms.Form):
     """Общие GET-фильтры реестров; новые записи через эту форму не создаются."""
 
@@ -36,8 +86,13 @@ class FilterForm(StyledForm, forms.Form):
         queryset=Organization.objects.order_by("name"),
         required=False,
     )
-    site = forms.ModelChoiceField(
-        label="Участок", queryset=Site.objects.order_by("name"), required=False
+    department = forms.ModelChoiceField(
+        label="Подразделение",
+        queryset=Department.objects.order_by("name"),
+        required=False,
+    )
+    department_exact = forms.BooleanField(
+        label="Только выбранное подразделение", required=False
     )
     period_start = forms.DateField(
         label="Период с", required=False, widget=date_widget()
@@ -60,7 +115,7 @@ def clean_name_fields(data, form, extra):
     names = (
         "direction",
         "organizations",
-        "sites",
+        "departments",
         "period_start",
         "period_end",
         *extra,
@@ -74,6 +129,7 @@ def clean_name_fields(data, form, extra):
             else data.get(name)
         )
         cleaned[name] = field.clean(value)
+    validate_context(form, cleaned)
     start, end = cleaned["period_start"], cleaned["period_end"]
     if bool(start) != bool(end) or (start and start > end):
         raise ValidationError("Неполный период")

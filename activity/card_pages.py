@@ -59,7 +59,7 @@ def attachment_page(request, work, back):
 def fact_documents():
     return (
         Document.objects.select_related("document_kind")
-        .prefetch_related("organizations", "sites")
+        .prefetch_related("organizations", "departments")
         .order_by("pk")
     )
 

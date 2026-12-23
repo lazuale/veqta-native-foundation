@@ -169,7 +169,7 @@ def document_create(request, previous_pk=None):
             "direction": previous.direction_id,
             "document_kind": previous.document_kind_id,
             "organizations": [x.pk for x in previous.organizations.all()],
-            "sites": [x.pk for x in previous.sites.all()],
+            "departments": [x.pk for x in previous.departments.all()],
         }
     form = DocumentForm(
         request.POST if request.method == "POST" else None,

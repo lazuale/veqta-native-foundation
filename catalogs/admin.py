@@ -5,6 +5,8 @@ from django.contrib import admin, messages
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Count, OuterRef, Subquery
+from django.db.models.functions import Coalesce
 from django.shortcuts import redirect, render
 from django.urls import path
 from django.utils import timezone
@@ -20,9 +22,10 @@ from .models import (
     OperationKind,
     Organization,
     Position,
-    Site,
     WorkwearItem,
+    current_equipment,
 )
+from .scope import department_organizations, used_tree_ids
 
 
 class LockedCatalogAdmin(admin.ModelAdmin):
@@ -56,7 +59,6 @@ class CodedCatalogAdmin(CatalogAdmin):
 
 
 admin.site.register(Direction, CodedCatalogAdmin)
-admin.site.register(Site, CatalogAdmin)
 
 
 class OrganizationForm(forms.ModelForm):
@@ -112,14 +114,113 @@ class DepartmentForm(forms.ModelForm):
         return parent
 
 
+class DepartmentOrganizationFilter(admin.SimpleListFilter):
+    title = "Организация (фактическая)"
+    parameter_name = "actual_organization"
+
+    def lookups(self, request, model_admin):
+        return list(Organization.objects.order_by("name").values_list("pk", "name"))
+
+    def queryset(self, request, queryset):
+        if self.value():
+            direct = {
+                dept
+                for dept, orgs in department_organizations().items()
+                if self.value() in {str(org) for org in orgs}
+            }
+            return queryset.filter(pk__in=used_tree_ids(direct))
+        return queryset
+
+
+class DepartmentUsageFilter(admin.SimpleListFilter):
+    title = "Использование"
+    parameter_name = "usage"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("direct", "Используется"),
+            ("parent", "Родительский узел"),
+            ("retained", "Вне текущей структуры"),
+        )
+
+    def queryset(self, request, queryset):
+        direct = set(department_organizations())
+        if self.value() == "direct":
+            return queryset.filter(pk__in=direct)
+        if self.value() == "parent":
+            return queryset.filter(pk__in=used_tree_ids(direct) - direct)
+        if self.value() == "retained":
+            return queryset.exclude(pk__in=used_tree_ids(direct))
+        return queryset
+
+
 @admin.register(Department)
 class DepartmentAdmin(SourceAdmin):
     form = DepartmentForm
-    list_display = ("name", "code", "parent", "is_active")
+    list_display = (
+        "name",
+        "code",
+        "parent",
+        "employee_count",
+        "equipment_count",
+        "is_active",
+    )
     list_select_related = ("parent",)
-    list_filter = ("is_active", "organizations")
+    list_filter = ("is_active", DepartmentOrganizationFilter, DepartmentUsageFilter)
     search_fields = ("name", "code")
-    filter_horizontal = ("organizations",)
+
+    def get_queryset(self, request):
+        def count(query):
+            return Coalesce(
+                Subquery(
+                    query.filter(department_id=OuterRef("pk"))
+                    .order_by()
+                    .values("department_id")
+                    .annotate(total=Count("pk"))
+                    .values("total")
+                ),
+                0,
+            )
+
+        return (
+            super()
+            .get_queryset(request)
+            .annotate(
+                employee_total=count(Employee.objects.filter(is_active=True)),
+                equipment_total=count(current_equipment()),
+            )
+        )
+
+    @admin.display(description="Сотрудники", ordering="employee_total")
+    def employee_count(self, obj):
+        return obj.employee_total
+
+    @admin.display(description="Техника", ordering="equipment_total")
+    def equipment_count(self, obj):
+        return obj.equipment_total
+
+
+class EquipmentStatusFilter(admin.SimpleListFilter):
+    title = "Состояние закрепления"
+    parameter_name = "assignment"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("assigned", "Закреплена"),
+            ("retired", "Выбыла"),
+            ("incomplete", "Требует проверки"),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == "assigned":
+            return queryset.filter(organization__isnull=False, department__isnull=False)
+        if self.value() == "retired":
+            return queryset.filter(organization__isnull=True, department__isnull=True)
+        if self.value() == "incomplete":
+            return queryset.exclude(
+                organization__isnull=True, department__isnull=True
+            ).exclude(organization__isnull=False, department__isnull=False)
+        return queryset
 
 
 @admin.register(Equipment)
@@ -131,12 +232,27 @@ class EquipmentAdmin(SourceAdmin):
         "inv_number",
         "organization",
         "department",
+        "assignment_status",
         "is_active",
     )
     search_fields = ("name", "gov_number", "inv_number", "type_name")
-    list_filter = ("is_active", "organization", "type_name")
+    list_filter = (
+        "is_active",
+        "organization",
+        "type_name",
+        EquipmentStatusFilter,
+        ("department", admin.RelatedOnlyFieldListFilter),
+    )
     list_select_related = ("organization", "department")
     autocomplete_fields = ("organization", "department")
+
+    @admin.display(description="Закрепление")
+    def assignment_status(self, obj):
+        if obj.organization_id is None and obj.department_id is None:
+            return "Выбыла"
+        if obj.organization_id is None or obj.department_id is None:
+            return "Требует проверки"
+        return "Закреплена"
 
 
 class MissingEmployeeFilter(admin.SimpleListFilter):
@@ -169,7 +285,12 @@ class EmployeeAdmin(LockedCatalogAdmin):
         "last_seen_import",
     )
     search_fields = ("full_name", "personnel_number")
-    list_filter = ("organization", "is_active", MissingEmployeeFilter)
+    list_filter = (
+        "organization",
+        "is_active",
+        MissingEmployeeFilter,
+        ("department", admin.RelatedOnlyFieldListFilter),
+    )
     list_select_related = ("organization", "last_seen_import", "position", "department")
     autocomplete_fields = ("organization", "position", "department")
 

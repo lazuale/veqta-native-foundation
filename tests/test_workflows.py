@@ -19,7 +19,13 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization
+from catalogs.models import (
+    Direction,
+    DocumentKind,
+    Equipment,
+    OperationKind,
+    Organization,
+)
 from documents.models import Document
 
 
@@ -87,6 +93,7 @@ class Workflows(TestCase):
         cls.kind = OperationKind.objects.create(code="fix", name="Исправление")
         cls.doc_kind = DocumentKind.objects.create(code="sz", name="Служебная записка")
         cls.org = Organization.objects.create(name="АЛМАЗ")
+        Equipment.objects.create(name="Synthetic organization", organization=cls.org)
         cls.a = actor("analyst-a", *REGULAR)
         cls.b = actor("analyst-b", *REGULAR)
         cls.manager = actor("lead", *REGULAR, "manage_work")

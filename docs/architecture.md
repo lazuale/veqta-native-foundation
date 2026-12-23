@@ -34,7 +34,7 @@ flowchart TD
 | Владелец | Модели и ответственность |
 | --- | --- |
 | accounts | User; штатное управление пользователями и группами |
-| catalogs | Direction, Organization, Site, OperationKind, DocumentKind, WorkwearItem, Employee, Position, Department, Equipment, CatalogImport; справочники, кадровый импорт и актуальность |
+| catalogs | Direction, Organization, OperationKind, DocumentKind, WorkwearItem, Employee, Position, Department, Equipment, CatalogImport; справочники, кадровый импорт и актуальность |
 | documents | Document, DocumentEntry; реквизиты, оригиналы, история, права, формы, реестр, защищённая выдача |
 | activity | Work, Request, WorkDocument, WorkEntry; рабочие процессы и интеграция с архивом |
 | workwear | WorkwearRequest, WorkwearLine; подбор, регистрация и коррекция заявок |

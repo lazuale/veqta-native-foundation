@@ -13,7 +13,6 @@ class ArchitectureTests(TestCase):
             "catalogs": {
                 "Direction",
                 "Organization",
-                "Site",
                 "OperationKind",
                 "DocumentKind",
                 "WorkwearItem",

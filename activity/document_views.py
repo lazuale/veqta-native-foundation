@@ -43,7 +43,7 @@ def attachment_upload(request, work_pk, purpose):
     initial = {
         "direction": work.direction_id,
         "organizations": [x.pk for x in work.organizations.all()],
-        "sites": [x.pk for x in work.sites.all()],
+        "departments": [x.pk for x in work.departments.all()],
         "period_start": work.period_start,
         "period_end": work.period_end,
     }

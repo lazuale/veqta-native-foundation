@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
-from catalogs.models import Direction, DocumentKind, Organization, Site
+from catalogs.models import Department, Direction, DocumentKind, Organization
 from shared.constraints import period_constraint
 
 from .naming import document_name
@@ -47,7 +47,9 @@ class Document(models.Model):
     organizations = models.ManyToManyField(
         Organization, blank=True, verbose_name="Организации"
     )
-    sites = models.ManyToManyField(Site, blank=True, verbose_name="Участки")
+    departments = models.ManyToManyField(
+        Department, blank=True, verbose_name="Подразделения"
+    )
 
     class Meta:
         permissions = [("correct_archive", "Корректировать чужие архивные регистрации")]
@@ -73,7 +75,7 @@ class Document(models.Model):
             self.number,
             self.document_date,
             self.organizations.all(),
-            self.sites.all(),
+            self.departments.all(),
             self.period_start,
             self.period_end,
             self.original_name,

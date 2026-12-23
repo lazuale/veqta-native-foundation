@@ -138,7 +138,6 @@ def parse_files(files):
         raise ValidationError("Требуется комплект из четырёх CSV.")
     manifest = {name: sha256(raw).hexdigest() for name, raw in files.items()}
     organizations, positions, units, employees, equipment = {}, {}, {}, {}, {}
-    memberships = defaultdict(set)
 
     def organization(row, *, optional=False):
         identifier = guid(row["orgExtId"], optional=optional)
@@ -157,7 +156,6 @@ def parse_files(files):
         )
     for row in rows(files["Units.csv"], "Units.csv", FILES["Units.csv"]):
         identifier = guid(row["extId"])
-        org = organization(row, optional=True)
         remember(
             units,
             identifier,
@@ -167,8 +165,6 @@ def parse_files(files):
                 "parent": guid(row["parentExtId"], optional=True),
             },
         )
-        if org:
-            memberships[identifier].add(org)
     validate_hierarchy(units)
 
     def unit(row):
@@ -186,12 +182,6 @@ def parse_files(files):
         department = unit(row)
         if position not in positions:
             raise ValidationError("Должность отсутствует в комплекте.")
-        if (
-            department
-            and memberships[department]
-            and org not in memberships[department]
-        ):
-            raise ValidationError("Подразделение сотрудника не связано с организацией.")
         remember(numbers, (org, normalized(number)), identifier)
         remember(
             employees,
@@ -220,11 +210,31 @@ def parse_files(files):
         )
     if not all((organizations, positions, units, employees, equipment)):
         raise ValidationError("Пустой справочник в комплекте 1С.")
+    objects = [*employees.values(), *equipment.values()]
+    used = {row["department"] for row in objects if row["department"]}
+    required = set(used)
+    for identifier in used:
+        parent = units[identifier]["parent"]
+        while parent is not None and parent not in required:
+            required.add(parent)
+            parent = units[parent]["parent"]
+    pairs = {
+        (row["organization"], row["department"])
+        for row in objects
+        if row["organization"] and row["department"]
+    }
     return {
         "organizations": organizations,
         "positions": positions,
-        "departments": units,
-        "memberships": dict(memberships),
+        "departments": {key: row for key, row in units.items() if key in required},
+        "source_units": set(units),
+        "projection": {
+            "source_departments": len(units),
+            "direct_departments": len(used),
+            "parent_only": len(required - used),
+            "excluded_departments": len(units) - len(required),
+            "organization_department_pairs": len(pairs),
+        },
         "employees": employees,
         "equipment": equipment,
         "hashes": manifest,
@@ -239,7 +249,7 @@ def plan(model, source, key_field, *, name_field="name"):
     elif model is Equipment:
         query = query.select_related("organization", "department")
     elif model is Department:
-        query = query.select_related("parent").prefetch_related("organizations")
+        query = query.select_related("parent")
     records = list(query)
     linked = {getattr(r, key_field): r for r in records if getattr(r, key_field)}
     manual = defaultdict(list)
@@ -289,7 +299,7 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
     ):
         raise ValidationError("Дата выгрузки недопустима.")
 
-    report = {}
+    report = {"projection": package["projection"]}
     sources = {}
     specs = (
         ("organizations", Organization, "external_id", "name"),
@@ -302,6 +312,13 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
     # Сопоставление вручную производится присвоением проверенного GUID в Admin.
     for name, model, key, label in specs:
         sources[name], report[name] = plan(model, package[name], key, name_field=label)
+        if name == "departments":
+            outside = model.objects.filter(
+                external_id__in=package["source_units"] - package["departments"].keys(),
+                last_seen_import__isnull=False,
+            ).count()
+            report[name]["outside_scope"] = outside
+            report[name]["missing"] -= outside
     organizations = sources["organizations"]
     existing_keys = {
         (obj.organization_id, normalized(obj.personnel_number)): obj
@@ -334,15 +351,7 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
                 if field in ("organization", "department", "position", "parent"):
                     item = item.external_id if item else None
                 current[field] = item
-            if name == "departments":
-                current_orgs = {org.external_id for org in obj.organizations.all()}
-                different_orgs = current_orgs != set(
-                    package["memberships"].get(identifier, ())
-                )
-            else:
-                current_orgs = set()
-                different_orgs = False
-            changed += current != fields or different_orgs
+            changed += current != fields
             state.update(
                 json.dumps(
                     [
@@ -350,7 +359,6 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
                         str(identifier),
                         obj.pk,
                         current,
-                        sorted(map(str, current_orgs)),
                         obj.is_active,
                         obj.last_seen_import_id,
                     ],
@@ -385,10 +393,6 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
     Department.objects.bulk_update(
         list(departments.values()), ["parent"], batch_size=500
     )
-    for identifier, obj in departments.items():
-        obj.organizations.set(
-            organizations[key].pk for key in package["memberships"].get(identifier, ())
-        )
     for name, model in (("employees", Employee), ("equipment", Equipment)):
         values = {}
         for identifier, source in package[name].items():

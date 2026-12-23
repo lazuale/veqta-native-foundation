@@ -57,11 +57,11 @@ def register_context_originals(form, prepared, work=None):
             "period_start",
             "period_end",
             "organizations",
-            "sites",
+            "departments",
         )
     }
     if work is not None:
-        for name in ("organizations", "sites"):
+        for name in ("organizations", "departments"):
             context[name] = context[name].all()
     uploads = list(prepared.items())
     prepared.clear()  # Начинается публикация; автоматическое удаление запрещено.

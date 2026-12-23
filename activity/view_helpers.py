@@ -13,7 +13,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from catalogs.forms import clean_name_fields
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from catalogs.models import (
+    Department,
+    Direction,
+    DocumentKind,
+    OperationKind,
+    Organization,
+)
 from documents.forms import document_name_preview
 from documents.models import Document
 from documents.queries import document_match
@@ -121,7 +127,7 @@ def name_preview(request, form):
             cleaned["operation_kind"],
             cleaned["direction"],
             cleaned["organizations"],
-            cleaned["sites"],
+            cleaned["departments"],
             cleaned["period_start"],
             cleaned["period_end"],
         )
@@ -236,7 +242,7 @@ def change_lines(entries, *, show_docs=True):
         "operation_kind": (OperationKind, "name", "Вид операции"),
         "document_kind": (DocumentKind, "name", "Вид документа"),
         "organizations": (Organization, "name", "Организации"),
-        "sites": (Site, "name", "Участки"),
+        "departments": (Department, "name", "Подразделения"),
         "assignee": (get_user_model(), "username", "Ответственный"),
     }
     labels = {

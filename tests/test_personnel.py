@@ -77,7 +77,11 @@ class CatalogTests(TestCase):
 
     def test_preview_apply_and_absence(self):
         files = self.files()
+        files["Units.csv"] += (
+            f"\n{uuid4()};03;Не используется;NULL;NULL;NULL\n".encode()
+        )
         package = imports.parse_files(files)
+        self.assertEqual(package["projection"]["excluded_departments"], 1)
         report = imports.accept(package, self.today)
         self.assertEqual(report["employees"]["new"], 2)
         self.assertFalse(Employee.objects.exists())
@@ -86,11 +90,13 @@ class CatalogTests(TestCase):
         self.assertEqual(employee.position_name, "Водитель")
         self.assertEqual(employee.department_name, "Участок")
         self.assertEqual(employee.schedule, "Вахта")
-        self.assertEqual(employee.department.organizations.count(), 2)
+        self.assertEqual(
+            employee.department_id, Department.objects.get(external_id=self.unit).pk
+        )
         self.assertEqual(Equipment.objects.filter(inv_number="42").count(), 2)
         self.assertIsNone(Equipment.objects.get(external_id=self.machine).organization)
         self.assertEqual(Department.objects.count(), 2)
-        self.assertEqual(Organization.objects.count(), 2)
+        self.assertEqual(Organization.objects.count(), 1)
         self.assertEqual(Position.objects.count(), 1)
         self.assertEqual(
             CatalogImport.objects.get().manifest["sha256"], package["hashes"]

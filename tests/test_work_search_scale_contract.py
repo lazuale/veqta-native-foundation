@@ -3,7 +3,13 @@
 from django.test import TestCase
 
 from activity.models import Purpose, Work, WorkDocument, WorkEntry, WorkKind
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from catalogs.models import (
+    Department,
+    Direction,
+    DocumentKind,
+    OperationKind,
+    Organization,
+)
 from documents.models import Document
 
 from .test_workflows import actor, route
@@ -20,8 +26,8 @@ class WorkSearchScaleContractTests(TestCase):
         kind = DocumentKind.objects.create(code="scale-contract", name="Служебка")
         cls.org = Organization.objects.create(name="Общий фильтр")
         matched_org = Organization.objects.create(name="МЕТКА%_ организация")
-        cls.site = Site.objects.create(name="Общий участок")
-        matched_site = Site.objects.create(name="метка%_ участок")
+        cls.site = Department.objects.create(name="Общий участок")
+        matched_site = Department.objects.create(name="метка%_ участок")
         doc_org = Organization.objects.create(name="метка%_ архив")
 
         def document(i, **fields):
@@ -49,12 +55,12 @@ class WorkSearchScaleContractTests(TestCase):
                 description="метка%_" if i % 8 in (0, 6) else "меткаZZ",
             )
             row.organizations.add(cls.org)
-            row.sites.add(cls.site)
+            row.departments.add(cls.site)
             source = i % 8
             if source == 1:
                 row.organizations.add(matched_org)
             if source == 2:
-                row.sites.add(matched_site)
+                row.departments.add(matched_site)
             if source in (4, 6):
                 for purpose in (Purpose.BASIS, Purpose.MATERIAL):
                     WorkDocument.objects.create(
@@ -96,7 +102,7 @@ class WorkSearchScaleContractTests(TestCase):
                             "q": "метка%_",
                             "scope": "all",
                             "organization": self.org.pk,
-                            "site": self.site.pk,
+                            "department": self.site.pk,
                             "sort": sort,
                             "page": page_no,
                         },

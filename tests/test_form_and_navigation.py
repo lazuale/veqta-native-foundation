@@ -6,7 +6,13 @@ from django.test import TestCase
 
 from activity.forms import NoteForm, WorkForm
 from activity.models import Work, WorkDocument, WorkEntry
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization
+from catalogs.models import (
+    Direction,
+    DocumentKind,
+    Equipment,
+    OperationKind,
+    Organization,
+)
 from documents.models import Document
 
 from .test_workflows import REGULAR, actor, route
@@ -22,6 +28,9 @@ class FormAndNavigationTests(TestCase):
         cls.operation = OperationKind.objects.create(code="fix", name="Исправление")
         cls.kind = DocumentKind.objects.create(code="sz", name="Служебная записка")
         cls.organization = Organization.objects.create(name="АВМ")
+        Equipment.objects.create(
+            name="Synthetic organization", organization=cls.organization
+        )
         cls.work = Work.objects.create(
             direction=cls.direction,
             operation_kind=cls.operation,

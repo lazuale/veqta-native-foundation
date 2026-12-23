@@ -11,7 +11,13 @@ from django.utils import timezone
 
 from activity.models import Priority, Purpose, Request, Work, WorkStatus
 from activity.view_helpers import change_lines
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization
+from catalogs.models import (
+    Direction,
+    DocumentKind,
+    Equipment,
+    OperationKind,
+    Organization,
+)
 from documents.models import Document
 
 from .test_workflows import REGULAR, actor, route
@@ -33,6 +39,7 @@ class EditFixtures:
         self.operation = OperationKind.objects.create(code="edit", name="Edit")
         self.kind = DocumentKind.objects.create(code="edit", name="Edit")
         self.org = Organization.objects.create(name="Organization")
+        Equipment.objects.create(name="Synthetic organization", organization=self.org)
         self.work = Work.objects.create(
             direction=self.direction,
             operation_kind=self.operation,
@@ -361,7 +368,7 @@ class HistoryBatch(TestCase):
                 )
 
     def test_empty_references_do_not_query_database(self):
-        row = SimpleNamespace(changes={"sites": {"before": [], "after": None}})
+        row = SimpleNamespace(changes={"departments": {"before": [], "after": None}})
         with self.assertNumQueries(0):
             change_lines([row])
-        self.assertEqual(row.change_lines, ["Участки: — → —"])
+        self.assertEqual(row.change_lines, ["Подразделения: — → —"])

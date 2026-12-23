@@ -5,7 +5,13 @@ from django.test import TestCase
 from activity.forms import CompletedWorkForm
 from activity.models import Work, WorkDocument, WorkEntry
 from activity.view_helpers import prepare_document_choices
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from catalogs.models import (
+    Department,
+    Direction,
+    DocumentKind,
+    OperationKind,
+    Organization,
+)
 from documents.models import Document
 from documents.queries import documents_for_choice
 
@@ -215,11 +221,11 @@ class DocumentPickerTests(TestCase):
     def test_complete_metadata_search_matches_every_page_without_duplicates(self):
         org = Organization.objects.create(name="Служба персонала")
         org_other = Organization.objects.create(name="Другая служба")
-        site = Site.objects.create(name="Новая Тверь")
-        site_other = Site.objects.create(name="Другой участок")
+        site = Department.objects.create(name="Новая Тверь")
+        site_other = Department.objects.create(name="Другой участок")
         for doc in self.docs[:40]:
             doc.organizations.add(org, org_other)
-            doc.sites.add(site, site_other)
+            doc.departments.add(site, site_other)
         self.docs[0].context_note = "Табель %_ и пояснение"
         self.docs[0].save(update_fields=["context_note"])
         self.docs[1].original_name = "уникальный-скан.pdf"

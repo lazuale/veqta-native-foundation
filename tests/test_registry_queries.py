@@ -23,7 +23,13 @@ from activity.models import (
     WorkStatus,
 )
 from activity.views import WorkPaginator
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from catalogs.models import (
+    Department,
+    Direction,
+    DocumentKind,
+    OperationKind,
+    Organization,
+)
 from documents.forms import DocumentFilter
 from documents.models import Document
 from documents.queries import archive_queryset
@@ -257,8 +263,8 @@ class ArchiveQueryTests(TestCase):
         cls.kind = DocumentKind.objects.create(code="archive-memo", name="СЗ")
         cls.org_a = Organization.objects.create(name="Организация А")
         cls.org_b = Organization.objects.create(name="Искомый холдинг")
-        cls.site_a = Site.objects.create(name="Участок А")
-        cls.site_b = Site.objects.create(name="Искомый участок")
+        cls.site_a = Department.objects.create(name="Участок А")
+        cls.site_b = Department.objects.create(name="Искомый участок")
 
         def doc(name, **fields):
             return Document.objects.create(
@@ -274,20 +280,20 @@ class ArchiveQueryTests(TestCase):
 
         cls.first = doc("first", document_date=date(2026, 12, 1))
         cls.first.organizations.add(cls.org_a, cls.org_b)
-        cls.first.sites.add(cls.site_a, cls.site_b)
+        cls.first.departments.add(cls.site_a, cls.site_b)
         cls.second = doc(
             "second", document_date=date(2026, 12, 1), number="Искомый номер"
         )
         cls.second.organizations.add(cls.org_a)
-        cls.second.sites.add(cls.site_a)
+        cls.second.departments.add(cls.site_a)
         cls.third = doc("third", document_date=date(2026, 12, 2))
         cls.third.organizations.add(cls.org_b)
-        cls.third.sites.add(cls.site_b)
+        cls.third.departments.add(cls.site_b)
         cls.undated = doc("undated")
         cls.batch = [doc(f"batch-{i:02}", context_note="Пакет") for i in range(27)]
         for row in cls.batch:
             row.organizations.add(cls.org_a, cls.org_b)
-            row.sites.add(cls.site_a, cls.site_b)
+            row.departments.add(cls.site_a, cls.site_b)
 
     def test_cross_link_search_and_unique_ids(self):
         for params, expected in (
@@ -296,14 +302,14 @@ class ArchiveQueryTests(TestCase):
                 [*reversed(self.batch), self.second, self.first],
             ),
             (
-                {"q": "Искомый", "site": self.site_a.pk},
+                {"q": "Искомый", "department": self.site_a.pk},
                 [*reversed(self.batch), self.second, self.first],
             ),
             (
                 {
                     "q": "Искомый",
                     "organization": self.org_b.pk,
-                    "site": self.site_b.pk,
+                    "department": self.site_b.pk,
                 },
                 [*reversed(self.batch), self.third, self.first],
             ),
@@ -385,8 +391,8 @@ class WorkRegistrySearchTests(TestCase):
         kind = DocumentKind.objects.create(code="work-query", name="Основание")
         cls.org_a = Organization.objects.create(name="Организация А")
         org_b = Organization.objects.create(name="work-query-token organization")
-        cls.site_a = Site.objects.create(name="Участок А")
-        site_b = Site.objects.create(name="work-query-token site")
+        cls.site_a = Department.objects.create(name="Участок А")
+        site_b = Department.objects.create(name="work-query-token site")
         document = Document.objects.create(
             direction=direction,
             document_kind=kind,
@@ -399,7 +405,7 @@ class WorkRegistrySearchTests(TestCase):
         document.organizations.add(
             Organization.objects.create(name="doc-query-token organization")
         )
-        document.sites.add(Site.objects.create(name="doc-query-token site"))
+        document.departments.add(Department.objects.create(name="doc-query-token site"))
 
         cls.rows = []
         for i in range(27):
@@ -410,7 +416,7 @@ class WorkRegistrySearchTests(TestCase):
                 description="doc-query-token" if i == 0 else "",
             )
             row.organizations.add(cls.org_a, org_b)
-            row.sites.add(cls.site_a, site_b)
+            row.departments.add(cls.site_a, site_b)
             for purpose in ("basis", "material"):
                 WorkDocument.objects.create(
                     work=row, document=document, purpose=purpose
@@ -480,7 +486,7 @@ class WorkRegistrySearchTests(TestCase):
                 {
                     "scope": "all",
                     "organization": self.org_a.pk,
-                    "site": self.site_a.pk,
+                    "department": self.site_a.pk,
                     "sort": "recent",
                     "page": "999",
                     **params,

@@ -1,5 +1,7 @@
 from django.db.models import Exists, F, OuterRef, Q
 
+from catalogs.scope import descendants
+
 from .models import Document
 
 
@@ -7,7 +9,7 @@ def document_queryset():
     """Загружает реквизиты и связи для списка и карточки оригинала."""
     return Document.objects.select_related(
         "registrar", "direction", "document_kind"
-    ).prefetch_related("organizations", "sites")
+    ).prefetch_related("organizations", "departments")
 
 
 def document_scalar_match(term):
@@ -26,10 +28,12 @@ def document_match(term):
     organizations = Document.organizations.through.objects.filter(
         document_id=OuterRef("pk"), organization__name__icontains=term
     )
-    sites = Document.sites.through.objects.filter(
-        document_id=OuterRef("pk"), site__name__icontains=term
+    departments = Document.departments.through.objects.filter(
+        document_id=OuterRef("pk"), department__name__icontains=term
     )
-    return document_scalar_match(term) | Q(Exists(organizations)) | Q(Exists(sites))
+    return (
+        document_scalar_match(term) | Q(Exists(organizations)) | Q(Exists(departments))
+    )
 
 
 def document_match_ids(term):
@@ -44,19 +48,19 @@ def document_match_ids(term):
         .order_by()
         .values("document_id")
     )
-    site_ids = (
-        Document.sites.through.objects.filter(site__name__icontains=term)
+    department_ids = (
+        Document.departments.through.objects.filter(department__name__icontains=term)
         .order_by()
         .values("document_id")
     )
-    return scalar_ids.union(organization_ids, site_ids, all=True)
+    return scalar_ids.union(organization_ids, department_ids, all=True)
 
 
 def documents_for_choice():
     """Полный набор допустимых ID для проверки форм; не страница выбора."""
     return (
         Document.objects.select_related("direction", "document_kind")
-        .prefetch_related("organizations", "sites")
+        .prefetch_related("organizations", "departments")
         .order_by("-pk")
     )
 
@@ -77,11 +81,15 @@ def archive_queryset(data):
                     )
                 )
             )
-        if data.get("site"):
+        if data.get("department"):
             qs = qs.filter(
                 Exists(
-                    Document.sites.through.objects.filter(
-                        document_id=OuterRef("pk"), site_id=data["site"].pk
+                    Document.departments.through.objects.filter(
+                        document_id=OuterRef("pk"),
+                        department_id__in=descendants(
+                            data["department"].pk,
+                            exact=data.get("department_exact", False),
+                        ),
                     )
                 )
             )

@@ -21,7 +21,14 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from catalogs.models import (
+    Department,
+    Direction,
+    DocumentKind,
+    Equipment,
+    OperationKind,
+    Organization,
+)
 from documents.models import Document, DocumentEntry
 from tests.test_workflows import REGULAR, actor, anchor, route
 
@@ -44,7 +51,10 @@ class ContextOriginals(TestCase):
         cls.operation = OperationKind.objects.create(code="fix", name="Исправление")
         cls.kind = DocumentKind.objects.create(code="sz", name="СЗ")
         cls.org = Organization.objects.create(name="АВМ")
-        cls.site = Site.objects.create(name="Аббакумово")
+        cls.site = Department.objects.create(name="Аббакумово")
+        Equipment.objects.create(
+            name="Synthetic", organization=cls.org, department=cls.site
+        )
 
     def setUp(self):
         files = TemporaryDirectory()
@@ -66,7 +76,7 @@ class ContextOriginals(TestCase):
             "direction": self.direction.pk,
             "operation_kind": self.operation.pk,
             "organizations": [self.org.pk],
-            "sites": [self.site.pk],
+            "departments": [self.site.pk],
             "period_start": "2026-12-01",
             "period_end": "2026-12-31",
             "priority": "normal",
@@ -92,7 +102,7 @@ class ContextOriginals(TestCase):
         doc = Document.objects.get(number=number)
         self.assertEqual(doc.direction, self.direction)
         self.assertEqual(list(doc.organizations.all()), [self.org])
-        self.assertEqual(list(doc.sites.all()), [self.site])
+        self.assertEqual(list(doc.departments.all()), [self.site])
         self.assertEqual(doc.period_start, work.period_start)
         self.assertEqual(doc.period_end, work.period_end)
         self.assertEqual(doc.registrar, self.user)
@@ -421,7 +431,7 @@ class ContextOriginals(TestCase):
         )
         for doc in documents:
             doc.organizations.add(self.org)
-            doc.sites.add(self.site)
+            doc.departments.add(self.site)
         queries = []
         sizes = []
         for count in (1, 25, 100):

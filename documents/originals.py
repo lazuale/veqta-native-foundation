@@ -69,7 +69,7 @@ def register_original(form, doc, *, context=None):
         form.save_m2m()
         record_registration(doc)
         if context is not None:
-            for name in ("organizations", "sites"):
+            for name in ("organizations", "departments"):
                 getattr(doc, name).set(context[name])
     return doc
 

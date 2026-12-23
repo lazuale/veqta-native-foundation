@@ -40,7 +40,6 @@ from catalogs.models import (
     OperationKind,
     Organization,
     Position,
-    Site,
     WorkwearItem,
 )
 from documents.models import Document, DocumentEntry
@@ -79,7 +78,10 @@ class DepartmentContracts(TestCase):
         cls.op = OperationKind.objects.create(code="op", name="Fix-gate")
         cls.dk = DocumentKind.objects.create(code="type", name="Memo-gate")
         cls.org = Organization.objects.create(name="Org-gate")
-        cls.site = Site.objects.create(name="Site-gate")
+        cls.site = Department.objects.create(name="Department-gate")
+        Equipment.objects.create(
+            name="Synthetic context", organization=cls.org, department=cls.site
+        )
         cls.w = Work.objects.create(
             direction=cls.direction,
             operation_kind=cls.op,
@@ -89,7 +91,7 @@ class DepartmentContracts(TestCase):
             due_date=timezone.localdate(),
         )
         cls.w.organizations.add(cls.org)
-        cls.w.sites.add(cls.site)
+        cls.w.departments.add(cls.site)
         cls.closed = Work.objects.create(
             direction=cls.direction,
             operation_kind=cls.op,
@@ -111,7 +113,7 @@ class DepartmentContracts(TestCase):
             number="D-001",
         )
         cls.d.organizations.add(cls.org)
-        cls.d.sites.add(cls.site)
+        cls.d.departments.add(cls.site)
         cls.revision = Document.objects.create(
             direction=cls.direction,
             document_kind=cls.dk,
@@ -430,7 +432,9 @@ class DepartmentContracts(TestCase):
             "work_edit",
             self.w.pk,
             **self.data(
-                description="changed", organizations=[self.org.pk], sites=[self.site.pk]
+                description="changed",
+                organizations=[self.org.pk],
+                departments=[self.site.pk],
             ),
         )
         self.assertEqual(self.w.entries.filter(kind=WorkKind.EDITED).count(), 1)
@@ -438,7 +442,9 @@ class DepartmentContracts(TestCase):
             "work_edit",
             self.w.pk,
             **self.data(
-                description="changed", organizations=[self.org.pk], sites=[self.site.pk]
+                description="changed",
+                organizations=[self.org.pk],
+                departments=[self.site.pk],
             ),
         )
         self.assertEqual(self.w.entries.filter(kind=WorkKind.EDITED).count(), 1)
@@ -789,7 +795,7 @@ class DepartmentContracts(TestCase):
             "assignee": self.a.pk,
             "priority": "normal",
             "organization": self.org.pk,
-            "site": self.site.pk,
+            "department": self.site.pk,
         }
         for query in ("needle-work", "needle-history", "needle-secret"):
             r = self.client.get(route("work_list"), {**data, "q": query})
@@ -817,7 +823,7 @@ class DepartmentContracts(TestCase):
                     "direction": self.direction.pk,
                     "document_kind": self.dk.pk,
                     "organization": self.org.pk,
-                    "site": self.site.pk,
+                    "department": self.site.pk,
                     "number": "D-001",
                     "q": "needle-secret",
                 },
@@ -1029,7 +1035,6 @@ class DepartmentContracts(TestCase):
         department = Department.objects.create(
             name="Участок", external_id=uuid4(), last_seen_import=batch
         )
-        department.organizations.add(self.org)
         employee.position = position
         employee.department = department
         employee.save(update_fields=["position", "department"])
@@ -1042,7 +1047,7 @@ class DepartmentContracts(TestCase):
         )
         models = list(department_models(include_auto_created=True))
         tables = {m._meta.db_table for m in models}
-        self.assertEqual(len(tables), 25)
+        self.assertEqual(len(tables), 23)
         expected = {
             (m._meta.db_table, f.column, f.remote_field.model._meta.db_table)
             for m in models
@@ -1058,7 +1063,7 @@ class DepartmentContracts(TestCase):
             )
             rows = cur.fetchall()
         self.assertEqual({tuple(row[1:]) for row in rows}, expected)
-        self.assertEqual(len(rows), 48)
+        self.assertEqual(len(rows), 46)
         from psycopg import sql
 
         for constraint, table, column, target in rows:
@@ -1555,7 +1560,7 @@ class DepartmentContracts(TestCase):
             ("catalogs_operationkind", self.op),
             ("catalogs_documentkind", self.dk),
             ("catalogs_organization", self.org),
-            ("catalogs_site", self.site),
+            ("catalogs_department", self.site),
         ):
             for act, args in (("changelist", []), ("add", []), ("change", [obj.pk])):
                 self.assertEqual(

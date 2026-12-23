@@ -6,6 +6,7 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Value
 from django.db.models.functions import Concat, TruncDate
 from django.utils import timezone
 
+from catalogs.scope import descendants
 from documents.access import can_read_document
 from documents.queries import document_match_ids
 
@@ -24,7 +25,7 @@ def work_queryset():
     """Загружает связи, используемые при отображении названия и ответственного."""
     return Work.objects.select_related(
         "assignee", "creator", "direction", "operation_kind"
-    ).prefetch_related("organizations", "sites")
+    ).prefetch_related("organizations", "departments")
 
 
 def related_works(document):
@@ -45,8 +46,8 @@ def work_search(qs, term, include_documents):
     organizations = Work.organizations.through.objects.filter(
         work_id=OuterRef("pk"), organization__name__icontains=term
     )
-    sites = Work.sites.through.objects.filter(
-        work_id=OuterRef("pk"), site__name__icontains=term
+    departments = Work.departments.through.objects.filter(
+        work_id=OuterRef("pk"), department__name__icontains=term
     )
     history = WorkEntry.objects.filter(work_id=OuterRef("pk"), text__icontains=term)
     qs = qs.alias(heading=Concat("operation_kind__name", Value(" "), "direction__name"))
@@ -56,7 +57,7 @@ def work_search(qs, term, include_documents):
         | Q(operation_kind__name__icontains=term)
         | Q(description__icontains=term)
         | Q(Exists(organizations))
-        | Q(Exists(sites)),
+        | Q(Exists(departments)),
         history_match=Exists(history),
     )
     matches = Q(direct_match=True) | Q(history_match=True)
@@ -85,8 +86,12 @@ def work_filters(qs, data, user):
             qs = qs.filter(**{field: data[field]})
     if data.get("organization"):
         qs = qs.filter(organizations=data["organization"])
-    if data.get("site"):
-        qs = qs.filter(sites=data["site"])
+    if data.get("department"):
+        qs = qs.filter(
+            departments__in=descendants(
+                data["department"].pk, exact=data.get("department_exact", False)
+            )
+        )
     if data.get("period_start"):
         qs = qs.filter(period_end__gte=data["period_start"])
     if data.get("period_end"):
@@ -217,7 +222,7 @@ def control_data(filters, now, selected):
     overdue_works = (
         opened.filter(due_date__lt=today)
         .select_related("assignee", "direction", "operation_kind")
-        .prefetch_related("organizations", "sites")
+        .prefetch_related("organizations", "departments")
         .order_by("due_date", "pk")[:10]
         if work_counts["overdue"]
         else []

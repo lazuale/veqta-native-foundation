@@ -10,7 +10,13 @@ from django.test.utils import CaptureQueriesContext
 
 from activity.models import Purpose, Work, WorkDocument, WorkEntry, WorkKind, WorkStatus
 from activity.queries import related_works, work_queryset
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization, Site
+from catalogs.models import (
+    Department,
+    Direction,
+    DocumentKind,
+    OperationKind,
+    Organization,
+)
 from documents.models import Document, DocumentEntry, DocumentKindOfEntry
 
 from .test_workflows import REGULAR, actor, route
@@ -24,7 +30,7 @@ class ReverseLinkTests(TestCase):
         cls.operation = OperationKind.objects.create(code="rl", name="Сверка")
         cls.kind = DocumentKind.objects.create(code="rl", name="СЗ")
         cls.org = Organization.objects.create(name="Организация")
-        cls.site = Site.objects.create(name="Участок")
+        cls.site = Department.objects.create(name="Участок")
         cls.doc = cls.document("original")
         cls.other = cls.document("other")
         cls.revision = cls.document("revision", supersedes=cls.doc)
@@ -80,7 +86,7 @@ class ReverseLinkTests(TestCase):
             **kwargs,
         )
         work.organizations.add(cls.org)
-        work.sites.add(cls.site)
+        work.departments.add(cls.site)
         return work
 
     @staticmethod

@@ -2,11 +2,12 @@
 {% block content %}
 <p><a href="{% url 'admin:catalogs_catalogimport_changelist' %}">История импорта</a></p>
 {% if report %}
+<p>Структура: {{ report.projection.direct_departments }} используемых, {{ report.projection.parent_only }} предков, {{ report.projection.excluded_departments }} вне проекции. Фактические пары: {{ report.projection.organization_department_pairs }}.</p>
 <table>
-<thead><tr><th>Справочник</th><th>Новые</th><th>Существующие</th><th>Изменённые</th><th>Отсутствуют</th></tr></thead>
-<tbody>{% for name, stats in report.items %}
-<tr><th>{{ name }}</th><td>{{ stats.new }}</td><td>{{ stats.existing }}</td><td>{{ stats.changed }}</td><td>{{ stats.missing }}</td></tr>
-{% endfor %}</tbody>
+<thead><tr><th>Справочник</th><th>Новые</th><th>Существующие</th><th>Изменённые</th><th>Отсутствуют</th><th>Вне текущей проекции</th></tr></thead>
+<tbody>{% for name, stats in report.items %}{% if name != "projection" %}
+<tr><th>{{ name }}</th><td>{{ stats.new }}</td><td>{{ stats.existing }}</td><td>{{ stats.changed }}</td><td>{{ stats.missing }}</td><td>{{ stats.outside_scope|default_if_none:"" }}</td></tr>
+{% endif %}{% endfor %}</tbody>
 </table>
 <p>Отсутствующие записи не удаляются и не деактивируются. Для подтверждения повторно выберите те же четыре файла; подтверждение действует 15 минут.</p>
 {% endif %}
