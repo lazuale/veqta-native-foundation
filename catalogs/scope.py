@@ -56,24 +56,3 @@ def used_tree_ids(direct_ids):
             required.add(department)
             department = parents.get(department)
     return required
-
-
-def department_labels():
-    """Путь для поиска по иерархии без запросов на каждый вариант."""
-    rows = {
-        pk: (name, parent)
-        for pk, name, parent in Department.objects.values_list(
-            "pk", "name", "parent_id"
-        )
-    }
-    labels = {}
-    for pk in rows:
-        names = []
-        seen = set()
-        node = pk
-        while node in rows and node not in seen:
-            seen.add(node)
-            name, node = rows[node]
-            names.append(name)
-        labels[pk] = " / ".join(reversed(names))
-    return labels
