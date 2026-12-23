@@ -113,7 +113,7 @@ class RecordNumberTests(TestCase):
             self.assertEqual(
                 list(Document.objects.filter(document_match(query))), [self.doc]
             )
-            self.assertEqual(list(document_match_ids(query)), [self.doc.pk])
+            self.assertEqual(list(document_match_ids(query)), [{"pk": self.doc.pk}])
         self.assertIn(
             self.doc, Document.objects.filter(document_match(str(self.doc.pk)))
         )
