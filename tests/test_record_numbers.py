@@ -117,9 +117,7 @@ class RecordNumberTests(TestCase):
         self.assertIn(
             self.doc, Document.objects.filter(document_match(str(self.doc.pk)))
         )
-        self.assertFalse(
-            Document.objects.filter(document_match("Работа № 1")).exists()
-        )
+        self.assertFalse(Document.objects.filter(document_match("Работа № 1")).exists())
         self.assertEqual(
             list(Document.objects.filter(document_match("Внешний-123"))), [self.doc]
         )
@@ -144,7 +142,8 @@ class RecordNumberTests(TestCase):
             self.client.get(route("work_detail", self.work.pk)), self.work.record_label
         )
         self.assertContains(
-            self.client.get(route("document_detail", self.doc.pk)), self.doc.record_label
+            self.client.get(route("document_detail", self.doc.pk)),
+            self.doc.record_label,
         )
         response = self.client.get(
             route("document_list"),
@@ -167,9 +166,7 @@ class RecordNumberTests(TestCase):
         ):
             self.assertEqual(
                 list(
-                    registry_queryset(
-                        {"organization": None, "status": "", "q": query}
-                    )
+                    registry_queryset({"organization": None, "status": "", "q": query})
                 ),
                 [self.ppe],
             )
