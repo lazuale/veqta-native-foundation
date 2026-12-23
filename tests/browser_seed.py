@@ -81,10 +81,16 @@ for i, (direction, operation, organization, priority, delta) in enumerate(
     org, _ = Organization.objects.get_or_create(name=organization)
     row.organizations.add(org)
 work.organizations.add(Organization.objects.get(name="Организация А"))
-for name in ("Участок 1", "Участок 2"):
+for name, organization in (
+    ("Участок 1", "Организация А"),
+    ("Участок 2", "Организация Б"),
+    ("Участок 3", "Организация В"),
+):
     department = Department.objects.create(name=name)
     Equipment.objects.create(
-        name="Synthetic", organization=work.organizations.first(), department=department
+        name="Synthetic",
+        organization=Organization.objects.get(name=organization),
+        department=department,
     )
     if name == "Участок 1":
         work.departments.add(department)
