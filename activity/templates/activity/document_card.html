@@ -6,6 +6,7 @@
         {% include "components/page_back.html" with back_label="Документы" %}
       {% endif %}
       {% include "components/page_title.html" with heading=document.display_name %}
+      <div class="small text-body-secondary">{{ document.record_label }}</div>
     </header>
     <section class="card mb-3">
       <div class="card-body">
@@ -104,12 +105,12 @@
             <div class="card-body" id="document-revisions">
               {% if document.supersedes %}
                 <p class="mb-2">
-                  Предыдущая: <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'documents:document_detail' document.supersedes.pk %}?return={{ back|urlencode }}">{{ document.supersedes.display_name }}</a>
+                  Предыдущая: <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'documents:document_detail' document.supersedes.pk %}?return={{ back|urlencode }}">{{ document.supersedes.numbered_name }}</a>
                 </p>
               {% endif %}
               {% for revision in revisions %}
                 <p class="mb-2">
-                  Новая: <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'documents:document_detail' revision.pk %}?return={{ back|urlencode }}">{{ revision.display_name }}</a>
+                  Новая: <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'documents:document_detail' revision.pk %}?return={{ back|urlencode }}">{{ revision.numbered_name }}</a>
                 </p>
               {% endfor %}
               {% include "activity/card_pagination.html" with section=revisions label="Редакции" section_id="document-revisions" card_id="document-card" %}
@@ -128,7 +129,7 @@
                 <div class="py-1">
                   <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'activity:work_detail' work.pk %}?return={{ back|urlencode }}">
                     {% include "components/icon.html" with name="clipboard-list" only %}
-                   {{ work.display_name }}</a>
+                   {{ work.numbered_name }}</a>
                 </div>
               {% empty %}
                 <p class="text-body-secondary small mb-0">

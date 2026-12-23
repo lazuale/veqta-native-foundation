@@ -37,7 +37,7 @@
                maxlength="200"
                value="{{ picker.query }}"
                aria-label="Поиск: {{ field.label }}"
-               placeholder="Номер, имя файла, организация…"
+               placeholder="№ VEQTA, номер оригинала, имя файла…"
                hx-get="{{ request.path }}?_picker={{ field.name }}"
                hx-trigger="input changed delay:350ms"
                hx-include="#{{ field.auto_id }}_choices .picker-options"

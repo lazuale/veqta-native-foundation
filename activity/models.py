@@ -161,8 +161,16 @@ class Work(models.Model):
             registry=True,
         )
 
+    @property
+    def record_label(self):
+        return f"Работа № {self.pk}"
+
+    @property
+    def numbered_name(self):
+        return f"{self.record_label} · {self.display_name}"
+
     def __str__(self):
-        return self.display_name
+        return self.numbered_name if self.pk else self.display_name
 
 
 class Request(models.Model):

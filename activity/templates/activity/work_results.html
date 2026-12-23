@@ -150,6 +150,7 @@
             {% for work in page %}
               <tr>
                 <td>
+                  <div class="small text-body-secondary">{{ work.record_label }}</div>
                   <a class="record-link" href="{% url 'activity:work_detail' work.pk %}?return={{ return_url|urlencode }}">{{ work.registry_name }}</a>
                   {% if work.period_start and work.period_end %}
                     <div class="small text-body-secondary">

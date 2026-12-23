@@ -83,6 +83,11 @@ async function main() {
       document.querySelector("#workwear-results input[name=q]")?.value === String(id),
       seed.request_id
     );
+    await page.locator("#workwear-results input[name=q]").fill("Заявка № "+seed.request_id);
+    await page.waitForFunction(id =>
+      new URL(location.href).searchParams.get("q") === "Заявка № "+id &&
+      document.querySelectorAll("#workwear-results tbody tr").length === 1, seed.request_id);
+    console.log("PASS A09 explicit PPE request number");
     await page.screenshot({path: path.join(evidence, "workwear-registry-1366.png")});
     await page.getByRole("link", {name: "№ " + seed.request_id, exact: true}).click();
     await page.getByRole("link", {name: "Добавить сотрудников", exact: true}).click();

@@ -9,12 +9,12 @@
       {% include "components/page_title.html" with heading=title %}
       {% if work %}
         <p class="text-body-secondary mb-0 mt-1">
-          {{ work.display_name }}
+          {{ work.numbered_name }}
         </p>
       {% endif %}
       {% if document %}
         <p class="text-body-secondary mb-0 mt-1">
-          {{ document.display_name }}
+          {{ document.numbered_name }}
         </p>
       {% endif %}
     </header>

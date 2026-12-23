@@ -437,7 +437,7 @@ class WorkFilter(FilterForm):
         widget=forms.TextInput(
             attrs={
                 "type": "search",
-                "placeholder": "Поиск по названию, организации, подразделению",
+                "placeholder": "№ работы, название, организация, подразделение",
                 "class": "form-control border-start-0",
             }
         ),

@@ -103,9 +103,18 @@ async function main() {
         if (name === "control") await checkCharts();
         if (name === "works") assert.equal(await page.evaluate(() => typeof window.Chart), "undefined");
         if (name === "card") {
+          assert.ok(await page.getByText("Работа № "+seed.work,{exact:true}).isVisible());
           assert.ok(await page.getByRole("heading", {name: "Ожидаемые ответы"}).isVisible());
           assert.ok(await page.getByRole("heading", {name: "Хронология"}).isVisible());
           assert.ok(await page.getByRole("link", {name: "Записать действие"}).isVisible());
+        }
+        if (name === "document-card") {
+          assert.ok(await page.getByText("Документ № "+seed.latest,{exact:true}).isVisible());
+        }
+        if (name === "works" || name === "documents") {
+          const label = name === "works" ? "Работа № " : "Документ № ";
+          const rows = await page.locator(".registry-table tbody tr").allTextContents();
+          assert.ok(rows.length > 0 && rows.every(row => row.includes(label)));
         }
         const layout = await page.evaluate(() => {
           const main = document.querySelector("#main");
@@ -196,6 +205,21 @@ async function main() {
     assert.equal(await page.locator(".app-navbar").count(),1);
     console.log("PASS HTMX pagination and browser back");
 
+    for (const [url, label, id, results] of [
+      ["/works/?scope=all", "Работа", seed.work, "#work-results"],
+      ["/documents/", "Документ", seed.old, "#document-results"],
+    ]) {
+      await go(url);
+      const query = label+" № "+id;
+      await page.locator("#id_q").fill(query);
+      await page.waitForFunction(({query, results}) =>
+        new URL(location.href).searchParams.get("q") === query &&
+        document.querySelectorAll(results+" tbody tr").length === 1 &&
+        document.querySelector(results+" tbody").textContent.includes(query),
+        {query, results});
+      await page.screenshot({path:path.join(evidence,"a09-"+(label==="Работа"?"work":"document")+"-search.png")});
+    }
+    console.log("PASS A09 exact numbered registry searches over HTMX");
     await go("/documents/");
     await page.locator("#id_q").fill("CI-000");
     const fragmentResponse = page.waitForResponse(r => r.url().includes("/documents/?") && r.request().headers()["hx-request"] === "true");
@@ -207,12 +231,12 @@ async function main() {
     const picker = `/works/${seed.work}/attach/basis/existing/`;
     await go(picker);
     assert.ok(await page.locator("#id_document option").count() <= 26);
-    await page.locator("[name=document_q]").fill("CI-000");
+    await page.locator("[name=document_q]").fill("Документ № "+seed.old);
     await page.waitForFunction(() => document.querySelectorAll("#id_document option").length === 2);
     await page.locator("#id_document").selectOption(String(seed.old));
     await submit(page.getByRole("button", {name:"Сохранить"}));
     assert.ok(page.url().includes(`/works/${seed.work}/`));
-    assert.ok(await page.getByText("Служебная записка № CI-000",{exact:true}).first().isVisible());
+    assert.ok(await page.getByText("Документ № "+seed.old+" · Служебная записка № CI-000",{exact:true}).first().isVisible());
     console.log("PASS search, select and attach from archive");
 
     await go(`/works/${seed.work}/note/`);

@@ -37,6 +37,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
             "period_end",
             "context_note",
         ]
+        labels = {"number": "Номер оригинала"}
         widgets = {
             "document_date": date_widget(),
             "period_start": date_widget(),
@@ -93,7 +94,7 @@ class DocumentFilter(FilterForm):
         widget=forms.TextInput(
             attrs={
                 "type": "search",
-                "placeholder": "Название, номер или организация",
+                "placeholder": "№ VEQTA, номер документа, название, организация",
                 "class": "form-control border-start-0",
             }
         ),
@@ -114,7 +115,7 @@ class DocumentFilter(FilterForm):
         empty_label="Все виды",
         required=False,
     )
-    number = forms.CharField(label="Номер", required=False, max_length=255)
+    number = forms.CharField(label="Номер оригинала", required=False, max_length=255)
     document_date = forms.DateField(
         label="Дата документа", required=False, widget=date_widget()
     )

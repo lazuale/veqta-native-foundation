@@ -11,12 +11,12 @@
 <div class="{% if shell == 'action-modal' %}modal-body{% else %}offcanvas-body{% endif %}">
   {% if work %}
     <p class="small text-body-secondary mb-3">
-      {{ work.display_name }}
+      {{ work.numbered_name }}
     </p>
   {% endif %}
   {% if document %}
     <p class="small text-body-secondary mb-3">
-      {{ document.display_name }}
+      {{ document.numbered_name }}
     </p>
   {% endif %}
   {% include "components/form_body.html" %}

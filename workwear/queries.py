@@ -6,6 +6,7 @@ from django.db.models import Count, Max, Q
 from django.utils import timezone
 
 from catalogs.models import Employee, current_employees
+from shared.record_numbers import parse_record_number
 
 from .models import WorkwearLine, WorkwearRequest
 
@@ -120,8 +121,13 @@ def registry_queryset(data):
                 | Q(employee__personnel_number__icontains=q)
             ).values("request_id")
             condition = Q(pk__in=matching_lines)
-            if q.isdecimal() and len(q) < 19:
-                condition |= Q(pk=int(q))
+            parsed = parse_record_number(q)
+            if parsed is not None:
+                kind, pk = parsed
+                if kind is None:
+                    condition |= Q(pk=pk)
+                else:
+                    condition = Q(pk=pk if kind in ("", "заявка") else 0)
             requests = requests.filter(condition)
     else:
         requests = requests.none()

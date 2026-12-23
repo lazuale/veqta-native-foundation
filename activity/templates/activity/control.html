@@ -82,7 +82,7 @@
               <tbody>
                 {% for work in overdue_works %}
                   <tr>
-                    <td><a class="record-link" href="{% url 'activity:work_detail' work.pk %}">{{ work.registry_name }}</a></td>
+                    <td><a class="record-link" href="{% url 'activity:work_detail' work.pk %}">{{ work.record_label }} · {{ work.registry_name }}</a></td>
                     <td>{% if work.assignee %}{{ work.assignee.get_full_name|default:work.assignee.username }}{% else %}Не назначен{% endif %}</td>
                     <td class="text-danger-emphasis">{{ work.due_date|date:"d.m.Y" }}</td>
                   </tr>
@@ -123,7 +123,7 @@
                       {{ item.subject }}
                       <div class="small text-body-secondary">{{ item.recipient }}</div>
                     </td>
-                    <td><a class="record-link" href="{% url 'activity:work_detail' item.work.pk %}">{{ item.work.registry_name }}</a></td>
+                    <td><a class="record-link" href="{% url 'activity:work_detail' item.work.pk %}">{{ item.work.record_label }} · {{ item.work.registry_name }}</a></td>
                     <td>
                       {{ item.due_date|date:"d.m.Y" }}
                       {% if item.next_check_at %}

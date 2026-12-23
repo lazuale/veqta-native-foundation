@@ -81,8 +81,16 @@ class Document(models.Model):
             self.original_name,
         )
 
+    @property
+    def record_label(self):
+        return f"Документ № {self.pk}"
+
+    @property
+    def numbered_name(self):
+        return f"{self.record_label} · {self.display_name}"
+
     def __str__(self):
-        return self.display_name
+        return self.numbered_name if self.pk else self.display_name
 
 
 class DocumentKindOfEntry(models.TextChoices):

@@ -9,6 +9,7 @@ from django.utils import timezone
 from catalogs.scope import descendants
 from documents.access import can_read_document
 from documents.queries import document_match_ids
+from shared.record_numbers import parse_record_number
 
 from .models import (
     Request,
@@ -43,6 +44,23 @@ def related_works(document):
 
 def work_search(qs, term, include_documents):
     """Поиск по реквизитам и независимым связям через EXISTS."""
+    parsed = parse_record_number(term)
+    if parsed is not None and parsed[0] is not None:
+        kind, pk = parsed
+        if kind in ("", "работа"):
+            return qs.filter(pk=pk).annotate(direct_match=Value(True))
+        if kind != "документ" or not include_documents:
+            return qs.none()
+        # Явный номер документа ищет только разрешённые связи с оригиналом.
+        docs = document_match_ids(term)
+        attached = WorkDocument.objects.filter(
+            work_id=OuterRef("pk"), document_id__in=docs
+        )
+        recorded = WorkEntry.objects.filter(work_id=OuterRef("pk"), documents__in=docs)
+        return qs.filter(Q(Exists(attached)) | Q(Exists(recorded))).annotate(
+            document_match=Value(True)
+        )
+    number_match = Q(pk=parsed[1]) if parsed is not None else Q()
     organizations = Work.organizations.through.objects.filter(
         work_id=OuterRef("pk"), organization__name__icontains=term
     )
@@ -52,7 +70,8 @@ def work_search(qs, term, include_documents):
     history = WorkEntry.objects.filter(work_id=OuterRef("pk"), text__icontains=term)
     qs = qs.alias(heading=Concat("operation_kind__name", Value(" "), "direction__name"))
     qs = qs.annotate(
-        direct_match=Q(heading__icontains=term)
+        direct_match=number_match
+        | Q(heading__icontains=term)
         | Q(direction__name__icontains=term)
         | Q(operation_kind__name__icontains=term)
         | Q(description__icontains=term)
