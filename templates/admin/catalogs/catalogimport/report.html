@@ -1,10 +1,10 @@
 {% if report_rows %}
 <div class="module" style="max-width: 1050px">
   <table style="width: 100%">
-    <thead><tr><th>Справочник</th><th>Новые</th><th>Изменено</th><th>Без изменений</th><th>Нет в выгрузке</th></tr></thead>
+    <thead><tr><th>Справочник</th><th>В выгрузке</th><th>Новые</th><th>Изменено</th><th>Без изменений</th><th>Нет в выгрузке</th></tr></thead>
     <tbody>
     {% for row in report_rows %}
-      <tr><th scope="row">{{ row.label }}</th><td>{{ row.stats.new|default_if_none:"—" }}</td><td>{{ row.stats.changed|default_if_none:"—" }}</td><td>{{ row.stats.unchanged|default_if_none:"—" }}</td><td>{{ row.stats.missing|default_if_none:"—" }}</td></tr>
+      <tr><th scope="row">{{ row.label }}</th><td>{{ row.total|default_if_none:"—" }}</td><td>{{ row.stats.new|default_if_none:"—" }}</td><td>{{ row.stats.changed|default_if_none:"—" }}</td><td>{{ row.stats.unchanged|default_if_none:"—" }}</td><td>{{ row.stats.missing|default_if_none:"—" }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

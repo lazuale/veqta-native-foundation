@@ -125,9 +125,7 @@ class CatalogTests(TestCase):
             f"{self.root};{self.org2};Вторая".encode(),
         )
         package = imports.parse_files(files)
-        self.assertEqual(
-            set(package["organizations"]), {str(self.org), str(self.org2)}
-        )
+        self.assertEqual(set(package["organizations"]), {str(self.org), str(self.org2)})
         imports.accept(package, self.today, apply=True)
         self.assertEqual(Organization.objects.count(), 2)
 

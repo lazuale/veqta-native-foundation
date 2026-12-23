@@ -150,9 +150,9 @@ class DepartmentOrganizationFilter(SimpleFilter):
     def lookups(self, request, model_admin):
         return [
             (str(pk), name)
-            for pk, name in current_organizations().order_by("name").values_list(
-                "pk", "name"
-            )
+            for pk, name in current_organizations()
+            .order_by("name")
+            .values_list("pk", "name")
         ]
 
     def queryset(self, request, queryset):
@@ -300,10 +300,10 @@ class EmployeeAdmin(LockedCatalogAdmin):
 
 class ImportForm(forms.Form):
     source_date = forms.DateField(label="Дата выгрузки", initial=timezone.localdate)
-    positions = forms.FileField(label="Positions.csv")
-    units = forms.FileField(label="Units.csv")
-    employees = forms.FileField(label="Employees.csv")
-    equipment = forms.FileField(label="Equipment.csv")
+    positions = forms.FileField(label="Должности (Positions.csv)")
+    units = forms.FileField(label="Подразделения (Units.csv)")
+    employees = forms.FileField(label="Сотрудники (Employees.csv)")
+    equipment = forms.FileField(label="Техника (Equipment.csv)")
 
     def package(self):
         files = {}
@@ -328,6 +328,11 @@ def report_rows(report):
     return [
         {
             "label": label,
+            "total": (
+                report[key]["new"] + report[key]["existing"]
+                if "new" in report[key] and "existing" in report[key]
+                else None
+            ),
             "stats": {
                 field: report[key].get(field)
                 for field in ("new", "changed", "unchanged", "missing")
