@@ -18,13 +18,24 @@
     summary.textContent = file ? "К сохранению: " + file.name : draft ? "Оригинал: заполнены реквизиты" : "";
     clear.hidden = !draft && !section.querySelector("[data-upload-error]");
   }
+  // Буквальный поиск по словам: ё/е равнозначны, но й/и и латиница/кириллица различны.
+  const normalizeLabel = text => text.toLocaleLowerCase("ru").replaceAll("ё", "е");
+  function catalogScore(query) {
+    const tokens = normalizeLabel(query).trim().split(/\s+/).filter(Boolean);
+    return option => {
+      const label = normalizeLabel(option.text);
+      return tokens.every(token => label.includes(token)) ? 1 : 0;
+    };
+  }
   // Только справочники; архив использует действующий серверный поиск.
   function enhanceSelect(select) {
     if (!window.TomSelect || select.tomselect || select.disabled ||
-        (!select.multiple && select.options.length < 9)) return;
+        (select.dataset.searchableSelect !== "always" && !select.multiple && select.options.length < 9)) return;
     new TomSelect(select, {
       create: false,
       maxOptions: null,
+      diacritics: false,
+      score: catalogScore,
       allowEmptyOption: true,
       hideSelected: !select.multiple,
       placeholder: select.multiple ? "Выберите значения" : undefined,

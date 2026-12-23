@@ -282,6 +282,9 @@ async function main() {
     // Tom Select меняет исходный select; Django получает те же первичные ключи.
     const single = page.locator("#id_operation_kind + .ts-wrapper");
     await single.locator(".ts-control").click();
+    await single.locator(".dropdown-input").fill("МАЙ");
+    await single.locator(".ts-dropdown [data-selectable]").filter({hasText:"Май — контроль"}).waitFor();
+    assert.equal(await single.locator(".ts-dropdown [data-selectable]").count(),1);
     await single.locator(".dropdown-input").fill("Исправление");
     await page.waitForFunction(()=>document.querySelectorAll("#id_operation_kind + .ts-wrapper .ts-dropdown [data-selectable]").length===1);
     await single.locator(".ts-dropdown [data-selectable]").filter({hasText:"Исправление"}).click();
@@ -541,6 +544,20 @@ async function main() {
 
 
     await go("/documents/new/");
+    // A08: тот же справочный компонент в отдельной форме архива.
+    const docDepartments = page.locator("#id_departments + .ts-wrapper");
+    await docDepartments.locator(".ts-control").click();
+    await docDepartments.locator(".dropdown-input").fill("несуществующий участок");
+    await docDepartments.getByText("Ничего не найдено", {exact:true}).waitFor();
+    await docDepartments.locator(".dropdown-input").fill("УЧАСТОК 1");
+    const documentDepartment = docDepartments.locator(".ts-dropdown [data-selectable]").filter({hasText:"Участок 1"});
+    await documentDepartment.waitFor();
+    const departmentValue = await documentDepartment.getAttribute("data-value");
+    await documentDepartment.click();
+    assert.equal(await page.locator("#id_departments").inputValue(), departmentValue);
+    await page.keyboard.press("Escape");
+    await docDepartments.locator(".clear-button").click();
+    console.log("PASS A08: archive department picker Cyrillic, no-results and native selected ID");
     await page.locator("#id_direction").selectOption(String(seed.direction));
     await page.locator("#id_document_kind").selectOption(String(seed.kind));
     await page.locator("#id_number").fill("CI-BROWSER-ORIGINAL");

@@ -37,7 +37,11 @@ organization = Organization.objects.create(
     name="Синтетическая организация СИЗ", external_id="workwear-ci"
 )
 position = Position.objects.create(name="Водитель")
-department = Department.objects.create(name="Учебный участок")
+group_root = Department.objects.create(name="Орёл — учебное управление")
+department = Department.objects.create(name="Учебный участок", parent=group_root)
+group_leaf = Department.objects.create(name="Учебный цех", parent=department)
+other_department = Department.objects.create(name="Отдельная учебная служба")
+mechanic = Position.objects.create(name="Слесарь-механик")
 batch = CatalogImport.objects.create(
     source_date=timezone.localdate(), employee_count=503
 )
@@ -49,8 +53,8 @@ for index, name in enumerate(
         employee_guid=uuid4(),
         personnel_number=f"SYN00{index}",
         full_name=name,
-        position=position,
-        department=department,
+        position=mechanic if index == 2 else position,
+        department=(department, group_leaf, other_department)[index - 1],
         last_seen_import=batch,
     )
 for code, name in (("TEST_HELMET", "Каска (тест)"), ("TEST_SUIT", "Костюм (тест)")):
@@ -85,7 +89,14 @@ mass_requests = {
     for count in (50, 100, 500)
 }
 Path(os.environ["EVIDENCE"], "workwear-browser-fixture.json").write_text(
-    json.dumps({"request_id": request.pk, "mass_requests": mass_requests}),
+    json.dumps(
+        {
+            "request_id": request.pk,
+            "mass_requests": mass_requests,
+            "group_root": group_root.pk,
+            "mechanic": mechanic.pk,
+        }
+    ),
     encoding="utf-8",
 )
 

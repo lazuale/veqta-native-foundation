@@ -275,6 +275,77 @@ class WorkwearTests(TestCase):
         )
         self.assertContains(response, "Однозначно найдено: 2")
 
+    def test_group_department_tree_and_organization_boundary(self):
+        root = Department.objects.create(name="Головное подразделение")
+        branch = Department.objects.create(name="Филиал", parent=root)
+        leaf = Department.objects.create(name="Цех", parent=branch)
+        other_branch = Department.objects.create(name="Чужой филиал", parent=root)
+        unused = Department.objects.create(name="Без сотрудников", parent=root)
+        Employee.objects.filter(pk=self.employee.pk).update(department=leaf)
+        Employee.objects.filter(pk=self.second.pk).update(department=branch)
+        Employee.objects.filter(pk=self.outsider.pk).update(department=other_branch)
+        inactive = Employee.objects.create(
+            organization=self.org,
+            personnel_number="004",
+            full_name="Неактивный",
+            department=unused,
+            is_active=False,
+        )
+        endpoint = url("preview", self.req.pk)
+        form = self.client.get(endpoint).context["selection"]
+        self.assertEqual(
+            {value for value, _ in form.fields["department"].choices},
+            {"", str(root.pk), str(branch.pk), str(leaf.pk)},
+        )
+        for department, position, expected in (
+            (root, "", {self.employee.pk, self.second.pk}),
+            (branch, "", {self.employee.pk, self.second.pk}),
+            (leaf, "", {self.employee.pk}),
+            (root, self.employee.position_id, {self.employee.pk}),
+        ):
+            response = self.client.post(
+                endpoint,
+                {
+                    "group": "on",
+                    "department": department.pk,
+                    "position": position,
+                    "items": [self.item.pk],
+                },
+            )
+            self.assertFalse(response.context["selection"].errors)
+            self.assertEqual(response.context["selected_count"], len(expected))
+            self.assertEqual(
+                set(
+                    map(int, response.context["add"].initial["employee_ids"].split(","))
+                ),
+                expected,
+            )
+        for department in (other_branch, inactive.department):
+            response = self.client.post(
+                endpoint, {"group": "on", "department": department.pk}
+            )
+            self.assertIn("department", response.context["selection"].errors)
+        self.assertFalse(self.req.lines.exists())
+
+    def test_search_by_cyrillic_name_parts_in_any_order(self):
+        Employee.objects.filter(pk=self.employee.pk).update(
+            full_name="Петров  Пётр Петрович"
+        )
+        Employee.objects.filter(pk=self.outsider.pk).update(
+            full_name="Петров Пётр Петрович"
+        )
+        endpoint = url("employee_options", self.req.pk)
+        for query in ("ПЕТР", "петров   ПЁТР", "петрович пётр", "001"):
+            with self.subTest(query=query):
+                rows = self.client.get(endpoint, {"q": query}).json()["results"]
+                self.assertEqual(
+                    [row["value"] for row in rows], [str(self.employee.pk)]
+                )
+        self.assertEqual(
+            self.client.get(endpoint, {"q": "несуществующий"}).json()["results"],
+            [],
+        )
+
     def test_search_is_scoped(self):
         result = self.client.get(
             url("employee_options", self.req.pk), {"q": "00"}

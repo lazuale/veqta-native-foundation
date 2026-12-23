@@ -56,12 +56,60 @@ async function main() {
     await page.getByRole("link", {name: "Добавить сотрудников", exact: true}).click();
     await page.locator("#workwear-preview").waitFor();
     await page.waitForFunction(() => !!document.querySelector("#workwear-employees")?.tomselect);
+    // A08: проверяем реальный ввод в оба коротких справочника, включая родителя.
+    await page.getByRole("button", {name:"Подобрать по группе"}).click();
+    const department = page.locator("#pick_department + .ts-wrapper");
+    await department.locator(".ts-control").click();
+    await department.locator(".dropdown-input").fill("ОРЕЛ");
+    const departmentRows = department.locator(".ts-dropdown [data-selectable]");
+    await departmentRows.filter({hasText:"Орёл — учебное управление"}).waitFor();
+    assert.equal(await departmentRows.count(), 1);
+    await departmentRows.first().click();
+    assert.equal(await page.locator("#pick_department").inputValue(), String(seed.group_root));
+    await page.locator("input[name=group]").check();
+    await page.getByText("Однозначно найдено: 2", {exact:true}).waitFor();
+    const position = page.locator("#pick_position + .ts-wrapper");
+    await position.locator(".ts-control").click();
+    await position.locator(".dropdown-input").fill("не существует");
+    await position.getByText("Ничего не найдено", {exact:true}).waitFor();
+    await position.locator(".dropdown-input").fill("МЕХАН");
+    await position.locator(".ts-dropdown [data-selectable]").filter({hasText:"Слесарь-механик"}).click();
+    assert.equal(await page.locator("#pick_position").inputValue(), String(seed.mechanic));
+    await page.getByText("Однозначно найдено: 1", {exact:true}).waitFor();
+    await page.screenshot({path:path.join(evidence,"a08-group-search-1366.png")});
+    await page.locator("[data-clear-people]").click();
+    await page.getByRole("button", {name:"Подобрать по группе"}).click();
+    console.log("PASS A08: Cyrillic/ё department search, parent subtree, small position picker, combined filters");
     // Ввод через штатный компонент, реальный удалённый поиск, выбранное значение.
     // dropdown_input переносит поле в раскрывающуюся панель. Ждём именно
     // доступного поля ввода, а не только завершения монтирования Tom Select.
     await page.locator("#workwear-employees + .ts-wrapper .ts-control").click();
     const input = page.locator(".ts-dropdown:visible input.dropdown-input");
     await input.waitFor({state: "visible"});
+    // Первый запрос намеренно неуспешен; повтор того же текста должен уйти в сеть.
+    const retryUrl = url => url.pathname === "/workwear/" + seed.request_id + "/employees/" &&
+      url.searchParams.get("q") === "SYN003";
+    await page.route(retryUrl, route => route.fulfill({status:503, body:"unavailable"}), {times:1});
+    await input.fill("SYN003");
+    await page.getByText("Поиск недоступен. Повторите запрос.", {exact:true}).waitFor();
+    await input.fill("");
+    const [retryResponse] = await Promise.all([
+      page.waitForResponse(response => response.url().includes("/employees/?q=SYN003") && response.status() === 200),
+      input.fill("SYN003"),
+    ]);
+    assert.equal((await retryResponse.json()).results.length,1);
+    await page.locator(".ts-dropdown .option").filter({hasText:"Сидоров Сидор Сидорович"}).waitFor();
+    const [nameResponse] = await Promise.all([
+      page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/workwear/" + seed.request_id + "/employees/" &&
+          url.searchParams.get("q") === "ПЕТРОВИЧ ПЕТР";
+      }),
+      input.fill("ПЕТРОВИЧ ПЕТР"),
+    ]);
+    assert.equal(nameResponse.status(), 200);
+    assert.equal((await nameResponse.json()).results.length, 1);
+    await page.locator(".ts-dropdown .option").filter({hasText:"Петров Пётр Петрович"}).waitFor();
     const [searchResponse] = await Promise.all([
       page.waitForResponse(response => {
         const url = new URL(response.url());

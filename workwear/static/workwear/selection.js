@@ -77,7 +77,12 @@
           fetch(url, {credentials: "same-origin"})
             .then(response => { if (!response.ok) throw new Error("Поиск недоступен"); return response.json(); })
             .then(data => { if (error) error.textContent = ""; callback(data.results); })
-            .catch(() => { if (error) error.textContent = "Поиск недоступен. Повторите запрос."; callback(); });
+            .catch(() => {
+              // Ошибочный запрос нельзя считать загруженным: повторный ввод должен обращаться к серверу.
+              delete this.loadedSearches[query];
+              if (error) error.textContent = "Поиск недоступен. Повторите запрос.";
+              callback();
+            });
         },
         onChange: () => { sync(); schedulePreview(select.form); },
         render: {
