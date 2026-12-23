@@ -71,9 +71,7 @@ def document_download(request, pk, preview=False):
         stream = doc.file.open("rb")
     except OSError as error:
         log_original_failure("Open original", error, document_id=doc.pk)
-        return HttpResponse(
-            "Файл недоступен. Обратитесь к администратору.", status=503
-        )
+        return HttpResponse("Файл недоступен. Обратитесь к администратору.", status=503)
     if preview:
         try:
             valid = matches_signature(media_type, stream.read(16))
