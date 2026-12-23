@@ -84,6 +84,8 @@ class ContextOriginalForm(DocumentForm):
 class DocumentFilter(FilterForm):
     """Фильтры реквизитов и даты самого документа, а не момента регистрации."""
 
+    context_model = Document
+
     q = forms.CharField(
         label="Поиск",
         required=False,

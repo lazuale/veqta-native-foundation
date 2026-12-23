@@ -46,7 +46,7 @@ def attachment_page(request, work, back):
     for link in (
         links.filter(document_id__in=list(page))
         .select_related("document__document_kind")
-        .prefetch_related("document__organizations", "document__sites")
+        .prefetch_related("document__organizations", "document__departments")
     ):
         row = grouped.setdefault(
             link.document_id, {"document": link.document, "links": []}

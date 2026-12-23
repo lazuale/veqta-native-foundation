@@ -209,7 +209,7 @@ def control_data(filters, now, selected):
     )
     request_qs = pending.select_related(
         "work__direction", "work__operation_kind", "work__assignee"
-    ).prefetch_related("work__organizations", "work__sites")
+    ).prefetch_related("work__organizations", "work__departments")
     if selected == "overdue":
         request_qs = request_qs.filter(due_date__lt=today)
     elif selected == "today":

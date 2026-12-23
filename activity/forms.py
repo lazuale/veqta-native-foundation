@@ -428,6 +428,8 @@ class CorrectEntryForm(StyledForm, forms.Form):
 class WorkFilter(FilterForm):
     """Фильтры списка работ, включая вычисляемые ожидание и контроль."""
 
+    context_model = Work
+
     q = forms.CharField(
         label="Поиск",
         required=False,

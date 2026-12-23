@@ -7,7 +7,12 @@ from django.db.models import Q
 from shared.forms import StyledForm, date_widget
 
 from .models import Department, Direction, Organization
-from .scope import actual_pairs
+from .scope import (
+    actual_pairs,
+    department_labels,
+    department_organizations,
+    used_tree_ids,
+)
 
 
 def catalog_choices(form, field, model):
@@ -32,7 +37,7 @@ def context_choices(form):
     if "departments" not in form.fields:
         return
     retained = {
-        getattr(value, "pk", value) for value in form.initial.get("departments", [])
+        getattr(value, "pk", value) for value in (form.initial.get("departments") or [])
     }
     organizations = {}
     current_orgs = set()
@@ -42,7 +47,8 @@ def context_choices(form):
         if dept is not None:
             organizations.setdefault(dept, set()).add(org)
     retained_orgs = {
-        getattr(value, "pk", value) for value in form.initial.get("organizations", [])
+        getattr(value, "pk", value)
+        for value in (form.initial.get("organizations") or [])
     }
     form.fields["organizations"].queryset = Organization.objects.filter(
         Q(is_active=True, pk__in=current_orgs) | Q(pk__in=retained_orgs)
@@ -53,6 +59,8 @@ def context_choices(form):
     field.queryset = Department.objects.filter(
         Q(is_active=True, pk__in=organizations) | Q(pk__in=retained)
     ).order_by("name", "pk")
+    labels = department_labels()
+    field.label_from_instance = lambda obj: labels.get(obj.pk, obj.name)
     field.widget.attrs["data-context-organizations"] = json.dumps(
         {
             dept: [org for org in orgs if org is not None]
@@ -100,6 +108,25 @@ class FilterForm(StyledForm, forms.Form):
     period_end = forms.DateField(
         label="Период по", required=False, widget=date_widget()
     )
+
+    context_model = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.context_model is None:
+            return
+        direct = set(department_organizations())
+        direct.update(
+            self.context_model.departments.through.objects.order_by()
+            .values_list("department_id", flat=True)
+            .distinct()
+        )
+        field = self.fields["department"]
+        field.queryset = Department.objects.filter(
+            pk__in=used_tree_ids(direct)
+        ).order_by("name", "pk")
+        labels = department_labels()
+        field.label_from_instance = lambda obj: labels.get(obj.pk, obj.name)
 
     def clean(self):
         data = super().clean()
