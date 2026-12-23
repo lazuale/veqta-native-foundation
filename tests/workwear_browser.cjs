@@ -227,6 +227,7 @@ async function main() {
     assert.equal(await page.locator("[data-new-count]").innerText(), "6");
     for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
+      await page.evaluate(() => window.scrollTo(0, 0));
       await designGeometry(page, "mass", designResults);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), "Горизонтальный скролл " + width);
       await page.screenshot({path: path.join(evidence,"workwear-preview-"+width+".png")});
@@ -272,7 +273,10 @@ async function main() {
     await page.locator("form[data-workwear-selection] select[name=items]").evaluate(select => {
       select.tomselect.setValue([...select.options].map(option => option.value));
     });
-    await page.locator("[data-existing-count]").waitFor();
+    await page.waitForFunction(() => {
+      const target = document.querySelector("#workwear-preview");
+      return !target.inert && target.querySelector("[data-existing-count]")?.textContent.trim() === "2";
+    });
     assert.equal(await page.locator("[data-existing-count]").innerText(), "2");
     assert.equal(await page.locator("[data-new-count]").innerText(), "0");
     assert.ok(await page.getByRole("button", {name: /Добавить позиции:/}).isDisabled());
