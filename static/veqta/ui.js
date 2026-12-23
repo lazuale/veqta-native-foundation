@@ -15,7 +15,7 @@
     const file = section.querySelector("input[type=file]").files[0];
     const draft = [...section.querySelectorAll("input[name],select[name],textarea[name]")].some(input => input.value);
     const clear = section.querySelector("[data-upload-clear]");
-    summary.textContent = file ? "К сохранению: " + file.name : draft ? "Оригинал: заполнены реквизиты" : "";
+    summary.textContent = file ? "К сохранению: " + file.name : draft ? "Реквизиты документа заполнены" : "";
     clear.hidden = !draft && !section.querySelector("[data-upload-error]");
   }
   // Буквальный поиск по словам: ё/е равнозначны, но й/и и латиница/кириллица различны.

@@ -78,7 +78,7 @@ def attachment_upload(request, work_pk, purpose):
                 )
                 messages.warning(
                     request,
-                    "Оригинал зарегистрирован, связь с работой не подтверждена. Проверьте связь перед повтором.",
+                    "Документ сохранён, но его связь с работой не подтверждена. Проверьте работу перед повтором.",
                 )
                 response = redirect(
                     detail_back(
@@ -95,7 +95,7 @@ def attachment_upload(request, work_pk, purpose):
     back = work_back(work, request)
     return form_page(
         request,
-        "Зарегистрировать оригинал",
+        "Зарегистрировать документ",
         form,
         back=back,
         work=work,
@@ -134,7 +134,7 @@ def attachment_create(request, pk, purpose):
         return work_saved(request, work)
     return form_page(
         request,
-        "Выбрать оригинал",
+        "Выбрать документ",
         form,
         work=work,
         back=work_back(work, request),

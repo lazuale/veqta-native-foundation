@@ -39,7 +39,7 @@ async function main() {
       const fixture = JSON.parse(fs.readFileSync(path.join(evidence, "browser-original.json"), "utf8"));
       await go(fixture.url);
       const downloadPromise = page.waitForEvent("download");
-      await page.getByRole("link", {name: "Скачать оригинал"}).click();
+      await page.getByRole("link", {name: "Скачать файл"}).click();
       const download = await downloadPromise;
       assert.deepEqual(fs.readFileSync(await download.path()), original);
       console.log("PASS fresh browser login and byte-identical download after app restart");
@@ -110,6 +110,18 @@ async function main() {
         }
         if (name === "document-card") {
           assert.ok(await page.getByText("Документ № "+seed.latest,{exact:true}).isVisible());
+          assert.ok(await page.getByRole("link",{name:"Скачать файл",exact:true}).isVisible());
+        }
+        if (name === "new-document") {
+          assert.ok(await page.getByRole("heading",{name:"Зарегистрировать документ",exact:true}).isVisible());
+          assert.ok(await page.getByLabel("Номер на документе").isVisible());
+        }
+        if (name === "documents") {
+          assert.ok(await page.getByRole("columnheader",{name:"Дата документа",exact:true}).isVisible());
+          assert.ok(await page.getByRole("columnheader",{name:"Файл",exact:true}).isVisible());
+        }
+        if (name === "picker") {
+          assert.ok(await page.getByRole("heading",{name:"Выбрать документ",exact:true}).isVisible());
         }
         if (name === "works" || name === "documents") {
           const label = name === "works" ? "Работа № " : "Документ № ";
@@ -477,34 +489,34 @@ async function main() {
 
     await page.getByRole("link",{name:"Записать действие"}).click();
     await opened();
-    await panel.locator("#id_text").fill("UI05: оригинал в составе действия");
-    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator("#id_text").fill("UI05: документ в составе действия");
+    await panel.getByRole("button",{name:"Загрузить файл"}).click();
     await panel.locator(".context-original.collapse.show").waitFor();
     await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await panel.locator("#id_new_documents-number").fill("CI-UI05-NOTE");
     const png = fs.readFileSync(path.join(__dirname,"fixtures","context-original.png"));
     await panel.locator("#id_new_documents-file").setInputFiles({name:"ci-context.png",mimeType:"image/png",buffer:png});
-    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.getByRole("button",{name:"Загрузить файл"}).click();
     await panel.locator(".context-original").waitFor({state:"hidden"});
     assert.match(await panel.locator("[data-upload-summary]").innerText(),/ci-context.png/);
     await page.screenshot({path:path.join(evidence,"hidden-upload-draft.png")});
-    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.getByRole("button",{name:"Загрузить файл"}).click();
     await panel.locator(".context-original.collapse.show").waitFor();
-    await panel.getByRole("button",{name:"Убрать оригинал"}).click();
+    await panel.getByRole("button",{name:"Убрать документ"}).click();
     await panel.locator(".context-original").waitFor({state:"hidden"});
     assert.equal(await panel.locator("#id_new_documents-file").evaluate(e=>e.files.length),0);
     assert.equal(await panel.locator("#id_new_documents-document_kind").inputValue(),"");
     assert.equal(await panel.locator("#id_new_documents-number").inputValue(),"");
     assert.equal(await panel.locator("[data-upload-summary]").innerText(),"");
-    await panel.locator("#id_text").fill("Оригинал сброшен, записано только примечание");
+    await panel.locator("#id_text").fill("Документ убран, записано только примечание");
     await panel.getByRole("button",{name:"Сохранить"}).click();
-    await page.getByText("Оригинал сброшен, записано только примечание",{exact:true}).waitFor();
+    await page.getByText("Документ убран, записано только примечание",{exact:true}).waitFor();
     await panel.waitFor({state:"hidden"});
     assert.equal(await page.locator("#work-card").getByRole("link",{name:"CI-UI05-NOTE"}).count(),0);
     await page.getByRole("link",{name:"Записать действие"}).click();
     await opened();
-    await panel.locator("#id_text").fill("UI05: оригинал в составе действия");
-    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.locator("#id_text").fill("UI05: документ в составе действия");
+    await panel.getByRole("button",{name:"Загрузить файл"}).click();
     await panel.locator(".context-original.collapse.show").waitFor();
     await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await panel.locator("#id_new_documents-number").fill("CI-UI05-NOTE");
@@ -536,7 +548,7 @@ async function main() {
     await page.getByRole("link",{name:"Зафиксировать ответ"}).click();
     await opened();
     await panel.locator("#id_assessment").selectOption("partial");
-    await panel.getByRole("button",{name:"Загрузить оригинал"}).click();
+    await panel.getByRole("button",{name:"Загрузить файл"}).click();
     await panel.locator(".context-original.collapse.show").waitFor();
     await panel.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await panel.locator("#id_new_documents-number").fill("CI-UI05-PDF");
@@ -593,7 +605,7 @@ async function main() {
     const url = new URL(page.url()).pathname;
     fs.writeFileSync(path.join(evidence,"browser-original.json"), JSON.stringify({url}));
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("link", {name:"Скачать оригинал"}).click();
+    await page.getByRole("link", {name:"Скачать файл"}).click();
     const download = await downloadPromise;
     assert.deepEqual(fs.readFileSync(await download.path()), original);
     console.log("PASS original registration and byte-identical private download");
@@ -611,7 +623,7 @@ async function main() {
     assert.equal(new URL(nativePage.url()).searchParams.get("q"),"Путевые");
     assert.ok(await nativePage.getByRole("button",{name:"Выйти"}).isVisible());
     await nativePage.goto(root + "/works/" + seed.work + "/note/");
-    await nativePage.locator("#id_text").fill("Обычная отправка формы с оригиналом");
+    await nativePage.locator("#id_text").fill("Обычная отправка формы с документом");
     await nativePage.locator("#id_new_documents-document_kind").selectOption(String(seed.kind));
     await nativePage.locator("#id_new_documents-number").fill("CI-NATIVE-ORIGINAL");
     await nativePage.locator("#id_new_documents-file").setInputFiles(path.join(__dirname,"fixtures","context-original.png"));
@@ -633,7 +645,7 @@ async function main() {
     // Не ждём стабилизации animation frame Playwright при отключённом JavaScript.
     await nativeSubmit.focus();
     await Promise.all([nativePage.waitForNavigation({timeout:15000}),nativePage.keyboard.press("Enter")]);
-    assert.ok(await nativePage.getByText("Обычная отправка формы с оригиналом",{exact:true}).isVisible());
+    assert.ok(await nativePage.getByText("Обычная отправка формы с документом",{exact:true}).isVisible());
     assert.ok(await nativePage.locator("#work-card").getByRole("link",{name:"CI-NATIVE-ORIGINAL"}).first().isVisible());
     await nativePage.close();
     console.log("PASS native GET and contextual multipart POST without JavaScript");

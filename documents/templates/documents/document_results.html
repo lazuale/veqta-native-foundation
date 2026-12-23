@@ -88,7 +88,7 @@
                 Документ
               </th>
               <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
-                Дата оригинала
+                Дата документа
               </th>
               <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
                 Регистрация
@@ -97,7 +97,7 @@
                 Редакция
               </th>
               <th scope="col" class="small text-body-secondary text-nowrap bg-table-heading">
-                Оригинал
+                Файл
               </th>
             </tr>
           </thead>
@@ -133,7 +133,7 @@
                 <td>
                   <div class="d-flex align-items-center flex-wrap gap-1">
                     {% include "documents/preview_link.html" with original=doc compact=True icon_only=True %}
-                    <a class="btn btn-text btn-sm w-34px p-0 d-inline-grid align-items-center" href="{% url 'documents:document_download' doc.pk %}" aria-label="Скачать {{ doc.display_name }}" title="Скачать оригинал">
+                    <a class="btn btn-text btn-sm w-34px p-0 d-inline-grid align-items-center" href="{% url 'documents:document_download' doc.pk %}" aria-label="Скачать {{ doc.display_name }}" title="Скачать файл">
                       {% include "components/icon.html" with name="download" only %}
                     </a>
                   </div>
