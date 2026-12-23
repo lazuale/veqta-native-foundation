@@ -227,7 +227,7 @@ async function main() {
     assert.equal(await adminPage.locator("input[type=file]").evaluateAll(
       inputs => inputs.filter(input => input.files.length===1).length
     ),4);
-    await adminPage.screenshot({path:path.join(evidence,"catalog-import-preview-1366.png")});
+    await adminPage.screenshot({path:path.join(evidence,"catalog-import-preview-1366.png"),fullPage:true});
     await adminPage.locator("#id_equipment").setInputFiles({
       name:"equipment.csv",mimeType:"text/csv",buffer:Buffer.from(csv.equipment)
     });
@@ -238,7 +238,7 @@ async function main() {
     await adminPage.locator("#result_list tbody tr").first().locator("th a").click();
     await adminPage.getByRole("heading",{name:"Итоги импорта",exact:true}).waitFor();
     assert.equal(await adminPage.getByRole("link",{name:"История",exact:true}).count(),0);
-    await adminPage.screenshot({path:path.join(evidence,"catalog-import-protocol-1366.png")});
+    await adminPage.screenshot({path:path.join(evidence,"catalog-import-protocol-1366.png"),fullPage:true});
     await adminPage.close();
     console.log("PASS: импорт CSV, проверка без сброса файлов, аннулирование подтверждения, приём и протокол");
     assert.equal(designResults.length, 16);
