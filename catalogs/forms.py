@@ -46,10 +46,21 @@ def classification_choices(form, *, filtering=False):
         catalog_choices(form, "operation_kind", OperationKind)
     operation = form.fields["operation_kind"]
     operation.required = False
-    operations = list(operation.queryset.values_list("pk", "code", "direction_id"))
-    directions = list(
-        form.fields["direction"].queryset.values_list("pk", "code", "allows_direct")
-    )
+    direction = form.fields["direction"]
+    # One catalog read supplies both native select choices and parent metadata.
+    # ModelChoiceField keeps its queryset for validating submitted IDs.
+    operation_rows = list(operation.queryset)
+    direction_rows = list(direction.queryset)
+    for field, rows in ((operation, operation_rows), (direction, direction_rows)):
+        field.choices = [
+            *([("", field.empty_label)] if field.empty_label is not None else []),
+            *(
+                (field.prepare_value(row), field.label_from_instance(row))
+                for row in rows
+            ),
+        ]
+    operations = [(row.pk, row.code, row.direction_id) for row in operation_rows]
+    directions = [(row.pk, row.code, row.allows_direct) for row in direction_rows]
     if not filtering:
         operation.widget.attrs["data-card-codes"] = json.dumps(
             {pk: code for pk, code, _ in operations}
