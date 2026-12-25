@@ -9,12 +9,14 @@ from django.db import close_old_connections, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.utils import timezone
 
+from activity.history_display import change_lines
 from activity.models import Priority, Purpose, Request, Work, WorkStatus
-from activity.view_helpers import change_lines
 from catalogs.models import (
+    Department,
     Direction,
     DocumentKind,
     Employee,
+    Equipment,
     OperationKind,
     Organization,
 )
@@ -383,3 +385,66 @@ class HistoryBatch(TestCase):
         with self.assertNumQueries(0):
             change_lines([row])
         self.assertEqual(row.change_lines, ["Подразделения: — → —"])
+
+    def test_address_history_batches_only_permitted_objects(self):
+        org = Organization.objects.create(name="Historical organization")
+        department = Department.objects.create(name="Historical department")
+        employee = Employee.objects.create(
+            full_name="Historical employee", personnel_number="H1", organization=org
+        )
+        equipment = Equipment.objects.create(
+            name="Restricted equipment", organization=org, department=department
+        )
+        snapshot = {
+            "subjects": [{"code": "ts_hours"}],
+            "employees": [
+                {
+                    "object_id": employee.pk,
+                    "organization_at_id": org.pk,
+                    "department_at_id": department.pk,
+                    "affiliation_on": "2026-01-01",
+                    "origin": "context",
+                    "subjects": [
+                        {
+                            "code": "ts_hours",
+                            "period_start": "2026-01-01",
+                            "period_end": "2026-01-02",
+                            "origin": "context",
+                        }
+                    ],
+                }
+            ],
+            "equipment": [{"object_id": equipment.pk, "subjects": []}],
+        }
+        rows = [
+            SimpleNamespace(
+                changes={"card_context_v2": {"before": None, "after": snapshot}}
+            )
+            for _ in range(20)
+        ]
+        for permissions, queries in (
+            ((), 0),
+            (("view_employee",), 3),
+            (("view_employee", "view_equipment"), 4),
+        ):
+            user = actor("history-" + str(queries), *permissions)
+            user.get_all_permissions()
+            with self.subTest(permissions=permissions), self.assertNumQueries(queries):
+                change_lines(rows, user=user)
+            line = rows[0].change_lines[0]
+            self.assertTrue(all(row.change_lines == [line] for row in rows))
+            self.assertIn("Отработанные часы", line)
+            if "view_employee" in permissions:
+                self.assertIn(
+                    f"{employee} (контекст) · {org} · {department} · 2026-01-01"
+                    " · Отработанные часы (контекст) [2026-01-01–2026-01-02]",
+                    line,
+                )
+            else:
+                self.assertNotIn(str(employee), line)
+                self.assertNotIn(str(org), line)
+                self.assertNotIn(str(department), line)
+            if "view_equipment" in permissions:
+                self.assertIn(str(equipment), line)
+            else:
+                self.assertNotIn(str(equipment), line)

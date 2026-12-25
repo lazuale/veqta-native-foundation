@@ -177,6 +177,7 @@ def main():
         cases.extend(
             [
                 ("work_edit", count, route("work_edit", work.pk), {}),
+                ("work_detail", count, route("work_detail", work.pk), {}),
                 ("document_edit", count, route("document_edit", document.pk), {}),
             ]
         )

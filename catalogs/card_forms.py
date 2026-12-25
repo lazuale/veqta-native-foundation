@@ -79,57 +79,9 @@ def configure_card(form, user, *, document=False, previous_context=None):
     )
     form.initial["card_subjects"] = [row["code"] for row in old.get("subjects", [])]
     if document:
-        inherited = {
-            row["code"]
-            for row in old.get("subjects", [])
-            if row["origin"] == Origin.CONTEXT
-        }
-        if inherited:
-            form.fields["card_confirm_subjects"] = forms.MultipleChoiceField(
-                label="Подтвердить предметы по содержанию документа",
-                required=False,
-                choices=[
-                    (code, label)
-                    for code, label in SUBJECT_CHOICES
-                    if code in inherited
-                ],
-                widget=forms.CheckboxSelectMultiple,
-            )
-        for key, label in (
-            ("systems", "Подтверждаю систему"),
-            ("discrepancies", "Подтверждаю расхождения"),
-        ):
-            if old.get(key + "_origin") == Origin.CONTEXT:
-                form.fields["card_confirm_" + key] = forms.BooleanField(
-                    label=label, required=False
-                )
-
-    if not document:
-        form.fields["card_action"] = forms.ChoiceField(
-            label="Действие",
-            choices=[("", "—"), *Action.choices],
-            required=False,
-            widget=forms.Select(
-                attrs={
-                    "class": "form-select",
-                    "data-card-policy": json.dumps(ACTIONS),
-                    "data-searchable-select": "always",
-                }
-            ),
-        )
-        form.initial["card_action"] = old.get("action")
-        form.fields["card_effective_on"] = forms.DateField(
-            label="Дата кадрового действия",
-            required=False,
-            widget=forms.DateInput(
-                attrs={
-                    "type": "date",
-                    "class": "form-control",
-                    "data-card-leaf": "personnel_operations",
-                }
-            ),
-        )
-        form.initial["card_effective_on"] = old.get("personnel_effective_on")
+        _configure_confirmation_fields(form, old)
+    else:
+        _configure_work_fields(form, old)
     form.fields["card_systems"] = forms.ChoiceField(
         label="Система",
         choices=[("", "—"), *System.choices],
@@ -156,6 +108,73 @@ def configure_card(form, user, *, document=False, previous_context=None):
         ),
     )
     form.initial["card_discrepancies"] = old.get("discrepancies", [])
+    _configure_address_fields(form, user, old, document=document)
+    # Browser receives labels for existing choices only if permitted.
+    form.fields["card_present"] = forms.BooleanField(
+        required=False, widget=forms.HiddenInput
+    )
+    form.initial["card_present"] = True
+    form.card_document = document
+    form.card_user = user
+    form.card_groups = CARD_GROUPS
+    form.card_grouped_names = {name for _, names in CARD_GROUPS for name in names}
+    form.order_fields([name for _, names in CARD_GROUPS for name in names])
+
+
+def _configure_confirmation_fields(form, old):
+    inherited = {
+        row["code"]
+        for row in old.get("subjects", [])
+        if row["origin"] == Origin.CONTEXT
+    }
+    if inherited:
+        form.fields["card_confirm_subjects"] = forms.MultipleChoiceField(
+            label="Подтвердить предметы по содержанию документа",
+            required=False,
+            choices=[
+                (code, label) for code, label in SUBJECT_CHOICES if code in inherited
+            ],
+            widget=forms.CheckboxSelectMultiple,
+        )
+    for key, label in (
+        ("systems", "Подтверждаю систему"),
+        ("discrepancies", "Подтверждаю расхождения"),
+    ):
+        if old.get(key + "_origin") == Origin.CONTEXT:
+            form.fields["card_confirm_" + key] = forms.BooleanField(
+                label=label, required=False
+            )
+
+
+def _configure_work_fields(form, old):
+    form.fields["card_action"] = forms.ChoiceField(
+        label="Действие",
+        choices=[("", "—"), *Action.choices],
+        required=False,
+        widget=forms.Select(
+            attrs={
+                "class": "form-select",
+                "data-card-policy": json.dumps(ACTIONS),
+                "data-searchable-select": "always",
+            }
+        ),
+    )
+    form.initial["card_action"] = old.get("action")
+    form.fields["card_effective_on"] = forms.DateField(
+        label="Дата кадрового действия",
+        required=False,
+        widget=forms.DateInput(
+            attrs={
+                "type": "date",
+                "class": "form-control",
+                "data-card-leaf": "personnel_operations",
+            }
+        ),
+    )
+    form.initial["card_effective_on"] = old.get("personnel_effective_on")
+
+
+def _configure_address_fields(form, user, old, *, document):
     for collection, model, label in (
         ("employees", Employee, "Сотрудники"),
         ("equipment", Equipment, "Техника"),
@@ -183,16 +202,6 @@ def configure_card(form, user, *, document=False, previous_context=None):
             ).select_related("organization")
         }
         field.widget.attrs["data-card-labels"] = json.dumps(labels, ensure_ascii=False)
-    # Browser receives labels for existing choices only if permitted.
-    form.fields["card_present"] = forms.BooleanField(
-        required=False, widget=forms.HiddenInput
-    )
-    form.initial["card_present"] = True
-    form.card_document = document
-    form.card_user = user
-    form.card_groups = CARD_GROUPS
-    form.card_grouped_names = {name for _, names in CARD_GROUPS for name in names}
-    form.order_fields([name for _, names in CARD_GROUPS for name in names])
 
 
 def submitted_address_ids(form, field, name):
@@ -214,7 +223,7 @@ def submitted_address_ids(form, field, name):
     }
 
 
-def _objects(form, collection, old, data):
+def _clean_address_rows(form, collection, old, data):
     key = "card_" + collection
     if key not in form.fields:
         if form.add_prefix(key) in form.data:
@@ -265,6 +274,42 @@ def _objects(form, collection, old, data):
     return rows
 
 
+def _subject_values(codes, old, confirmed, *, document):
+    selected = {code if isinstance(code, str) else code["code"] for code in codes}
+    if confirmed - selected:
+        raise ValidationError(
+            "Подтверждаемые предметы должны быть выбраны в документе."
+        )
+    if codes and isinstance(codes[0], dict):
+        return [
+            {**row, "origin": Origin.CONFIRMED} if row["code"] in confirmed else row
+            for row in codes
+        ]
+    old_origins = {row["code"]: row.get("origin") for row in old.get("subjects", [])}
+    subjects = []
+    for code in codes:
+        row = {"code": code}
+        if document:
+            row["origin"] = (
+                Origin.CONFIRMED
+                if code in confirmed
+                else old_origins.get(code, Origin.CONFIRMED)
+            )
+        subjects.append(row)
+    return subjects
+
+
+def _set_document_origins(payload, old, data):
+    for key in ("systems", "discrepancies"):
+        origin = None
+        if payload[key]:
+            if payload[key] != old.get(key) or data.get("card_confirm_" + key):
+                origin = Origin.CONFIRMED
+            else:
+                origin = old.get(key + "_origin")
+        payload[key + "_origin"] = origin
+
+
 def card_values(form, data):
     old = form.card_before
     document = form.card_document
@@ -277,51 +322,19 @@ def card_values(form, data):
             else old.get(key, default)
         )
 
-    codes = scalar("subjects", []) or []
-    old_origins = {row["code"]: row.get("origin") for row in old.get("subjects", [])}
-    confirmed = set(data.get("card_confirm_subjects") or [])
-    if confirmed - {code if isinstance(code, str) else code["code"] for code in codes}:
-        raise ValidationError(
-            "Подтверждаемые предметы должны быть выбраны в документе."
-        )
-
-    if codes and isinstance(codes[0], dict):
-        subjects = [
-            {**row, "origin": Origin.CONFIRMED} if row["code"] in confirmed else row
-            for row in codes
-        ]
-    else:
-        subjects = [
-            {
-                "code": code,
-                **(
-                    {
-                        "origin": Origin.CONFIRMED
-                        if code in confirmed
-                        else old_origins.get(code, Origin.CONFIRMED)
-                    }
-                    if document
-                    else {}
-                ),
-            }
-            for code in codes
-        ]
+    subjects = _subject_values(
+        scalar("subjects", []) or [],
+        old,
+        set(data.get("card_confirm_subjects") or []),
+        document=document,
+    )
     payload = {
         "subjects": subjects,
         "systems": scalar("systems") or None,
         "discrepancies": scalar("discrepancies", []) or [],
     }
     if document:
-        for key in ("systems", "discrepancies"):
-            payload[key + "_origin"] = (
-                (
-                    Origin.CONFIRMED
-                    if payload[key] != old.get(key) or data.get("card_confirm_" + key)
-                    else old.get(key + "_origin")
-                )
-                if payload[key]
-                else None
-            )
+        _set_document_origins(payload, old, data)
     else:
         payload["action"] = scalar("action") or None
         date = (
@@ -345,7 +358,7 @@ def clean_card(form, data, *, completed=False):
     payload = card_values(form, data)
     try:
         for collection in ("employees", "equipment"):
-            payload[collection] = _objects(form, collection, old, data)
+            payload[collection] = _clean_address_rows(form, collection, old, data)
         # P3 is not an address register for sensitive admission/incident data.
         if leaf in ("admission_suspension", "incidents") and (
             payload["employees"] or payload["equipment"]

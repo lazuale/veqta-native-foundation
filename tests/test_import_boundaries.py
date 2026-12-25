@@ -17,6 +17,7 @@ DEPENDENCIES = {
 NON_HTTP_MODULES = (
     "activity/forms.py",
     "activity/history.py",
+    "activity/history_display.py",
     "activity/queries.py",
     "activity/services.py",
     "activity/originals.py",
