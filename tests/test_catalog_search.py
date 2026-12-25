@@ -147,7 +147,10 @@ class SharedCatalogSearchTests(TestCase):
 
     def test_remote_catalog_permission_limits_and_equipment_labels(self):
         equipment = Equipment.objects.create(
-            organization=self.org, name="Погрузчик", gov_number="А123ВС"
+            organization=self.org,
+            department=self.department,
+            name="Погрузчик",
+            gov_number="А123ВС",
         )
         self.client.force_login(self.user)
         url = "/catalogs/card-options/"

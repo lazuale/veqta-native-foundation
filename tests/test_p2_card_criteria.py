@@ -108,6 +108,18 @@ class P2CriteriaTests(TestCase):
             ),
             {},
         )
+        for bad_rows in (
+            {},
+            [None, {"object_id": True}, {"object_id": 2**63}, {"object_id": 0}],
+            rows * 334,
+        ):
+            form = WorkForm({"card_employees": json.dumps(bad_rows)}, user=user)
+            self.assertEqual(
+                json.loads(
+                    form.fields["card_employees"].widget.attrs["data-card-labels"]
+                ),
+                {},
+            )
         denied = WorkForm({"card_employees": json.dumps(rows)}, user=self.user)
         self.assertNotIn("card_employees", denied.fields)
 
