@@ -300,7 +300,14 @@
     enable.onchange = () => { if (enable.checked && !selected) selected = {employees:[],equipment:[]}; save(); redraw(); };
     input.addEventListener("change", () => { if (!input.value) { selected=null; enable.checked=false; redraw(); } });
     panel.addEventListener("toggle", redraw);
-    body.append(note,label,rows);panel.append(summary,body);input.after(panel);
+    body.append(note,label,rows);panel.append(summary,body);
+    // Hidden fields precede Bootstrap's negative-margin row. Put the visible
+    // address control inside that row so the next row cannot cover its hit area.
+    const grid = input.parentElement.querySelector(":scope > .row.g-3, :scope > .row.g-2");
+    if (grid) {
+      const wrapper = document.createElement("div"); wrapper.className = "col-12 form-field";
+      wrapper.append(panel); grid.append(wrapper);
+    } else input.after(panel);
     if (selected) panel.open = true;
     else input.value = ""; // JSONField renders null before a file is selected.
     redraw();
