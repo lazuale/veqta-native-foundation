@@ -93,6 +93,7 @@ async function main() {
       await choose(page, "#id_card_subjects", "ts_hours");
       await choose(page, "#id_card_employees_search", seed.p2_employee, "P2-001");
       await page.getByRole("button", {name:"Добавить технику"}).click();
+      await page.locator("#id_card_equipment_search + .ts-wrapper .dropdown-input").waitFor({state:"visible"});
       await choose(page, "#id_card_equipment_search", seed.p2_equipment, "Synthetic");
       assert.equal(JSON.parse(await page.locator("#id_card_equipment").inputValue())[0].object_id, seed.p2_equipment);
       await page.screenshot({path:path.join(evidence, route.includes("documents") ? "p2-standalone-document.png" : "p2-completed-work.png"),fullPage:true});

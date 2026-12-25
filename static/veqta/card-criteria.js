@@ -304,7 +304,7 @@
     expand.addEventListener("click", () => {
       panel.dataset.addressExpanded = leaf(input.form);
       policy(input.form);
-      search.tomselect?.focus();
+      search.tomselect?.open();
     });
     const fields = document.createElement("div");
     fields.dataset.addressFields = "1";
