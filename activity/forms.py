@@ -390,9 +390,9 @@ def configure_inline_uploads(form, user, slots):
                     "number",
                     "document_date",
                     "context_note",
-                    "address_subset",
                 )
             )
+            or form.data.get(f"{prefix}-address_subset") not in (None, "", "null")
         )
         form.inline_uploads[slot] = ContextOriginalForm(
             form.data if selected else None,

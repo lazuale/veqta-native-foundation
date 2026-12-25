@@ -445,6 +445,7 @@ def configure_affiliation_filters(form):
             ("historical", "История изменений"),
         ],
         required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
     )
     for name, model, label in (
         ("address_organization", Organization, "Организация объекта на дату"),
@@ -459,6 +460,26 @@ def configure_affiliation_filters(form):
                 attrs={"class": "form-select", "data-card-affiliation-filter": "1"}
             ),
         )
+        # Render both filters from one catalog read. ModelChoiceField still
+        # validates against its original queryset (historical scope differs).
+        base_name = name.removeprefix("address_")
+        choices = list(model.objects.order_by("name", "pk").values_list("pk", "name"))
+        form.fields[name].choices = [("", "Все"), *choices]
+        if base_name in form.fields:
+            allowed = (
+                getattr(form, "department_filter_ids", None)
+                if base_name == "department"
+                else None
+            )
+            base = form.fields[base_name]
+            base.choices = [
+                ("", base.empty_label),
+                *(
+                    (pk, label)
+                    for pk, label in choices
+                    if allowed is None or pk in allowed
+                ),
+            ]
 
 
 def validate_affiliation_filters(form, data):

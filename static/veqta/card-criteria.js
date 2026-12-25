@@ -302,6 +302,7 @@
     panel.addEventListener("toggle", redraw);
     body.append(note,label,rows);panel.append(summary,body);input.after(panel);
     if (selected) panel.open = true;
+    else input.value = ""; // JSONField renders null before a file is selected.
     redraw();
   }
   function init(root) {

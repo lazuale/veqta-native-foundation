@@ -170,8 +170,9 @@ class FilterForm(StyledForm, forms.Form):
             .distinct()
         )
         field = self.fields["department"]
+        self.department_filter_ids = used_tree_ids(direct)
         field.queryset = Department.objects.filter(
-            pk__in=used_tree_ids(direct)
+            pk__in=self.department_filter_ids
         ).order_by("name", "pk")
 
     def clean(self):

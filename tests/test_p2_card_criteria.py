@@ -880,3 +880,33 @@ class P2CriteriaTests(TestCase):
                 }
             ).is_valid()
         )
+
+    def test_empty_inline_json_does_not_create_an_upload(self):
+        user = actor("p2-empty-inline", *REGULAR, "view_employee")
+        self.client.force_login(user)
+        work = self.work()
+        url = route("work_note", work.pk)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        for empty in ("null", ""):
+            response = self.client.post(
+                url,
+                {
+                    "text": "P2 note without attachment",
+                    "context_token": context_token(work),
+                    "new_documents-address_subset": empty,
+                },
+            )
+            self.assertEqual(response.status_code, 302)
+        response = self.client.post(
+            url,
+            {
+                "text": "Invalid subset without a file",
+                "new_documents-address_subset": json.dumps(
+                    {"employees": [], "equipment": []}
+                ),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(work.entries.count(), 2)
+        self.assertFalse(Document.objects.exists())
