@@ -394,9 +394,7 @@ def validate_work_requirements(form, data, leaf, payload, completed):
         and not payload["employees"]
         and not data.get("description")
     ):
-        raise ValidationError(
-            "Укажите сотрудника либо поясните общий характер работы."
-        )
+        raise ValidationError("Укажите сотрудника либо поясните общий характер работы.")
     if leaf in ("analytics", "organization") and not data.get("description"):
         raise ValidationError("Укажите суть работы.")
     if (

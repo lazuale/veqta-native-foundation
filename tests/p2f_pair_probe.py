@@ -125,7 +125,10 @@ def main():
                     elapsed = (perf_counter() - started) * 1000
                 assert response.status_code == 200, (name, response.status_code)
                 if name in ("work_list", "work_search", "document_search"):
-                    assert f"Найдено: {size} ·".encode() in response.content, (name, size)
+                    assert f"Найдено: {size} ·".encode() in response.content, (
+                        name,
+                        size,
+                    )
                 if name == "employee_picker":
                     assert len(response.json()["results"]) == 40
                 return [round(elapsed, 2), queries, len(response.content)]

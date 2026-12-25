@@ -145,7 +145,6 @@ class SharedCatalogSearchTests(TestCase):
             Department.objects.count(),
         )
 
-
     def test_remote_catalog_permission_limits_and_equipment_labels(self):
         equipment = Equipment.objects.create(
             organization=self.org, name="Погрузчик", gov_number="А123ВС"
