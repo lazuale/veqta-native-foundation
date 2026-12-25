@@ -1,5 +1,18 @@
 (() => {
   const parse = (value, fallback) => { try { return JSON.parse(value || "null") ?? fallback; } catch { return fallback; } };
+  function enhance(select) {
+    select.dataset.searchableSelect = "always";
+    document.dispatchEvent(new CustomEvent("veqta:enhance-select", {detail: select}));
+  }
+  function catalogPicker(id, collection, multiple) {
+    const select = document.createElement("select");
+    select.id = id;
+    select.className = "form-select";
+    select.multiple = multiple;
+    select.dataset.remoteCatalog = collection;
+    if (!multiple) select.add(new Option("Все", ""));
+    return select;
+  }
   function leaf(form) {
     const op = form.elements.operation_kind;
     const root = form.elements.direction;
@@ -29,8 +42,19 @@
         if (el.dataset.cardPolicy && option.value) {
           option.hidden = !allowed.includes(option.value) && !option.selected;
           option.disabled = option.hidden;
+          // Keep the full native dictionary for validation and address labels;
+          // Tom Select exposes only compatible options and retained selections.
+          const control = el.tomselect;
+          if (control) {
+            if (option.hidden && control.options[option.value]) {
+              control.removeOption(option.value, true);
+            } else if (!option.hidden && !control.options[option.value]) {
+              control.addOption({value: option.value, text: option.textContent, $option: option});
+            }
+          }
         }
       }
+      el.tomselect?.refreshOptions(false);
     }
   }
   // A single leaf selector mirrors the canonical pair; the server still validates both.
@@ -70,7 +94,12 @@
     wrapper.append(label, grouped);
     rootField.before(wrapper);
     rootField.classList.add("d-none"); childField.classList.add("d-none");
-    document.dispatchEvent(new CustomEvent("veqta:enhance-select", {detail: grouped}));
+    // Only the visible leaf has a widget; the server pair remains native.
+    for (const select of [direction, operation]) {
+      select.tomselect?.destroy();
+      delete select.dataset.searchableSelect;
+    }
+    enhance(grouped);
     grouped.addEventListener("change", () => {
       const [root, child = ""] = grouped.value.split(":");
       if (direction.tomselect) direction.tomselect.setValue(root, true);
@@ -94,20 +123,18 @@
     const heading = document.createElement("label");
     heading.className="form-label";
     heading.textContent=collection==="employees"?"Сотрудники":"Техника";
-    const search = document.createElement("input");
-    search.type="search"; search.className="form-control"; search.placeholder="Поиск по имени или номеру";
-    heading.htmlFor=input.id+"_search"; search.id=heading.htmlFor;
-    const options=document.createElement("div");
+    const search = catalogPicker(input.id + "_search", collection, true);
+    heading.htmlFor = search.id;
+    for (const row of rows) search.add(new Option(labels[row.object_id] || ("№ " + row.object_id), String(row.object_id), true, true));
     const selected=document.createElement("div");
     const save=()=>{input.value=JSON.stringify(rows);input.dataset.cardLabels=JSON.stringify(labels);};
     function redraw() {
+      selected.querySelectorAll("select").forEach(select => select.tomselect?.destroy());
       selected.replaceChildren();
       for (const row of rows) {
         const block=document.createElement("div"); block.className="border-bottom py-2";
         const title=document.createElement("span"); title.textContent=labels[row.object_id] || ("№ "+row.object_id);
-        const remove=document.createElement("button"); remove.type="button";remove.className="btn btn-sm btn-outline-secondary ms-2";remove.textContent="Убрать";
-        remove.onclick=()=>{rows=rows.filter(item=>item!==row);save();redraw();};
-        block.append(title,remove);
+        block.append(title);
         if (documentCard && row.origin) {
           const label = document.createElement("label"); label.className = "d-block small mt-1";
           const check = document.createElement("input"); check.type = "checkbox"; check.className = "form-check-input me-2"; check.checked = row.origin === "confirmed";
@@ -124,7 +151,7 @@
           if (!option.selected && !row.subjects.some(item => item.code === option.value)) continue;
           const node=new Option(option.textContent,option.value);node.selected=row.subjects.some(s=>s.code===option.value);choices.add(node);
         }
-        choices.onchange=()=>{row.subjects=Array.from(choices.selectedOptions).map(opt=>row.subjects.find(item=>item.code===opt.value)||{code:opt.value});save();redraw();};
+        choices.onchange=()=>{row.subjects=Array.from(choices.selectedOptions).map(opt=>row.subjects.find(item=>item.code===opt.value)||{code:opt.value});save();drawMappings();};
         block.append(choices);
         for (const [key,label] of [["period_start","Период с"],["period_end","Период по"]]) {
           const date=document.createElement("input");date.type="date";date.className="form-control mt-1";date.value=row[key]||"";date.setAttribute("aria-label",label);date.onchange=()=>{row[key]=date.value||null;save();};block.append(date);
@@ -150,92 +177,70 @@
         const historicalDate = document.createElement("input"); historicalDate.type = "date"; historicalDate.className = "form-control"; historicalDate.value = row.affiliation_on || "";
         historicalDate.onchange = () => {row.affiliation_on = historicalDate.value || null; save();};
         affiliation.append(historicalDate); history.append(affiliation); block.append(history);
-        for (const item of row.subjects) {
-          const mapping = document.createElement("div");
-          mapping.className = "row g-2 align-items-end mt-1";
-          const text = document.createElement("div"); text.className = "col-4 small";
-          text.textContent = Array.from(input.form.elements.card_subjects?.options || []).find(opt => opt.value === item.code)?.textContent || item.code;
-          mapping.append(text);
-          for (const [key, caption] of [["period_start", "Предмет с"], ["period_end", "Предмет по"]]) {
-            const cell = document.createElement("div"); cell.className = "col-4";
-            const label = document.createElement("label"); label.className = "small"; label.textContent = caption;
-            const date = document.createElement("input"); date.type = "date"; date.className = "form-control"; date.value = item[key] || "";
-            date.onchange = () => {item[key] = date.value || null; save();};
-            label.append(date); cell.append(label); mapping.append(cell);
+        const mappings = document.createElement("div");
+        function drawMappings() {
+          mappings.replaceChildren();
+          for (const item of row.subjects) {
+            const mapping = document.createElement("div");
+            mapping.className = "row g-2 align-items-end mt-1";
+            const text = document.createElement("div"); text.className = "col-4 small";
+            text.textContent = Array.from(input.form.elements.card_subjects?.options || []).find(opt => opt.value === item.code)?.textContent || item.code;
+            mapping.append(text);
+            for (const [key, caption] of [["period_start", "Предмет с"], ["period_end", "Предмет по"]]) {
+              const cell = document.createElement("div"); cell.className = "col-4";
+              const label = document.createElement("label"); label.className = "small"; label.textContent = caption;
+              const date = document.createElement("input"); date.type = "date"; date.className = "form-control"; date.value = item[key] || "";
+              date.onchange = () => {item[key] = date.value || null; save();};
+              label.append(date); cell.append(label); mapping.append(cell);
+            }
+            if (documentCard && item.origin) {
+              const confirmation = document.createElement("label"); confirmation.className = "col-12 small";
+              const check = document.createElement("input"); check.type = "checkbox"; check.className = "form-check-input me-2";
+              check.checked = item.origin === "confirmed"; check.disabled = row.origin === "context";
+              check.onchange = () => {item.origin = check.checked ? "confirmed" : "context"; save();};
+              confirmation.append(check, "Подтверждаю предмет для этого объекта"); mapping.append(confirmation);
+            }
+            mappings.append(mapping);
           }
-          if (documentCard && item.origin) {
-            const confirmation = document.createElement("label"); confirmation.className = "col-12 small";
-            const check = document.createElement("input"); check.type = "checkbox"; check.className = "form-check-input me-2";
-            check.checked = item.origin === "confirmed"; check.disabled = row.origin === "context";
-            check.onchange = () => {item.origin = check.checked ? "confirmed" : "context"; save();};
-            confirmation.append(check, "Подтверждаю предмет для этого объекта"); mapping.append(confirmation);
-          }
-          block.append(mapping);
         }
+        drawMappings();
+        block.append(mappings);
         selected.append(block);
+        block.querySelectorAll("select").forEach(enhance);
       }
     }
-    let sequence=0;
-    search.oninput=async()=>{
-      const seq=++sequence;
-      options.replaceChildren();
-      if(search.value.trim().length<2)return;
-      try {
-        const response=await fetch("/catalogs/card-options/"+collection+"/?q="+encodeURIComponent(search.value));
-        if(!response.ok || seq!==sequence)return;
-        const value=await response.json();
-        for(const item of value.results) {
-          const button=document.createElement("button");button.type="button";button.className="btn btn-sm btn-outline-secondary d-block my-1";button.textContent=item.label;
-          button.onclick=()=>{if(!rows.some(row=>row.object_id===item.id)){labels[item.id]=item.label;rows.push({object_id:item.id,subjects:[]});save();redraw();}options.replaceChildren();search.value="";};
-          options.append(button);
-        }
-      } catch { options.textContent="Поиск недоступен"; }
-    };
+    search.addEventListener("change", () => {
+      const chosen = Array.from(search.selectedOptions);
+      rows = chosen.map(option => {
+        const id = Number(option.value);
+        labels[id] = option.textContent;
+        return rows.find(row => row.object_id === id) || {object_id: id, subjects: []};
+      });
+      save();
+      redraw();
+    });
     input.form.elements.card_subjects?.addEventListener("change",redraw);
-    panel.append(heading,search,options,selected);
+    panel.append(heading,search,selected);
     const target = input.form.elements.organizations?.closest(".form-field");
     if (target) target.before(panel);
     else input.after(panel);
+    enhance(search);
     redraw();
   }
   function registryPicker(input) {
     if (input.dataset.cardFilterInitialized) return;
     input.dataset.cardFilterInitialized = "1";
-    const panel = document.createElement("div");
-    const search = document.createElement("input");
-    search.type = "search"; search.className = "form-control";
-    search.placeholder = "Поиск по имени или номеру";
-    search.id = input.id + "_name";
+    const search = catalogPicker(input.id + "_name", input.dataset.cardFilter, false);
     const label = input.form.querySelector('label[for="' + input.id + '"]');
     if (label) label.htmlFor = search.id;
-    const selected = document.createElement("div"); selected.className = "small";
-    const clear = document.createElement("button"); clear.type = "button"; clear.className = "btn btn-text btn-sm";
-    clear.textContent = "Снять выбор";
-    const options = document.createElement("div");
-    const set = (id, text) => {
-      input.value = id; selected.textContent = text || ""; clear.hidden = !id;
-      options.replaceChildren(); search.value = "";
-    };
-    clear.onclick = () => set("", "");
-    set(input.value, input.dataset.cardSelectedLabel || (input.value ? "№ " + input.value : ""));
-    let sequence = 0;
-    search.oninput = async () => {
-      const seq = ++sequence; options.replaceChildren();
-      if (search.value.trim().length < 2) return;
-      try {
-        const response = await fetch("/catalogs/card-options/" + input.dataset.cardFilter + "/?q=" + encodeURIComponent(search.value));
-        if (!response.ok || seq !== sequence) return;
-        const result = await response.json();
-        for (const item of result.results) {
-          const button = document.createElement("button"); button.type = "button";
-          button.className = "btn btn-outline-secondary btn-sm d-block my-1"; button.textContent = item.label;
-          button.onclick = () => set(item.id, item.label);
-          options.append(button);
-        }
-      } catch { options.textContent = "Поиск недоступен"; }
-    };
-    panel.append(search, selected, clear, options);
-    input.hidden = true; input.after(panel);
+    if (input.value) search.add(new Option(input.dataset.cardSelectedLabel || ("№ " + input.value), input.value, true, true));
+    search.addEventListener("change", () => {
+      input.value = search.value;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+    input.hidden = true;
+    input.after(search);
+    enhance(search);
   }
   function inlineSubset(input) {
     if (input.dataset.subsetInitialized) return;

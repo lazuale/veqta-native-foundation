@@ -7,7 +7,7 @@
           hx-swap="outerHTML"
           hx-push-url="true"
           hx-indicator="#document-results-loading"
-          hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select, change from:#id_department_exact"
+          hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select[name], change from:#id_department_exact, change from:[data-card-filter]"
           hx-sync="#document-results:replace"
           class="filter-panel flex-shrink-0">
       <div class="d-flex flex-wrap gap-2 border-bottom p-3">
