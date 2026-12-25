@@ -41,6 +41,7 @@
   .catalog-import-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+.catalog-summary { overflow-x: auto; }
 .catalog-delta summary { cursor: pointer; padding: 10px; font-weight: 600; }
 .catalog-delta-scroll { overflow: auto; max-height: 440px; }
 .catalog-delta table th, .catalog-delta table td { text-align: left; vertical-align: top; white-space: normal; }
