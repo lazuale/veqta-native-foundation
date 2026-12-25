@@ -1,13 +1,17 @@
 {% extends "components/fields.html" %}
 {% block visible_fields %}
+  {% if form.card_present %}
+    {% include "components/card_fields.html" %}
+  {% else %}
   {% for field in form.visible_fields %}
     {% if field.name == "period_start" and form.period_end %}
       {% include "components/period_presets.html" %}
     {% endif %}
-    {% if field.name == 'direction' or field.name == 'operation_kind' or field.name == 'document_kind' or field.name == 'organizations' or field.name == 'departments' or field.name == 'period_start' or field.name == 'period_end' or field.name == 'document_date' or field.name == 'number' %}
+    {% if field.name == 'card_subjects' or field.name == 'card_action' or field.name == 'card_systems' or field.name == 'card_effective_on' or field.name == 'card_discrepancies' or field.name == 'direction' or field.name == 'operation_kind' or field.name == 'document_kind' or field.name == 'organizations' or field.name == 'departments' or field.name == 'period_start' or field.name == 'period_end' or field.name == 'document_date' or field.name == 'number' %}
       {% include "components/field.html" with column="col-md-6" %}
     {% else %}
       {% include "components/field.html" %}
     {% endif %}
   {% endfor %}
+  {% endif %}
 {% endblock %}

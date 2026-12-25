@@ -11,7 +11,7 @@
     {% if form.direction and form.operation_kind or form.document_kind and form.inherited_context %}
       <input type="hidden" name="preview_original" value="">
       <div id="name-preview"
-           class="bg-body-tertiary rounded-3 p-3 mb-4"
+           class="bg-body-tertiary rounded p-2 mb-3"
            role="status"
            aria-live="polite"
            hx-get="{{ request.path }}?_preview=1"

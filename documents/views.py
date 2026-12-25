@@ -245,10 +245,12 @@ def document_edit(request, pk):
         )
     if request.method == "POST" and form.is_valid():
         saved = form.save()
-        if form.card_payload != form.card_before:
+        context = form.card_before
+        if form.card_payload != context:
             replace_criteria(saved, form.card_payload)
+            context = snapshot(saved, document=True)
         after = current_values(saved, names)
-        after["card_context_v2"] = snapshot(saved, document=True)
+        after["card_context_v2"] = context
         changes = changed_values(before, after)
         if changes:
             record_correction(saved, request.user, form.cleaned_data["reason"], changes)

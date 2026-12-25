@@ -1,0 +1,40 @@
+{# Stable groups; each Django field is rendered once. Bootstrap owns the grid. #}
+{% for key, names in form.card_groups %}
+  {% if key != "document" or form.document_kind %}
+    <div class="col-12" data-card-group="{{ key }}">
+      <div class="row g-3">
+        {% if key == "period" %}
+          {% include "components/period_presets.html" %}
+        {% endif %}
+        {% for field in form.visible_fields %}
+          {% if field.name in names %}
+            {% if field.name == "file" or field.name == "card_confirm_subjects" or field.name == "card_confirm_systems" or field.name == "card_confirm_discrepancies" %}
+              {% include "components/field.html" %}
+            {% else %}
+              {% include "components/field.html" with column="col-md-6" %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+{% endfor %}
+{% if form.card_employees or form.card_equipment %}
+  <div class="col-12" data-card-group="objects" hidden>
+    <div class="row g-3" data-card-objects></div>
+    <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-apply-common hidden>Применить общие предметы и период к новым связям</button>
+  </div>
+{% endif %}
+<div class="col-12" data-card-group="details">
+  <div class="row g-3">
+    {% for field in form.visible_fields %}
+      {% if field.name not in form.card_grouped_names and field.name != "occurred_on" and field.name != "occurred_at" and field.name != "sent_on" and field.name != "sent_at" %}
+        {% if field.name == "due_date" or field.name == "priority" %}
+          {% include "components/field.html" with column="col-md-6" %}
+        {% else %}
+          {% include "components/field.html" %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+  </div>
+</div>

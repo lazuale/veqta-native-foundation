@@ -3,6 +3,8 @@ from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
 from django.contrib.auth.models import Group
 
+from shared.search import search_named
+
 from .models import User
 
 
@@ -50,6 +52,17 @@ class AccountAdmin(UserAdmin):
     readonly_fields = ("last_login", "date_joined")
     exclude = ("email",)
     search_fields = ("username", "first_name", "last_name")
+
+    def get_search_results(self, request, queryset, search_term):
+        return (
+            search_named(
+                queryset,
+                search_term,
+                ("username", "last_name", "first_name"),
+                order="username",
+            ),
+            False,
+        )
 
     def has_add_permission(self, request):
         return request.user.is_superuser

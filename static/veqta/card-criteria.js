@@ -20,6 +20,21 @@
   }
   function policy(form) {
     const code = leaf(form);
+    for (const panel of form.querySelectorAll("[data-address-panel]")) {
+      const input = form.elements["card_" + panel.dataset.addressPanel];
+      const retained = parse(input?.value, []).length > 0;
+      const forbidden = ["admission_suspension", "incidents"].includes(code);
+      panel.hidden = (!code || forbidden) && !retained;
+      panel.querySelector("[data-address-invalid]").hidden = !forbidden || !retained;
+      const employeePrimary = ["timesheet_operations", "personnel_operations", "employee_requests", "mstroi_support"].includes(code);
+      const equipmentPrimary = ["operational_accounting", "routes_norms", "passages_shipments", "gate_support"].includes(code);
+      const optional = panel.dataset.addressPanel === "employees" ? equipmentPrimary : employeePrimary;
+      const opened = !optional || retained || panel.dataset.addressExpanded === code;
+      panel.querySelector("[data-address-fields]").hidden = !opened;
+      panel.querySelector("[data-address-expand]").hidden = opened;
+    }
+    const objectGroup = form.querySelector('[data-card-group="objects"]');
+    if (objectGroup) objectGroup.hidden = !Array.from(objectGroup.querySelectorAll("[data-address-panel]")).some(panel => !panel.hidden);
     for (const el of form.querySelectorAll("[data-card-policy], [data-card-leaf]")) {
       const allowed = parse(el.dataset.cardPolicy, {})[code] || [];
       const visible = el.dataset.cardLeaf ? el.dataset.cardLeaf === code : allowed.length > 0;
@@ -89,7 +104,7 @@
     if (initial && grouped.value !== initial) return;
     form.dataset.cardGrouped = "1";
     grouped.required = true; direction.required = false; operation.required = false;
-    const wrapper = document.createElement("div"); wrapper.className = "form-field col-12";
+    const wrapper = document.createElement("div"); wrapper.className = "form-field col-md-6";
     const label = document.createElement("label"); label.className = "form-label"; label.htmlFor = grouped.id; label.textContent = "Категория *";
     wrapper.append(label, grouped);
     rootField.before(wrapper);
@@ -119,18 +134,51 @@
     let rows = parse(input.value, []);
     const labels = parse(input.dataset.cardLabels, {});
     const panel = document.createElement("div");
-    panel.className = "form-field col-12";
+    panel.className = "form-field col-md-6";
+    panel.dataset.addressPanel = collection;
+    const warning = document.createElement("div");
+    warning.className = "text-danger small";
+    warning.dataset.addressInvalid = "1";
+    warning.textContent = "Адресность не разрешена для этой категории. Снимите выбор.";
+    warning.hidden = true;
     const heading = document.createElement("label");
     heading.className="form-label";
     heading.textContent=collection==="employees"?"Сотрудники":"Техника";
     const search = catalogPicker(input.id + "_search", collection, true);
     heading.htmlFor = search.id;
     for (const row of rows) search.add(new Option(labels[row.object_id] || ("№ " + row.object_id), String(row.object_id), true, true));
+    const details = document.createElement("details");
+    details.className = "mt-2";
+    const summary = document.createElement("summary");
+    summary.className = "text-primary small";
     const selected=document.createElement("div");
+    selected.className = "mt-2";
+    details.append(summary, selected);
+    const apply = input.form.querySelector("[data-apply-common]");
+    const globalSubjects = () => [...(input.form.elements.card_subjects?.selectedOptions || [])].filter(option => option.value);
+    const globalPeriod = () => [input.form.elements.period_start?.value || null, input.form.elements.period_end?.value || null];
+    const mapping = (code, row) => {
+      const item = {code};
+      if (documentCard) {
+        const inherited = [...input.form.querySelectorAll('[name="card_confirm_subjects"]')].find(check => check.value === code);
+        item.origin = row.origin === "context" || (inherited && !inherited.checked) ? "context" : "confirmed";
+      }
+      return item;
+    };
     const save=()=>{input.value=JSON.stringify(rows);input.dataset.cardLabels=JSON.stringify(labels);};
+    function updateSummary() {
+      const count = rows.reduce((total, row) => total + row.subjects.length, 0);
+      details.hidden = !rows.length;
+      summary.textContent = count ? "Уточнить по объектам · связей: " + count : "Уточнить по объектам";
+      const [start, end] = globalPeriod();
+      panel.dataset.canApply = String(Boolean(globalSubjects().length && rows.some(row => !row.subjects.length && !!row.period_start === !!row.period_end) && !!start === !!end));
+      if (apply) apply.hidden = !input.form.querySelector('[data-can-apply="true"]');
+    }
     function redraw() {
       selected.querySelectorAll("select").forEach(select => select.tomselect?.destroy());
       selected.replaceChildren();
+      updateSummary();
+      if (!details.open) return;
       for (const row of rows) {
         const block=document.createElement("div"); block.className="border-bottom py-2";
         const title=document.createElement("span"); title.textContent=labels[row.object_id] || ("№ "+row.object_id);
@@ -151,15 +199,26 @@
           if (!option.selected && !row.subjects.some(item => item.code === option.value)) continue;
           const node=new Option(option.textContent,option.value);node.selected=row.subjects.some(s=>s.code===option.value);choices.add(node);
         }
-        choices.onchange=()=>{row.subjects=Array.from(choices.selectedOptions).map(opt=>row.subjects.find(item=>item.code===opt.value)||{code:opt.value});save();drawMappings();};
+        choices.onchange = () => {
+          row.subjects = Array.from(choices.selectedOptions).map(opt => row.subjects.find(item => item.code === opt.value) || mapping(opt.value, row));
+          save();
+          drawMappings();
+          updateSummary();
+        };
         block.append(choices);
-        for (const [key,label] of [["period_start","Период с"],["period_end","Период по"]]) {
-          const date=document.createElement("input");date.type="date";date.className="form-control mt-1";date.value=row[key]||"";date.setAttribute("aria-label",label);date.onchange=()=>{row[key]=date.value||null;save();};block.append(date);
+        const dates = document.createElement("div");
+        dates.className = "row g-2 mt-1";
+        for (const [key,caption] of [["period_start","Период объекта с"],["period_end","Период объекта по"]]) {
+          const cell = document.createElement("div"); cell.className = "col-6";
+          const label = document.createElement("label"); label.className = "small d-block"; label.textContent = caption;
+          const date=document.createElement("input");date.type="date";date.className="form-control";date.value=row[key]||"";date.onchange=()=>{row[key]=date.value||null;save();updateSummary();};
+          label.append(date); cell.append(label); dates.append(cell);
         }
+        block.append(dates);
         const history = document.createElement("details");
         const summary = document.createElement("summary"); summary.className = "small mt-2"; summary.textContent = "Историческая принадлежность";
         history.append(summary);
-        if (row.affiliation_on) history.open = true;
+        if (row.affiliation_on) summary.textContent += " · " + row.affiliation_on;
         for (const [key, source, caption] of [["organization_at_id", "organizations", "Организация на дату"], ["department_at_id", "departments", "Подразделение на дату"]]) {
           const label = document.createElement("label"); label.className = "d-block small mt-1"; label.textContent = caption;
           const select = document.createElement("select"); select.className = "form-select";
@@ -214,15 +273,48 @@
       rows = chosen.map(option => {
         const id = Number(option.value);
         labels[id] = option.textContent;
-        return rows.find(row => row.object_id === id) || {object_id: id, subjects: []};
+        return rows.find(row => row.object_id === id) || {object_id: id, subjects: [], ...(documentCard ? {origin: "confirmed"} : {})};
       });
       save();
       redraw();
+      policy(input.form);
     });
     input.form.elements.card_subjects?.addEventListener("change",redraw);
-    panel.append(heading,search,selected);
-    const target = input.form.elements.organizations?.closest(".form-field");
-    if (target) target.before(panel);
+    for (const name of ["period_start", "period_end"]) input.form.elements[name]?.addEventListener("change", redraw);
+    apply?.addEventListener("click", () => {
+      if (panel.dataset.canApply !== "true") return;
+      const [start, end] = globalPeriod();
+      if (!!start !== !!end) return;
+      for (const row of rows.filter(item => !item.subjects.length && !!item.period_start === !!item.period_end)) {
+        row.subjects = globalSubjects().map(option => ({
+          ...mapping(option.value, row),
+          period_start: row.period_start || start, period_end: row.period_end || end,
+        }));
+        if (!row.period_start && !row.period_end) {
+          row.period_start = start;
+          row.period_end = end;
+        }
+      }
+      save(); redraw();
+    });
+    const expand = document.createElement("button");
+    expand.type = "button";
+    expand.className = "btn btn-sm btn-outline-secondary";
+    expand.dataset.addressExpand = "1";
+    expand.textContent = collection === "employees" ? "Добавить сотрудников" : "Добавить технику";
+    expand.addEventListener("click", () => {
+      panel.dataset.addressExpanded = leaf(input.form);
+      policy(input.form);
+      search.tomselect?.open();
+    });
+    const fields = document.createElement("div");
+    fields.dataset.addressFields = "1";
+    fields.append(heading,search,warning,details);
+    panel.append(expand,fields);
+    details.addEventListener("toggle", redraw);
+    if (rows.length && input.form.querySelector(".alert-danger")) details.open = true;
+    const target = input.form.querySelector("[data-card-objects]");
+    if (target) target.append(panel);
     else input.after(panel);
     enhance(search);
     redraw();
@@ -231,6 +323,7 @@
     if (input.dataset.cardFilterInitialized) return;
     input.dataset.cardFilterInitialized = "1";
     const search = catalogPicker(input.id + "_name", input.dataset.cardFilter, false);
+    search.dataset.remoteHistory = "1";
     const label = input.form.querySelector('label[for="' + input.id + '"]');
     if (label) label.htmlFor = search.id;
     if (input.value) search.add(new Option(input.dataset.cardSelectedLabel || ("№ " + input.value), input.value, true, true));

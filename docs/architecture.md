@@ -35,8 +35,8 @@ flowchart TD
 | --- | --- |
 | accounts | User; штатное управление пользователями и группами |
 | catalogs | Direction, Organization, OperationKind, DocumentKind, WorkwearItem, Employee, Position, Department, Equipment, CatalogImport; справочники, кадровый импорт и актуальность |
-| documents | Document, DocumentEntry; реквизиты, оригиналы, история, права, формы, реестр, защищённая выдача |
-| activity | Work, Request, WorkDocument, WorkEntry; рабочие процессы и интеграция с архивом |
+| documents | Document, DocumentEntry, DocumentSubject, DocumentEmployee, DocumentEquipment и их адресные сопоставления; реквизиты, оригиналы, история, права, формы, реестр, защищённая выдача |
+| activity | Work, Request, WorkDocument, WorkEntry, WorkSubject, WorkEmployee, WorkEquipment и их адресные сопоставления; рабочие процессы и интеграция с архивом |
 | workwear | WorkwearRequest, WorkwearLine; подбор, регистрация и коррекция заявок |
 
 `shared/` — обычный Python-пакет, не Django app. Он не содержит моделей,
@@ -106,7 +106,10 @@ PostgreSQL гарантирует физические ограничения и
 | activity/views.py | HTTP-ответы реестров, карточек и управления контролем |
 | activity/queries.py | Выборки работ и ORM-агрегации контроля |
 | activity/services.py | Запись переходов состояния, назначений и контроля работ и запросов вместе с историей |
-| activity/view_helpers.py | HTTP-ответы, подбор оригиналов для формы и представление истории |
+| activity/view_helpers.py | HTTP-ответы и подбор оригиналов для формы |
+| activity/history_display.py | Пакетное разрешение справочных подписей и представление истории с учётом прав; без записи и HTTP |
+| catalogs/card_forms.py | Поля карточки, подготовка и нормализация ввода |
+| catalogs/card_payload.py | Проверка предметных ограничений, адресных связей и происхождения данных без записи |
 | workwear/services.py | Изменение состава и регистрация заявки СИЗ |
 | workwear/queries.py | Реестр, состав, актуальный подбор, расчёт повторов и история сотрудника |
 | workwear/selection.py | Сопоставление и нормализация выбора сотрудников |
@@ -143,7 +146,7 @@ HTTP-код использует проектные имена реестров 
 
 ## Схема
 
-В проекте 17 моделей (включая User), 26 ForeignKey и 6 ManyToManyField.
+В проекте 29 моделей (включая User).
 Начальная схема содержит 25 таблиц предметной области и 10 системных.
 Миграции находятся в приложениях — владельцах моделей. Межприложенные связи
 задаются обычными FK и M2M Django; полный состав приведён в [модели данных](data-model.md).

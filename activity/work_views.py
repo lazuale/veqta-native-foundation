@@ -29,7 +29,7 @@ from .history import lifecycle_anchor, record
 from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
 from .originals import (
     bind_context_token,
-    context_matches,
+    checked_document_context,
     link_originals,
     prepared_context_originals,
     register_context_originals,
@@ -158,10 +158,12 @@ def work_edit(request, pk):
         )
     if request.method == "POST" and form.is_valid():
         saved = form.save()
-        if form.card_payload != form.card_before:
+        context = form.card_before
+        if form.card_payload != context:
             replace_criteria(saved, form.card_payload)
+            context = snapshot(saved, document=False)
         after = current_values(saved, names)
-        after["card_context_v2"] = snapshot(saved, document=False)
+        after["card_context_v2"] = context
         changes = changed_values(before, after)
         if changes:
             record(
@@ -242,13 +244,16 @@ def work_note(request, pk):
             if prepared is not None:
                 with transaction.atomic():
                     work = work_for_change(request, pk)
-                    if prepared and not context_matches(form, work):
+                    context = checked_document_context(form, work) if prepared else None
+                    if prepared and context is None:
                         return conflict(
                             request,
                             work,
                             "Контекст работы изменился. Откройте актуальную карточку.",
                         )
-                    resolved = register_context_originals(form, prepared, work)
+                    resolved = register_context_originals(
+                        form, prepared, work, checked_context=context
+                    )
                     if resolved is not None:
                         docs = resolved["documents"]
                         link_originals(work, docs, Purpose.MATERIAL)
@@ -307,13 +312,20 @@ def work_complete(request, pk):
                                 "Есть запросы, ожидающие ответа. Сначала обработайте их.",
                             )
                         else:
-                            if prepared and not context_matches(form, work):
+                            context = (
+                                checked_document_context(form, work)
+                                if prepared
+                                else None
+                            )
+                            if prepared and context is None:
                                 return conflict(
                                     request,
                                     work,
                                     "Контекст работы изменился. Откройте актуальную карточку.",
                                 )
-                            resolved = register_context_originals(form, prepared, work)
+                            resolved = register_context_originals(
+                                form, prepared, work, checked_context=context
+                            )
                             if resolved is not None:
                                 complete_work(
                                     work,

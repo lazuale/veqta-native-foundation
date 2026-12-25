@@ -10,6 +10,7 @@ from django.db import DatabaseError, transaction
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from catalogs.card_criteria import SUBJECT_CHOICES
+from catalogs.card_labels import address_label
 from catalogs.card_snapshot import snapshot
 from catalogs.models import Employee, Equipment
 from documents.originals import (
@@ -55,32 +56,37 @@ def bind_context_token(form, work, user, *, payload=None):
         widget=forms.HiddenInput, required=False
     )
     form.initial["context_token"] = context_token(work, payload=payload)
-    for child in (form, *getattr(form, "inline_uploads", {}).values()):
-        configure_subset(child, user, payload)
+    fields = [
+        child.fields["address_subset"]
+        for child in (form, *getattr(form, "inline_uploads", {}).values())
+        if "address_subset" in child.fields
+    ]
+    if fields:
+        attrs = subset_attributes(user, payload)
+        for field in fields:
+            field.widget.attrs.update(attrs)
 
 
-def configure_subset(form, user, payload):
-    if "address_subset" not in form.fields:
-        return
+def subset_attributes(user, payload):
+    """One permission-scoped projection for every child of the same action."""
     choices = {}
     for collection, model in (("employees", Employee), ("equipment", Equipment)):
         if not user.has_perm("catalogs.view_" + model._meta.model_name):
             continue
         labels = {
-            x.pk: str(x)
+            x.pk: address_label(x)
             for x in model.objects.filter(
                 pk__in=[row["object_id"] for row in payload[collection]]
-            )
+            ).select_related("organization")
         }
         choices[collection] = [
             {**row, "label": labels.get(row["object_id"], "Недоступное значение")}
             for row in payload[collection]
         ]
-    widget = form.fields["address_subset"].widget
-    widget.attrs["data-inline-context"] = json.dumps(choices, ensure_ascii=False)
-    widget.attrs["data-inline-subjects"] = json.dumps(
-        dict(SUBJECT_CHOICES), ensure_ascii=False
-    )
+    return {
+        "data-inline-context": json.dumps(choices, ensure_ascii=False),
+        "data-inline-subjects": json.dumps(dict(SUBJECT_CHOICES), ensure_ascii=False),
+    }
 
 
 def subset_context(payload, subset, user):
@@ -129,12 +135,16 @@ def subset_context(payload, subset, user):
     return result
 
 
-def context_matches(form, work):
+def checked_document_context(form, work):
+    """Read once under the owner's lock; return exactly the verified payload."""
+    payload = document_context(work)
     provided = form.data.get("context_token", "")
     if provided:
-        return constant_time_compare(provided, context_token(work))
-    # Compatibility for P1-style POST only when no P2 criteria is inherited.
-    return not any(document_context(work).values())
+        valid = constant_time_compare(provided, context_token(work, payload=payload))
+    else:
+        # Compatibility for P1-style POST only when no P2 criteria is inherited.
+        valid = not any(payload.values())
+    return payload if valid else None
 
 
 def require_context_access(user, payload):
@@ -188,7 +198,7 @@ def prepared_context_originals(form, user):
             discard_unpublished_original(doc)
 
 
-def register_context_originals(form, prepared, work=None):
+def register_context_originals(form, prepared, work=None, *, checked_context=None):
     """Публикует оригиналы с актуальным контекстом внутри транзакции рабочего действия."""
     data = form.cleaned_data
     values = {
@@ -210,7 +220,9 @@ def register_context_originals(form, prepared, work=None):
         )
     }
     if work is not None:
-        context["card_context_v2"] = document_context(work)
+        if checked_context is None:
+            raise ValueError("Verified work context required for publication")
+        context["card_context_v2"] = checked_context
         for name in ("organizations", "departments"):
             context[name] = context[name].all()
     if work is None and getattr(form, "card_payload", None):
