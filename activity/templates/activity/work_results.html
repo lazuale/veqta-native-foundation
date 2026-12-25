@@ -31,73 +31,12 @@
           hx-sync="#work-results:replace">
       <input type="hidden" name="scope" value="{{ form.scope.value|default:'mine' }}">
       <input type="hidden" name="focus" value="{{ form.focus.value|default:'' }}">
-      <div class="d-flex flex-wrap gap-2 border-bottom p-3">
-        <div class="flex-grow-1 basis-14rem min-w-0">
-          <label for="{{ form.q.id_for_label }}" class="visually-hidden">
-            Поиск
-          </label>
-          <div class="input-group">
-            <span class="input-group-text bg-white border-end-0">
-              {% include "components/icon.html" with name="search" only %}
-            </span>{{ form.q }}
-          </div>
-        </div>
-        <div class="col-auto">
-          <label for="{{ form.status.id_for_label }}" class="visually-hidden">
-            {{ form.status.label }}
-          </label>
-          {{ form.status }}
-        </div>
-        <div class="col-auto">
-          <button class="d-none btn btn-outline-secondary"
-                  type="button"
-                  data-bs-toggle="collapse"
-                  data-bs-target="#work-filters"
-                  aria-controls="work-filters"
-                  aria-expanded="{% if form.card_active_filter or form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.department or form.cleaned_data.department_exact or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %}true{% else %}false{% endif %}" data-js-only>
-                  Фильтры
-{% include "components/icon.html" with name="chevron-down" only %}
-          </button>
-        </div>
-        <div class="col-auto">
-          <label class="visually-hidden" for="{{ form.sort.id_for_label }}">
-            Сортировка
-          </label>
-          {{ form.sort }}
-        </div>
-        <div class="col-auto">
-          <button class="btn btn-outline-secondary" type="submit">
-            Найти
-          </button>
-        </div>
-      </div>
-      <div data-collapse-fallback class="border-bottom{% if form.card_active_filter or form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.department or form.cleaned_data.department_exact or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %} show{% endif %}"
-           id="work-filters">
-        <div class="px-3 pt-3">
-          <div class="row g-2">
-            {% for field in form %}
-              {% if field.name != 'sort' and field.name != 'q' and field.name != 'scope' and field.name != 'status' and field.name != 'focus' %}
-                <div class="col-sm-6 col-xl-3">
-                  <label class="form-label" for="{{ field.id_for_label }}">
-                    {{ field.label }}
-                  </label>
-                  {{ field }}
-                </div>
-              {% endif %}
-            {% endfor %}
-          </div>
-        </div>
-        <div class="px-3 pb-3 d-flex gap-2">
-          <button type="submit" class="btn btn-outline-secondary btn-sm">Применить</button>
-          <a class="btn btn-text btn-sm" href="{% url 'activity:work_list' %}">Сбросить</a>
-        </div>
-      </div>
-      {% if form.errors %}
-        <div class="text-danger" role="alert">
-          {{ form.errors }}
-        </div>
+      {% url 'activity:work_list' as reset_url %}
+      {% if form.card_active_filter or form.cleaned_data.direction or form.cleaned_data.operation_kind or form.cleaned_data.organization or form.cleaned_data.department or form.cleaned_data.department_exact or form.cleaned_data.assignee or form.cleaned_data.priority or form.cleaned_data.period_start or form.cleaned_data.period_end %}
+        {% include "components/registry_filters.html" with form=form primary_field=form.status primary_label=form.status.label filter_id="work-filters" reset_url=reset_url expanded=True only %}
+      {% else %}
+        {% include "components/registry_filters.html" with form=form primary_field=form.status primary_label=form.status.label filter_id="work-filters" reset_url=reset_url expanded=False only %}
       {% endif %}
-
     </form>
     <nav class="d-flex flex-wrap align-items-center flex-shrink-0 gap-1 px-3 py-2 border-bottom" aria-label="Быстрые фильтры">
       {% for value,label in form.focus.field.choices %}
@@ -124,7 +63,7 @@
       {% endfor %}
     </nav>
 
-    {% if form.cleaned_data.address_mode == "historical" %}<div class="alert alert-info mb-0">Исторические совпадения в журнале изменений. Текущие реквизиты карточек могут отличаться; результаты не являются текущими адресными фактами.</div>{% elif form.cleaned_data.address_mode == "related" %}<div class="alert alert-info mb-0">Связанный контекст без точного подтверждения адреса. Результаты не являются адресными фактами.</div>{% endif %}
+    {% include "components/registry_address_notice.html" with mode=form.cleaned_data.address_mode only %}
     <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto">
       {% if page.object_list %}
         <table class="table table-hover align-middle mb-0">
@@ -225,14 +164,10 @@
           </tbody>
         </table>
       {% else %}
-        <div class="text-center py-5 px-3">
-          <div class="fw-medium mb-1">Ничего не найдено</div>
-          <div class="small text-body-secondary mb-3">Измените условия поиска.</div>
-          <a class="btn btn-outline-secondary" href="{% url 'activity:work_list' %}">Сбросить фильтры</a>
-        </div>
+        {% include "components/registry_empty.html" with reset_url=reset_url only %}
       {% endif %}
     </div>
-    <span id="work-results-loading" class="d-none htmx-indicator position-absolute bottom-0 end-0 bg-white px-2 small text-body-secondary flex-shrink-0" role="status" data-js-only>Загрузка…</span>
+    {% include "components/registry_loading.html" with loading_id="work-results-loading" only %}
     {% include "components/registry_footer.html" with target="#work-results" %}
   </div>
 </section>

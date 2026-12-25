@@ -261,6 +261,32 @@ async function main() {
     assert.equal(await page.locator(".app-navbar").count(),1);
     console.log("PASS native HTMX registry filtering");
 
+    // F01: Work and Document share the registry controls, without duplicating fields.
+    for (const [url, panelId, primaryName] of [
+      ["/works/?scope=all", "work-filters", "status"],
+      ["/documents/", "document-filters", "document_kind"],
+    ]) {
+      await go(url);
+      const filterForm = page.locator("form.filter-panel");
+      assert.equal(await filterForm.locator('[name="q"]').count(), 1);
+      assert.equal(await filterForm.locator('[name="sort"]').count(), 1);
+      assert.equal(await filterForm.locator(`[name="${primaryName}"]`).count(), 1);
+      const toggle = filterForm.getByRole("button", {name:"Фильтры"});
+      assert.equal(await toggle.getAttribute("aria-controls"), panelId);
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      await toggle.click();
+      const panel = page.locator("#" + panelId);
+      await panel.waitFor({state:"visible"});
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      assert.ok(await panel.getByRole("button", {name:"Применить"}).isVisible());
+      await page.locator("#id_q").fill("F01-empty-search-987654321");
+      await page.getByText("Ничего не найдено", {exact:true}).waitFor();
+      assert.ok(await page.getByText("Измените условия поиска.", {exact:true}).isVisible());
+      await Promise.all([page.waitForNavigation(), page.getByRole("link", {name:"Сбросить фильтры", exact:true}).click()]);
+      assert.equal(new URL(page.url()).searchParams.has("q"), false);
+    }
+    console.log("PASS F01 shared filters, empty state and reset in both registries");
+
     const picker = `/works/${seed.work}/attach/basis/existing/`;
     await go(picker);
     assert.ok(await page.locator("#id_document option").count() <= 26);
