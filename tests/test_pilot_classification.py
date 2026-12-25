@@ -1,12 +1,13 @@
 """P1: exhaustive category pairs, seed, archive inheritance and no duplicate counts."""
 
 from importlib import import_module
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from django.apps import apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from activity.forms import WorkForm
 from activity.models import Work, WorkDocument, WorkEntry
@@ -23,6 +24,13 @@ class PilotClassificationTests(TestCase):
     def setUpTestData(cls):
         cls.user = actor("p1-pilot", *REGULAR)
         cls.kind = DocumentKind.objects.get(code="memo")
+
+    def setUp(self):
+        files = TemporaryDirectory()
+        self.addCleanup(files.cleanup)
+        setting = override_settings(MEDIA_ROOT=files.name)
+        setting.enable()
+        self.addCleanup(setting.disable)
 
     def test_seed_and_guard(self):
         self.assertEqual(Direction.objects.count(), 7)

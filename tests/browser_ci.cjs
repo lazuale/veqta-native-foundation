@@ -125,7 +125,9 @@ async function main() {
         }
         if (name === "new-document") {
           assert.ok(await page.getByRole("heading",{name:"Зарегистрировать документ",exact:true}).isVisible());
-          assert.ok(await page.getByLabel("Номер на документе").isVisible());
+          assert.equal(await page.locator("#id_number").count(),0);
+          assert.equal(await page.locator("#id_direction").count(),1);
+          assert.equal(await page.locator("#id_operation_kind").count(),1);
         }
         if (name === "documents") {
           assert.ok(await page.getByRole("columnheader",{name:"Дата документа",exact:true}).isVisible());
@@ -608,6 +610,14 @@ async function main() {
     await docDepartments.locator(".clear-button").click();
     console.log("PASS A08: archive department picker Cyrillic, no-results and native selected ID");
     await selectCatalog(page,"#id_direction",seed.direction);
+    await selectCatalog(page,"#id_operation_kind",seed.operation);
+    await selectCatalog(page,"#id_direction",seed.direct_direction);
+    await page.waitForFunction(()=>document.querySelector("#id_operation_kind").closest(".form-field").hidden);
+    assert.equal(await page.locator("#id_operation_kind").inputValue(),"");
+    await selectCatalog(page,"#id_direction",seed.direction);
+    await page.waitForFunction(()=>!document.querySelector("#id_operation_kind").closest(".form-field").hidden);
+    assert.ok(await page.locator("#id_operation_kind").evaluate(el=>[...el.options].filter(o=>o.value && !o.disabled).every(o=>String(JSON.parse(el.dataset.classificationParents)[o.value])===document.querySelector("#id_direction").value)));
+    console.log("PASS P1 direct classification clears and hides child; grouped direction restores valid siblings");
     await selectCatalog(page,"#id_document_kind",seed.kind);
     await selectCatalog(page,"#id_operation_kind",seed.operation);
     await page.locator("#id_context_note").fill("CI-BROWSER-ORIGINAL");

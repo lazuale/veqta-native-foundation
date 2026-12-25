@@ -173,6 +173,7 @@ Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(
         {
             "work": work.pk,
             "direction": d.pk,
+            "direct_direction": Direction.objects.get(code="incidents").pk,
             "kind": k.pk,
             "operation": op.pk,
             "old": docs[0].pk,
