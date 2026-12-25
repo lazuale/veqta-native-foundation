@@ -6,7 +6,8 @@ from django.db.models import Q
 
 from shared.forms import StyledForm, date_widget
 
-from .models import Department, Direction, Organization
+from .classification import validate_category
+from .models import Department, Direction, OperationKind, Organization
 from .scope import (
     actual_pairs,
     current_organizations,
@@ -26,6 +27,8 @@ def catalog_choices(form, field, model):
             list(value.values_list("pk", flat=True))
             if hasattr(value, "all")
             else [value.pk]
+            if value is not None
+            else []
         )
     active = Q(is_active=True)
     if model is Organization:
@@ -33,6 +36,42 @@ def catalog_choices(form, field, model):
     form.fields[field].queryset = model.objects.filter(
         active | Q(pk__in=current)
     ).order_by("name", "pk")
+
+
+def classification_choices(form, *, filtering=False):
+    if "operation_kind" not in form.fields:
+        return
+    if not filtering:
+        catalog_choices(form, "direction", Direction)
+        catalog_choices(form, "operation_kind", OperationKind)
+    operation = form.fields["operation_kind"]
+    operation.required = False
+    operation.widget.attrs["data-classification-parents"] = json.dumps(
+        dict(operation.queryset.values_list("pk", "direction_id"))
+    )
+    form.fields["direction"].widget.attrs["data-direct-directions"] = json.dumps(
+        list(
+            form.fields["direction"]
+            .queryset.filter(allows_direct=True)
+            .values_list("pk", flat=True)
+        )
+    )
+
+
+def validate_classification(form, data):
+    if "direction" in data and "operation_kind" in data:
+        try:
+            retained = (
+                bool(form.instance.pk)
+                and data["direction"].pk == form.instance.direction_id
+                and getattr(data["operation_kind"], "pk", None)
+                == form.instance.operation_kind_id
+            )
+            validate_category(
+                data["direction"], data["operation_kind"], retained=retained
+            )
+        except ValidationError as error:
+            form.add_error("operation_kind", error)
 
 
 def context_choices(form):
@@ -114,6 +153,7 @@ class FilterForm(StyledForm, forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        classification_choices(self, filtering=True)
         if self.context_model is None:
             return
         direct = set(department_organizations())
@@ -129,6 +169,13 @@ class FilterForm(StyledForm, forms.Form):
 
     def clean(self):
         data = super().clean()
+        direction, operation = data.get("direction"), data.get("operation_kind")
+        if (
+            direction
+            and operation
+            and (direction.allows_direct or operation.direction_id != direction.pk)
+        ):
+            self.add_error("operation_kind", "Вид операции не относится к направлению.")
         start, end = data.get("period_start"), data.get("period_end")
         if start and end and start > end:
             self.add_error(
@@ -156,6 +203,8 @@ def clean_name_fields(data, form, extra):
         )
         cleaned[name] = field.clean(value)
     validate_context(form, cleaned)
+    if "operation_kind" in cleaned:
+        validate_category(cleaned["direction"], cleaned["operation_kind"])
     start, end = cleaned["period_start"], cleaned["period_end"]
     if bool(start) != bool(end) or (start and start > end):
         raise ValidationError("Неполный период")

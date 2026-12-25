@@ -14,6 +14,8 @@ class Direction(models.Model):
     name = models.CharField("Направление", max_length=255)
     is_active = models.BooleanField("Активно", default=True)
 
+    allows_direct = models.BooleanField("Без дочерней операции", default=False)
+
     class Meta:
         verbose_name = "направление"
         verbose_name_plural = "Направления"
@@ -56,6 +58,10 @@ class OperationKind(models.Model):
     )
     name = models.CharField("Вид операции", max_length=255)
     is_active = models.BooleanField("Активен", default=True)
+
+    direction = models.ForeignKey(
+        Direction, on_delete=models.PROTECT, verbose_name="Направление"
+    )
 
     class Meta:
         verbose_name = "вид операции"

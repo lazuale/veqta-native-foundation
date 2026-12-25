@@ -90,7 +90,9 @@ class Workflows(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.direction = Direction.objects.create(code="pl", name="ПЛ")
-        cls.kind = OperationKind.objects.create(code="fix", name="Исправление")
+        cls.kind = OperationKind.objects.create(
+            direction=cls.direction, code="fix", name="Исправление"
+        )
         cls.doc_kind = DocumentKind.objects.create(code="sz", name="Служебная записка")
         cls.org = Organization.objects.create(name="АЛМАЗ")
         Employee.objects.create(
@@ -147,6 +149,7 @@ class Workflows(TestCase):
             route("document_create"),
             {
                 "direction": self.direction.pk,
+                "operation_kind": self.kind.pk,
                 "document_kind": self.doc_kind.pk,
                 "number": "00123",
                 "file": SimpleUploadedFile(name, content),
@@ -360,7 +363,7 @@ class Workflows(TestCase):
     def test_archive_reuse_revision_and_stable_original(self):
         doc = self.upload()
         self.assertFalse(doc.works.exists())
-        self.assertEqual(doc.number, "00123")
+        self.assertEqual(doc.number, "")
         first, second = self.make_work(self.a), self.make_work(self.a)
         for work, purpose in ((first, "basis"), (first, "basis"), (second, "material")):
             self.assertEqual(
@@ -385,6 +388,7 @@ class Workflows(TestCase):
                 route("document_revision", doc.pk),
                 {
                     "direction": self.direction.pk,
+                    "operation_kind": self.kind.pk,
                     "document_kind": self.doc_kind.pk,
                     "file": SimpleUploadedFile("v2.pdf", b"v2"),
                 },
@@ -426,11 +430,13 @@ class Workflows(TestCase):
                 route("document_edit", doc.pk),
                 {
                     "direction": self.direction.pk,
+                    "operation_kind": self.kind.pk,
                     "document_kind": self.doc_kind.pk,
                     "edit_token": fresh_edit_token(
                         self.client, route("document_edit", doc.pk)
                     ),
                     "number": "002",
+                    "context_note": "Уточнение",
                     "reason": "Уточнён номер",
                     "file": SimpleUploadedFile("overwrite.pdf", b"bad"),
                 },
@@ -438,7 +444,8 @@ class Workflows(TestCase):
             302,
         )
         doc.refresh_from_db()
-        self.assertEqual(doc.number, "002")
+        self.assertEqual(doc.number, "")
+        self.assertEqual(doc.context_note, "Уточнение")
         self.assertEqual(doc.original_name, "secret-original.pdf")
 
     def test_archive_correction_history_failure_rolls_back_metadata(self):
@@ -458,11 +465,13 @@ class Workflows(TestCase):
                 route("document_edit", doc.pk),
                 {
                     "direction": self.direction.pk,
+                    "operation_kind": self.kind.pk,
                     "document_kind": self.doc_kind.pk,
                     "edit_token": fresh_edit_token(
                         self.client, route("document_edit", doc.pk)
                     ),
                     "number": "003",
+                    "context_note": "Попытка исправления",
                     "reason": "Уточнён номер",
                 },
             )
@@ -561,6 +570,7 @@ class Workflows(TestCase):
                 route("document_create"),
                 {
                     "direction": self.direction.pk,
+                    "operation_kind": self.kind.pk,
                     "document_kind": self.doc_kind.pk,
                     "file": SimpleUploadedFile("refused.pdf", b"synthetic"),
                 },
@@ -626,6 +636,7 @@ class Workflows(TestCase):
                 route("document_create"),
                 {
                     "direction": self.direction.pk,
+                    "operation_kind": self.kind.pk,
                     "document_kind": self.doc_kind.pk,
                     "file": SimpleUploadedFile("possibly-orphan.pdf", b"synthetic"),
                 },

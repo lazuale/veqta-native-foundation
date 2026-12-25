@@ -4,7 +4,14 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
-from catalogs.models import Department, Direction, DocumentKind, Organization
+from catalogs.classification import category_name
+from catalogs.models import (
+    Department,
+    Direction,
+    DocumentKind,
+    OperationKind,
+    Organization,
+)
 from shared.constraints import period_constraint
 
 from .naming import document_name
@@ -15,6 +22,11 @@ def original_path(instance, filename):
     return f"originals/{uuid4().hex}"
 
 
+class ContextOrigin(models.TextChoices):
+    STANDALONE = "standalone", "Самостоятельный"
+    INHERITED = "inherited", "Из работы"
+
+
 class Document(models.Model):
     """Независимая регистрация оригинала; редакции ссылаются на предыдущую запись."""
 
@@ -23,6 +35,19 @@ class Document(models.Model):
     document_date = models.DateField("Дата документа", null=True, blank=True)
     direction = models.ForeignKey(
         Direction, on_delete=models.PROTECT, verbose_name="Направление"
+    )
+    operation_kind = models.ForeignKey(
+        OperationKind,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        verbose_name="Вид операции",
+    )
+    context_origin = models.CharField(
+        max_length=12,
+        choices=ContextOrigin,
+        default=ContextOrigin.STANDALONE,
+        editable=False,
     )
     document_kind = models.ForeignKey(
         DocumentKind, on_delete=models.PROTECT, verbose_name="Вид документа"
@@ -56,9 +81,17 @@ class Document(models.Model):
         constraints = [
             period_constraint("document_period_pair"),
             models.CheckConstraint(
+                condition=Q(context_origin__in=ContextOrigin.values),
+                name="document_context_origin_choice",
+            ),
+            models.CheckConstraint(
                 condition=~Q(supersedes=F("pk")), name="document_not_own_predecessor"
             ),
         ]
+
+    @property
+    def category_label(self):
+        return category_name(self.direction, self.operation_kind, registry=True)
 
     @property
     def preview_type(self):

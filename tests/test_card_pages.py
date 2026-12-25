@@ -28,7 +28,9 @@ class CardPageTests(TestCase):
     def setUpTestData(cls):
         cls.user = actor("card-pages", *REGULAR)
         cls.direction = Direction.objects.create(code="cp", name="ПЛ")
-        cls.operation = OperationKind.objects.create(code="cp", name="Сверка")
+        cls.operation = OperationKind.objects.create(
+            direction=cls.direction, code="cp", name="Сверка"
+        )
         cls.kind = DocumentKind.objects.create(code="cp", name="СЗ")
         cls.work = cls.new_work()
         cls.completed = cls.new_work(status=WorkStatus.COMPLETED)
@@ -97,6 +99,7 @@ class CardPageTests(TestCase):
     def document(cls, name, save=True, **kwargs):
         d = Document(
             direction=cls.direction,
+            operation_kind=cls.operation,
             document_kind=cls.kind,
             registrar=cls.user,
             number=name,

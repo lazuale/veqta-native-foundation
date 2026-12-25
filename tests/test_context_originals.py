@@ -48,7 +48,9 @@ class ContextOriginals(TestCase):
         )
         cls.blind = actor("context-blind", "view_work", "change_work", "add_document")
         cls.direction = Direction.objects.create(code="pl", name="ПЛ")
-        cls.operation = OperationKind.objects.create(code="fix", name="Исправление")
+        cls.operation = OperationKind.objects.create(
+            direction=cls.direction, code="fix", name="Исправление"
+        )
         cls.kind = DocumentKind.objects.create(code="sz", name="СЗ")
         cls.org = Organization.objects.create(name="АВМ")
         cls.site = Department.objects.create(name="Аббакумово")
@@ -68,7 +70,7 @@ class ContextOriginals(TestCase):
         return {
             f"new_{slot}-file": SimpleUploadedFile(name, content),
             f"new_{slot}-document_kind": self.kind.pk,
-            f"new_{slot}-number": number,
+            f"new_{slot}-context_note": number,
         }
 
     def work_data(self):
@@ -99,7 +101,7 @@ class ContextOriginals(TestCase):
         )
 
     def assert_original(self, work, kind, number, purpose=None):
-        doc = Document.objects.get(number=number)
+        doc = Document.objects.get(context_note=number)
         self.assertEqual(doc.direction, self.direction)
         self.assertEqual(list(doc.organizations.all()), [self.org])
         self.assertEqual(list(doc.departments.all()), [self.site])
@@ -379,7 +381,7 @@ class ContextOriginals(TestCase):
         from activity.originals import prepare_original
 
         def prepare(form, user):
-            if form.cleaned_data["number"] == "failed":
+            if form.cleaned_data["context_note"] == "failed":
                 raise OSError("synthetic")
             return prepare_original(form, user)
 
@@ -418,6 +420,7 @@ class ContextOriginals(TestCase):
             [
                 Document(
                     direction=self.direction,
+                    operation_kind=self.operation,
                     document_kind=self.kind,
                     registrar=self.user,
                     number=f"scale-{i}",
@@ -513,7 +516,7 @@ class ContextOriginals(TestCase):
                 ).status_code,
                 302,
             )
-            doc = Document.objects.get(number=number)
+            doc = Document.objects.get(context_note=number)
             response = self.client.get(route("document_preview", doc.pk))
             if media:
                 self.assertEqual(response.status_code, 200)
@@ -526,7 +529,7 @@ class ContextOriginals(TestCase):
                 self.assertEqual(response.status_code, 415)
             download = self.client.get(route("document_download", doc.pk))
             self.assertEqual(b"".join(download.streaming_content), content)
-        doc = Document.objects.get(number="image")
+        doc = Document.objects.get(context_note="image")
         doc.file.storage.delete(doc.file.name)
         self.assertEqual(
             self.client.get(route("document_preview", doc.pk)).status_code, 503
@@ -570,7 +573,7 @@ class ContextOriginals(TestCase):
         from activity.originals import prepare_original
 
         def prepare(form, user):
-            if form.cleaned_data["number"] == "failed":
+            if form.cleaned_data["context_note"] == "failed":
                 raise OSError("synthetic")
             return prepare_original(form, user)
 
@@ -591,7 +594,11 @@ class ContextOriginals(TestCase):
     @override_settings(MAX_ORIGINAL_BYTES=8)
     def test_native_upload_limit_both_paths(self):
         work = self.work()
-        direct = {"direction": self.direction.pk, "document_kind": self.kind.pk}
+        direct = {
+            "direction": self.direction.pk,
+            "operation_kind": self.operation.pk,
+            "document_kind": self.kind.pk,
+        }
         for size in (0, 9):
             with self.subTest(size=size):
                 self.assertEqual(
@@ -646,7 +653,9 @@ class OriginalLockScope(TransactionTestCase):
     def setUp(self):
         self.user = actor("scope-user", *REGULAR)
         self.direction = Direction.objects.create(code="scope", name="Scope")
-        self.operation = OperationKind.objects.create(code="scope", name="Scope")
+        self.operation = OperationKind.objects.create(
+            direction=self.direction, code="scope", name="Scope"
+        )
         self.kind = DocumentKind.objects.create(code="scope", name="Scope")
         self.work = Work.objects.create(
             direction=self.direction,

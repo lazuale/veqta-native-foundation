@@ -75,7 +75,9 @@ class DepartmentContracts(TestCase):
             "gate-manager", *REGULAR, "manage_work", "correct_archive", "read_control"
         )
         cls.direction = Direction.objects.create(code="dir", name="PL-gate")
-        cls.op = OperationKind.objects.create(code="op", name="Fix-gate")
+        cls.op = OperationKind.objects.create(
+            direction=cls.direction, code="op", name="Fix-gate"
+        )
         cls.dk = DocumentKind.objects.create(code="type", name="Memo-gate")
         cls.org = Organization.objects.create(name="Org-gate")
         cls.site = Department.objects.create(name="Department-gate")
@@ -104,6 +106,7 @@ class DepartmentContracts(TestCase):
         )
         cls.d = Document.objects.create(
             direction=cls.direction,
+            operation_kind=cls.op,
             document_kind=cls.dk,
             registrar=cls.a,
             original_name="needle-secret.txt",
@@ -116,6 +119,7 @@ class DepartmentContracts(TestCase):
         cls.d.departments.add(cls.site)
         cls.revision = Document.objects.create(
             direction=cls.direction,
+            operation_kind=cls.op,
             document_kind=cls.dk,
             registrar=cls.a,
             original_name="v2.txt",
@@ -670,6 +674,9 @@ class DepartmentContracts(TestCase):
             d.pk,
             direction=self.direction.pk,
             document_kind=self.dk.pk,
+            operation_kind=self.op.pk,
+            organizations=[self.org.pk],
+            departments=[self.site.pk],
             reason="same",
         )
         self.assertEqual(d.entries.count(), 1)
@@ -700,6 +707,7 @@ class DepartmentContracts(TestCase):
                 status=200,
                 direction=self.direction.pk,
                 document_kind=self.dk.pk,
+                operation_kind=self.op.pk,
                 file=SimpleUploadedFile("corrupt.txt", b"good"),
             )
             self.assertContains(r, "Регистрация не подтверждена")
@@ -709,6 +717,7 @@ class DepartmentContracts(TestCase):
             status=200,
             direction=self.direction.pk,
             document_kind=self.dk.pk,
+            operation_kind=self.op.pk,
             file=SimpleUploadedFile("empty.txt", b""),
         )
 
@@ -721,6 +730,7 @@ class DepartmentContracts(TestCase):
                 route("attachment_upload", self.w.pk, "basis"),
                 {
                     "direction": self.direction.pk,
+                    "operation_kind": self.op.pk,
                     "document_kind": self.dk.pk,
                     "file": SimpleUploadedFile("unavailable.txt", b"archive"),
                 },
@@ -737,6 +747,7 @@ class DepartmentContracts(TestCase):
                 route("attachment_upload", self.w.pk, "basis"),
                 {
                     "direction": self.direction.pk,
+                    "operation_kind": self.op.pk,
                     "document_kind": self.dk.pk,
                     "file": SimpleUploadedFile("kept.txt", b"archive"),
                 },
@@ -821,6 +832,7 @@ class DepartmentContracts(TestCase):
                 route("document_list"),
                 {
                     "direction": self.direction.pk,
+                    "operation_kind": self.op.pk,
                     "document_kind": self.dk.pk,
                     "organization": self.org.pk,
                     "department": self.site.pk,
@@ -953,6 +965,12 @@ class DepartmentContracts(TestCase):
             ("work_closed_no_attention", Work, self.closed.pk, {"next_check_at": now}),
             ("document_period_pair", Document, self.d.pk, {"period_end": t}),
             (
+                "document_context_origin_choice",
+                Document,
+                self.d.pk,
+                {"context_origin": "invalid"},
+            ),
+            (
                 "document_not_own_predecessor",
                 Document,
                 self.d.pk,
@@ -1069,7 +1087,7 @@ class DepartmentContracts(TestCase):
             )
             rows = cur.fetchall()
         self.assertEqual({tuple(row[1:]) for row in rows}, expected)
-        self.assertEqual(len(rows), 46)
+        self.assertEqual(len(rows), 48)
         from psycopg import sql
 
         for constraint, table, column, target in rows:
@@ -1573,7 +1591,15 @@ class DepartmentContracts(TestCase):
                     self.client.get(
                         reverse(f"admin:{model}_{act}", args=args)
                     ).status_code,
-                    200,
+                    403
+                    if act == "add"
+                    and model
+                    in {
+                        "catalogs_direction",
+                        "catalogs_operationkind",
+                        "catalogs_documentkind",
+                    }
+                    else 200,
                 )
             self.assertEqual(
                 self.client.get(

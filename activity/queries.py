@@ -3,7 +3,7 @@
 from datetime import datetime, time, timedelta
 
 from django.db.models import Count, Exists, F, OuterRef, Q, Value
-from django.db.models.functions import Concat, TruncDate
+from django.db.models.functions import Coalesce, Concat, TruncDate
 from django.utils import timezone
 
 from catalogs.scope import descendants
@@ -42,6 +42,16 @@ def related_works(document):
     )
 
 
+def document_work_match(term):
+    """Множество работ по документам: некоррелированное полусоединение."""
+    docs = document_match_ids(term)
+    attached = (
+        WorkDocument.objects.filter(document_id__in=docs).order_by().values("work_id")
+    )
+    recorded = WorkEntry.objects.filter(documents__in=docs).order_by().values("work_id")
+    return Q(pk__in=attached.union(recorded, all=True))
+
+
 def work_search(qs, term, include_documents):
     """Поиск по реквизитам и независимым связям через EXISTS."""
     parsed = parse_record_number(term)
@@ -52,14 +62,7 @@ def work_search(qs, term, include_documents):
         if kind != "документ" or not include_documents:
             return qs.none()
         # Явный номер документа ищет только разрешённые связи с оригиналом.
-        docs = document_match_ids(term)
-        attached = WorkDocument.objects.filter(
-            work_id=OuterRef("pk"), document_id__in=docs
-        )
-        recorded = WorkEntry.objects.filter(work_id=OuterRef("pk"), documents__in=docs)
-        return qs.filter(Q(Exists(attached)) | Q(Exists(recorded))).annotate(
-            document_match=Value(True)
-        )
+        return qs.filter(document_work_match(term)).annotate(document_match=Value(True))
     number_match = Q(pk=parsed[1]) if parsed is not None else Q()
     organizations = Work.organizations.through.objects.filter(
         work_id=OuterRef("pk"), organization__name__icontains=term
@@ -70,23 +73,21 @@ def work_search(qs, term, include_documents):
     history = WorkEntry.objects.filter(work_id=OuterRef("pk"), text__icontains=term)
     qs = qs.alias(heading=Concat("operation_kind__name", Value(" "), "direction__name"))
     qs = qs.annotate(
-        direct_match=number_match
-        | Q(heading__icontains=term)
-        | Q(direction__name__icontains=term)
-        | Q(operation_kind__name__icontains=term)
-        | Q(description__icontains=term)
-        | Q(Exists(organizations))
-        | Q(Exists(departments)),
+        direct_match=Coalesce(
+            number_match
+            | Q(heading__icontains=term)
+            | Q(direction__name__icontains=term)
+            | Q(operation_kind__name__icontains=term)
+            | Q(description__icontains=term)
+            | Q(Exists(organizations))
+            | Q(Exists(departments)),
+            Value(False),
+        ),
         history_match=Exists(history),
     )
     matches = Q(direct_match=True) | Q(history_match=True)
     if include_documents:
-        docs = document_match_ids(term)
-        attached = WorkDocument.objects.filter(
-            work_id=OuterRef("pk"), document_id__in=docs
-        )
-        recorded = WorkEntry.objects.filter(work_id=OuterRef("pk"), documents__in=docs)
-        qs = qs.annotate(document_match=Q(Exists(attached)) | Q(Exists(recorded)))
+        qs = qs.annotate(document_match=document_work_match(term))
         matches |= Q(document_match=True)
     return qs.filter(matches)
 

@@ -5,11 +5,13 @@ from django.core.exceptions import ValidationError
 from catalogs.forms import (
     FilterForm,
     catalog_choices,
+    classification_choices,
     clean_name_fields,
     context_choices,
+    validate_classification,
     validate_context,
 )
-from catalogs.models import Direction, DocumentKind, Organization
+from catalogs.models import Direction, DocumentKind, OperationKind, Organization
 from shared.forms import StyledForm, date_widget
 
 from .models import Document
@@ -28,8 +30,8 @@ class DocumentForm(StyledForm, forms.ModelForm):
         fields = [
             "file",
             "direction",
+            "operation_kind",
             "document_kind",
-            "number",
             "document_date",
             "organizations",
             "departments",
@@ -37,7 +39,6 @@ class DocumentForm(StyledForm, forms.ModelForm):
             "period_end",
             "context_note",
         ]
-        labels = {"number": "Номер на документе"}
         widgets = {
             "document_date": date_widget(),
             "period_start": date_widget(),
@@ -52,6 +53,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
             ("organizations", Organization),
         ):
             catalog_choices(self, name, model)
+        classification_choices(self)
         context_choices(self)
         if self.instance.pk:
             self.fields.pop("file")
@@ -62,6 +64,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
     def clean(self):
         data = super().clean()
         validate_context(self, data)
+        validate_classification(self, data)
         return data
 
     def clean_file(self):
@@ -77,8 +80,10 @@ class DocumentForm(StyledForm, forms.ModelForm):
 class ContextOriginalForm(DocumentForm):
     """Форма оригинала, контекст которой наследуется от работы."""
 
+    inherited_context = {}
+
     class Meta(DocumentForm.Meta):
-        fields = ["file", "document_kind", "number", "document_date", "context_note"]
+        fields = ["file", "document_kind", "document_date", "context_note"]
         widgets = {"document_date": date_widget()}
 
 
@@ -109,6 +114,11 @@ class DocumentFilter(FilterForm):
             ("date_asc", "По дате документа: старые"),
         ],
     )
+    operation_kind = forms.ModelChoiceField(
+        label="Вид операции",
+        queryset=OperationKind.objects.order_by("name"),
+        required=False,
+    )
     document_kind = forms.ModelChoiceField(
         label="Вид документа",
         queryset=DocumentKind.objects.order_by("name"),
@@ -124,16 +134,23 @@ class DocumentFilter(FilterForm):
 def document_name_preview(query, form):
     """Предпросмотр вычисляется из разрешённых реквизитов, без записи."""
     try:
-        data = clean_name_fields(
-            query, form, ("document_kind", "number", "document_date")
-        )
+        if isinstance(form, ContextOriginalForm):
+            data = {
+                name: form.fields[name].clean(query.get(name))
+                for name in ("document_kind", "document_date")
+            }
+            data.update(form.inherited_context)
+        else:
+            data = clean_name_fields(
+                query, form, ("operation_kind", "document_kind", "document_date")
+            )
         original = (
             getattr(form.instance, "original_name", "")
             or query.get("preview_original", "")[:255]
         )
         return document_name(
             data["document_kind"],
-            data["number"],
+            getattr(form.instance, "number", ""),
             data["document_date"],
             data["organizations"],
             data["departments"],

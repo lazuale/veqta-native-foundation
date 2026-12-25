@@ -5,7 +5,10 @@ from hashlib import sha256
 
 from django.db import DatabaseError, transaction
 
+from catalogs.classification import validate_category
+
 from .history import record_registration
+from .models import ContextOrigin
 
 logger = logging.getLogger(__name__)
 
@@ -63,26 +66,34 @@ def register_original(form, doc, *, context=None):
     """Публикует документ, связи формы и факт регистрации одной SQL-транзакцией."""
     with transaction.atomic():
         if context is not None:
-            for name in ("direction", "period_start", "period_end"):
+            for name in ("direction", "operation_kind", "period_start", "period_end"):
                 setattr(doc, name, context[name])
+            doc.context_origin = ContextOrigin.INHERITED
+        else:
+            doc.context_origin = ContextOrigin.STANDALONE
+        validate_category(
+            doc.direction, doc.operation_kind, retained=context is not None
+        )
         doc.save()
         form.save_m2m()
-        record_registration(doc)
         if context is not None:
             for name in ("organizations", "departments"):
                 getattr(doc, name).set(context[name])
+        record_registration(doc)
     return doc
 
 
-def store_original(form, user, previous=None):
+def store_original(form, user, previous=None, *, context=None):
     """Самостоятельная регистрация в архиве, независимо от последующей привязки."""
-    return register_original(form, prepare_original(form, user, previous))
+    return register_original(
+        form, prepare_original(form, user, previous), context=context
+    )
 
 
-def register_from_form(form, user, previous=None, *, work_id=None):
+def register_from_form(form, user, previous=None, *, work_id=None, context=None):
     """Сохраняет оригинал либо оставляет форму с ошибкой и неопределённый файл на сверку."""
     try:
-        return store_original(form, user, previous)
+        return store_original(form, user, previous, context=context)
     except (OSError, DatabaseError) as error:
         log_original_failure("Register original", error, work_id=work_id)
         form.add_error(

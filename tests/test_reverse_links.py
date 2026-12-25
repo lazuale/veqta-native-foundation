@@ -27,7 +27,9 @@ class ReverseLinkTests(TestCase):
     def setUpTestData(cls):
         cls.user = actor("reverse-links", *REGULAR)
         cls.direction = Direction.objects.create(code="rl", name="ПЛ")
-        cls.operation = OperationKind.objects.create(code="rl", name="Сверка")
+        cls.operation = OperationKind.objects.create(
+            direction=cls.direction, code="rl", name="Сверка"
+        )
         cls.kind = DocumentKind.objects.create(code="rl", name="СЗ")
         cls.org = Organization.objects.create(name="Организация")
         cls.site = Department.objects.create(name="Участок")
@@ -66,6 +68,7 @@ class ReverseLinkTests(TestCase):
     def document(cls, name, **kwargs):
         return Document.objects.create(
             direction=cls.direction,
+            operation_kind=cls.operation,
             document_kind=cls.kind,
             registrar=cls.user,
             number=name,

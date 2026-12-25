@@ -22,7 +22,9 @@ class WorkSearchScaleContractTests(TestCase):
         cls.restricted = actor("search-scale-restricted", "view_work")
         cls.denied = actor("search-scale-denied", "view_document")
         direction = Direction.objects.create(code="scale-contract", name="Табель")
-        operation = OperationKind.objects.create(code="scale-contract", name="Сверка")
+        operation = OperationKind.objects.create(
+            direction=direction, code="scale-contract", name="Сверка"
+        )
         kind = DocumentKind.objects.create(code="scale-contract", name="Служебка")
         cls.org = Organization.objects.create(name="Общий фильтр")
         matched_org = Organization.objects.create(name="МЕТКА%_ организация")
@@ -33,6 +35,7 @@ class WorkSearchScaleContractTests(TestCase):
         def document(i, **fields):
             return Document.objects.create(
                 direction=direction,
+                operation_kind=operation,
                 document_kind=kind,
                 registrar=cls.full,
                 original_name=f"test-{i}.pdf",

@@ -43,7 +43,7 @@ user.user_permissions.add(
     )
 )
 d = Direction.objects.create(code="ci-pl", name="Путевые листы")
-op = OperationKind.objects.create(code="ci-fix", name="Исправление")
+op = OperationKind.objects.create(direction=d, code="ci-fix", name="Исправление")
 k = DocumentKind.objects.create(code="ci-sz", name="Служебная записка")
 work = Work.objects.create(
     direction=d,
@@ -57,7 +57,7 @@ today = timezone.localdate()
 for i, (direction, operation, organization, priority, delta) in enumerate(
     [
         ("ГСМ", "Сверка", "Организация А", "critical", -2),
-        ("Табель", "Исправление", "Организация Б", "high", 0),
+        ("Табель", "Коррекция табеля", "Организация Б", "high", 0),
         ("Питание", "Сверка", "Организация А", "normal", 1),
         ("Путевые листы", "Подготовка отчёта", "Организация В", "normal", 3),
         ("Эксплуатация техники", "Проверка", "Организация Б", "high", 5),
@@ -68,7 +68,7 @@ for i, (direction, operation, organization, priority, delta) in enumerate(
         name=direction, defaults={"code": f"ui-dir-{i}"}
     )
     operation_obj, _ = OperationKind.objects.get_or_create(
-        name=operation, defaults={"code": f"ui-op-{i}"}
+        name=operation, direction=direction_obj, defaults={"code": f"ui-op-{i}"}
     )
     row = Work.objects.create(
         direction=direction_obj,
@@ -143,14 +143,15 @@ for i, label in enumerate(
         "Верификация",
     ]
 ):
-    OperationKind.objects.create(code=f"ui04-long-{i}", name=label)
-OperationKind.objects.create(code="a08-may", name="Май — контроль")
-OperationKind.objects.create(code="a08-mai", name="Маи — контроль")
+    OperationKind.objects.create(direction=d, code=f"ui04-long-{i}", name=label)
+OperationKind.objects.create(direction=d, code="a08-may", name="Май — контроль")
+OperationKind.objects.create(direction=d, code="a08-mai", name="Маи — контроль")
 fixture_pdf = Path("tests/fixtures/context-original.pdf").read_bytes()
 docs = Document.objects.bulk_create(
     [
         Document(
             direction=d,
+            operation_kind=op,
             document_kind=k,
             registrar=user,
             number=f"CI-{i:03}",
@@ -172,6 +173,7 @@ Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(
         {
             "work": work.pk,
             "direction": d.pk,
+            "direct_direction": Direction.objects.get(code="incidents").pk,
             "kind": k.pk,
             "operation": op.pk,
             "old": docs[0].pk,

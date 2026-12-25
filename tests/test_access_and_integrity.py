@@ -27,7 +27,9 @@ class AccessAndIntegrityTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.direction = Direction.objects.create(code="pl", name="Путевые листы")
-        cls.kind = OperationKind.objects.create(code="fix", name="Исправление")
+        cls.kind = OperationKind.objects.create(
+            direction=cls.direction, code="fix", name="Исправление"
+        )
         cls.doc_kind = DocumentKind.objects.create(code="sz", name="СЗ")
         cls.a = actor("review-a", *REGULAR)
         cls.b = actor("review-b", *REGULAR)
@@ -68,13 +70,14 @@ class AccessAndIntegrityTests(TestCase):
             route("document_create"),
             {
                 "direction": self.direction.pk,
+                "operation_kind": self.kind.pk,
                 "document_kind": self.doc_kind.pk,
                 "number": "00050",
                 "file": SimpleUploadedFile("review-secret.pdf", b"synthetic only"),
             },
         )
         self.assertEqual(response.status_code, 302)
-        return Document.objects.get(number="00050")
+        return Document.objects.get(original_name="review-secret.pdf")
 
     def data(self):
         return {
@@ -136,50 +139,27 @@ class AccessAndIntegrityTests(TestCase):
 
     def test_admin_catalog_lifecycle_and_stable_code(self):
         self.client.force_login(self.cat)
-        r = self.client.post(
-            reverse("admin:catalogs_direction_add"),
-            {
-                "code": "review",
-                "name": "Категория проверки",
-                "is_active": "on",
-                "_save": "1",
-            },
-        )
-        self.assertEqual(r.status_code, 302)
-        obj = Direction.objects.get(name="Категория проверки")
-        original_code = obj.code
-        self.assertNotEqual(original_code, "review")
+        obj = self.direction
+        original = (obj.code, obj.name, obj.is_active)
         self.assertEqual(
             self.client.post(
-                reverse("admin:catalogs_direction_change", args=[obj.pk]),
-                {"code": "forged", "name": "Новое название", "_save": "1"},
+                reverse("admin:catalogs_direction_add"), {"name": "Категория проверки"}
             ).status_code,
-            302,
+            403,
+        )
+        url = reverse("admin:catalogs_direction_change", args=[obj.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(
+            self.client.post(
+                url, {"code": "forged", "name": "Новое название"}
+            ).status_code,
+            403,
         )
         obj.refresh_from_db()
-        self.assertEqual(obj.code, original_code)
-        self.assertFalse(obj.is_active)
+        self.assertEqual((obj.code, obj.name, obj.is_active), original)
         self.client.force_login(self.a)
         self.assertEqual(
-            self.client.post(
-                route("work_create"), {**self.data(), "direction": obj.pk}
-            ).status_code,
-            200,
-        )
-        self.client.force_login(self.cat)
-        self.assertEqual(
-            self.client.post(
-                reverse("admin:catalogs_direction_change", args=[obj.pk]),
-                {"name": "Новое название", "is_active": "on", "_save": "1"},
-            ).status_code,
-            302,
-        )
-        self.client.force_login(self.a)
-        self.assertEqual(
-            self.client.post(
-                route("work_create"), {**self.data(), "direction": obj.pk}
-            ).status_code,
-            302,
+            self.client.post(route("work_create"), self.data()).status_code, 302
         )
 
     def test_unauthorized_archive_search_and_post(self):
@@ -287,6 +267,7 @@ class AccessAndIntegrityTests(TestCase):
                 [
                     Document(
                         direction=self.direction,
+                        operation_kind=self.kind,
                         document_kind=self.doc_kind,
                         registrar=self.a,
                         number=f"review-{i:05}",

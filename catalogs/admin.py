@@ -73,7 +73,24 @@ class CatalogAdmin(LockedCatalogAdmin):
         return filters
 
 
-admin.site.register(Direction, CatalogAdmin)
+class ClassificationAdmin(CatalogAdmin):
+    """Утверждённая структура изменяется только контролируемыми миграциями."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Direction)
+class DirectionAdmin(ClassificationAdmin):
+    list_display = ("name", "allows_direct", "is_active")
+
+
+@admin.register(OperationKind)
+class OperationKindAdmin(ClassificationAdmin):
+    list_display = ("name", "direction", "is_active")
 
 
 class OrganizationForm(forms.ModelForm):
@@ -530,5 +547,4 @@ class WorkwearItemAdmin(CatalogAdmin):
     list_display = ("name", "interval_days", "is_active")
 
 
-admin.site.register(OperationKind, CatalogAdmin)
-admin.site.register(DocumentKind, CatalogAdmin)
+admin.site.register(DocumentKind, ClassificationAdmin)

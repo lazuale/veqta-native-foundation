@@ -36,7 +36,9 @@ class EditFixtures:
         self.a = actor("editor-a", *REGULAR, "manage_work", "correct_archive")
         self.b = actor("editor-b", *REGULAR, "manage_work", "correct_archive")
         self.direction = Direction.objects.create(code="edit", name="Edit")
-        self.operation = OperationKind.objects.create(code="edit", name="Edit")
+        self.operation = OperationKind.objects.create(
+            direction=self.direction, code="edit", name="Edit"
+        )
         self.kind = DocumentKind.objects.create(code="edit", name="Edit")
         self.org = Organization.objects.create(name="Organization")
         Employee.objects.create(
@@ -52,6 +54,7 @@ class EditFixtures:
         )
         self.doc = Document.objects.create(
             direction=self.direction,
+            operation_kind=self.operation,
             document_kind=self.kind,
             registrar=self.a,
             file="synthetic/edit.txt",
@@ -86,6 +89,7 @@ class EditFixtures:
     def doc_data(self, **overrides):
         return {
             "direction": self.direction.pk,
+            "operation_kind": self.operation.pk,
             "document_kind": self.kind.pk,
             "number": "original",
             "reason": "Correction",
@@ -111,7 +115,7 @@ class EditConflicts(EditFixtures, TestCase):
         b = token(self.other, self.doc_url)
         self.assertEqual(
             self.client.post(
-                self.doc_url, self.doc_data(edit_token=a, number="accepted")
+                self.doc_url, self.doc_data(edit_token=a, document_date="2026-12-01")
             ).status_code,
             302,
         )
@@ -122,7 +126,8 @@ class EditConflicts(EditFixtures, TestCase):
             )
         )
         self.doc.refresh_from_db()
-        self.assertEqual(self.doc.number, "accepted")
+        self.assertEqual(self.doc.number, "original")
+        self.assertEqual(self.doc.document_date.isoformat(), "2026-12-01")
         self.assertEqual(self.doc.context_note, "")
         self.assertEqual(list(self.doc.entries.values()), history)
         self.assertEqual(
@@ -130,7 +135,7 @@ class EditConflicts(EditFixtures, TestCase):
                 self.doc_url,
                 self.doc_data(
                     edit_token=token(self.other, self.doc_url),
-                    number="accepted",
+                    document_date="2026-12-01",
                     context_note="second",
                 ),
             ).status_code,
@@ -138,7 +143,7 @@ class EditConflicts(EditFixtures, TestCase):
         )
         self.doc.refresh_from_db()
         self.assertEqual(
-            (self.doc.number, self.doc.context_note), ("accepted", "second")
+            (self.doc.number, self.doc.context_note), ("original", "second")
         )
 
     def test_work_two_editors_and_m2m(self):
@@ -274,7 +279,7 @@ class ConcurrentEdits(EditFixtures, TransactionTestCase):
             ),
             (
                 self.doc_url,
-                self.doc_data(number="concurrent"),
+                self.doc_data(context_note="concurrent"),
                 self.doc,
                 self.doc.entries,
             ),
@@ -342,7 +347,9 @@ class HistoryBatch(TestCase):
 
     def test_multimodel_order_labels_dates_and_acl(self):
         org = Organization.objects.create(name="Organization")
-        direction = Direction.objects.create(code="history", name="Direction")
+        direction = Direction.objects.create(
+            allows_direct=True, code="history", name="Direction"
+        )
         now = timezone.now().replace(second=0, microsecond=0)
         changes = {
             "organizations": {"before": [], "after": [-1, org.pk]},

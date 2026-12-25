@@ -30,7 +30,7 @@ def original(number):
     return {
         "new_documents-file": SimpleUploadedFile("runtime.txt", b"runtime smoke"),
         "new_documents-document_kind": kind.pk,
-        "new_documents-number": number,
+        "new_documents-context_note": number,
     }
 
 
@@ -72,10 +72,11 @@ post(
     "document_create",
     direction=direction.pk,
     document_kind=kind.pk,
-    number="runtime-independent",
+    operation_kind=operation.pk,
+    context_note="runtime-independent",
     file=SimpleUploadedFile("runtime.txt", b"runtime independent"),
 )
-doc = Document.objects.get(number="runtime-independent")
+doc = Document.objects.get(context_note="runtime-independent")
 post("attachment_create", work.pk, "basis", document=doc.pk)
 assert work.attachments.filter(document=doc).exists()
 assert Document.objects.filter(registrar=user).count() == 4

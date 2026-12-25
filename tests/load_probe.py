@@ -45,7 +45,9 @@ def main():
         clients.append(client)
 
     direction = Direction.objects.create(code="nf-load", name="Нагрузочная проба")
-    operation = OperationKind.objects.create(code="nf-load", name="Сверка")
+    operation = OperationKind.objects.create(
+        direction=direction, code="nf-load", name="Сверка"
+    )
     kind = DocumentKind.objects.create(code="nf-load", name="Отчёт")
     org = Organization.objects.create(name="Нагрузочная организация")
     today = timezone.localdate()
@@ -102,6 +104,7 @@ def main():
             [
                 Document(
                     direction=direction,
+                    operation_kind=operation,
                     document_kind=kind,
                     registrar=users[i % 4],
                     file=f"synthetic-load/{i}",

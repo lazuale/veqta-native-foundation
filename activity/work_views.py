@@ -80,6 +80,12 @@ def work_create(request, completed=False):
                         work.status = WorkStatus.COMPLETED
                     work.save()
                     form.save_m2m()
+                    classification = {
+                        name: {"before": None, "after": value}
+                        for name, value in current_values(
+                            work, ("direction", "operation_kind")
+                        ).items()
+                    }
                     basis = resolved["basis"]
                     if basis:
                         WorkDocument.objects.get_or_create(
@@ -107,9 +113,12 @@ def work_create(request, completed=False):
                             text=form.cleaned_data["result"],
                             data=form.cleaned_data,
                             documents=originals,
+                            changes=classification,
                         )
                     else:
-                        record(work, request.user, WorkKind.CREATED)
+                        record(
+                            work, request.user, WorkKind.CREATED, changes=classification
+                        )
                 return work_saved(request, work)
     return form_page(
         request,
