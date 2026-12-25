@@ -4,7 +4,7 @@ from django.db import transaction
 
 from catalogs.card_criteria import leaf_code
 from catalogs.card_payload import validate_payload
-from catalogs.card_snapshot import ADDRESS_FIELDS, PERIOD_FIELDS
+from catalogs.card_writes import create_addresses
 
 from .models import (
     Work,
@@ -41,7 +41,7 @@ def replace_criteria(work, payload, *, required=False):
             [WorkSubject(work=work, **row) for row in payload["subjects"]]
         )
     }
-    _addresses(
+    create_addresses(
         work,
         payload["employees"],
         WorkEmployee,
@@ -49,7 +49,7 @@ def replace_criteria(work, payload, *, required=False):
         "employee",
         subjects,
     )
-    _addresses(
+    create_addresses(
         work,
         payload["equipment"],
         WorkEquipment,
@@ -57,21 +57,3 @@ def replace_criteria(work, payload, *, required=False):
         "equipment",
         subjects,
     )
-
-
-def _addresses(work, rows, link_model, mapping_model, target, subjects):
-    links = []
-    for row in rows:
-        attrs = {key: row.get(key) for key in ADDRESS_FIELDS}
-        links.append(
-            link_model(work=work, **{target + "_id": row["object_id"]}, **attrs)
-        )
-    link_model.objects.bulk_create(links)
-    mappings = []
-    for row, link in zip(rows, links, strict=True):
-        for item in row["subjects"]:
-            values = {key: item.get(key) for key in PERIOD_FIELDS}
-            mappings.append(
-                mapping_model(link=link, subject=subjects[item["code"]], **values)
-            )
-    mapping_model.objects.bulk_create(mappings)

@@ -22,6 +22,7 @@ from shared.http import (
     page_context,
     variant,
 )
+from shared.search import picker_query
 
 from . import services
 from .access import can_read_workwear, can_select
@@ -145,8 +146,8 @@ def detail(request, pk):
 def employee_options(request, pk):
     require(can_select(request.user))
     req = request_object(pk)
-    query = request.GET.get("q", "").strip()
-    if req.registered or not 2 <= len(query) <= 200:
+    query = picker_query(request.GET.get("q", ""))
+    if req.registered or not query:
         return JsonResponse({"results": []})
     return JsonResponse(
         {

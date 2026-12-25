@@ -4,8 +4,14 @@ from django.db.models import Case, IntegerField, Q, Value, When
 from django.db.models.functions import Lower, Replace
 
 
-def normalize(value):
-    return " ".join(value.lower().replace("ё", "е").split())
+def normalize(value, *, casefold=False):
+    text = value.casefold() if casefold else value.lower()
+    return " ".join(text.replace("ё", "е").split())
+
+
+def picker_query(value):
+    term = value.strip()
+    return term if 2 <= len(term) <= 200 else ""
 
 
 def normalized_field(field):

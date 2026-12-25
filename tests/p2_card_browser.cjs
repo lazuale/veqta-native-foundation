@@ -47,6 +47,9 @@ async function main() {
       await choose(page, "#id_card_subjects", "ts_hours");
       await choose(page, "#id_card_systems", "one_c");
       await choose(page, "#id_card_employees_search", seed.p2_employee, "P2-001");
+      assert.equal(await page.locator("[data-apply-common]").count(), 1);
+      assert.equal(await page.locator('[data-card-group="scope"] #id_organizations').count(), 1);
+      assert.equal(await page.locator('[data-card-group="period"] #id_period_start').count(), 1);
       await page.getByRole("button", {name:"Применить общие предметы и период к новым связям"}).click();
       const addressDetails = page.locator('[data-address-panel="employees"] > [data-address-fields] > details');
       assert.equal(await addressDetails.evaluate(el=>el.open), false);
@@ -96,6 +99,12 @@ async function main() {
       await page.locator("#id_card_equipment_search + .ts-wrapper .dropdown-input").waitFor({state:"visible"});
       await choose(page, "#id_card_equipment_search", seed.p2_equipment, "Synthetic");
       assert.equal(JSON.parse(await page.locator("#id_card_equipment").inputValue())[0].object_id, seed.p2_equipment);
+      assert.equal(await page.locator("[data-apply-common]").count(), 1);
+      await page.locator("[data-apply-common]").click();
+      for (const collection of ["employees", "equipment"]) {
+        const rows = JSON.parse(await page.locator("#id_card_" + collection).inputValue());
+        assert.deepEqual(rows[0].subjects.map(item => item.code), ["ts_hours"]);
+      }
       await page.screenshot({path:path.join(evidence, route.includes("documents") ? "p2-standalone-document.png" : "p2-completed-work.png"),fullPage:true});
     }
     await page.goto(root + "/works/new/");

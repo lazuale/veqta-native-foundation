@@ -6,12 +6,9 @@ from django.core.exceptions import ValidationError
 
 from catalogs.scope import descendants
 from catalogs.search import search_employees
+from shared.search import normalize
 
 from .queries import eligible
-
-
-def normalized(value):
-    return " ".join(value.casefold().replace("ё", "е").split())
 
 
 def search(req, query):
@@ -32,7 +29,9 @@ def resolve(req, data):
             group = group.filter(department_id__in=descendants(int(data["department"])))
         selected.update(group.values_list("pk", flat=True))
     raw_lines = [
-        normalized(line) for line in data["paste"].splitlines() if line.strip()
+        normalize(line, casefold=True)
+        for line in data["paste"].splitlines()
+        if line.strip()
     ]
     lines = list(dict.fromkeys(raw_lines))
     ambiguous, missing = [], []
@@ -41,8 +40,8 @@ def resolve(req, data):
         lookup = defaultdict(dict)
         for person in people.iterator(chunk_size=2000):
             for key in {
-                normalized(person.full_name),
-                normalized(person.personnel_number),
+                normalize(person.full_name, casefold=True),
+                normalize(person.personnel_number, casefold=True),
             }:
                 lookup[key][person.pk] = person
         for line in lines:

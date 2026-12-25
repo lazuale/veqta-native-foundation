@@ -33,6 +33,8 @@
       panel.querySelector("[data-address-fields]").hidden = !opened;
       panel.querySelector("[data-address-expand]").hidden = opened;
     }
+    const objectGroup = form.querySelector('[data-card-group="objects"]');
+    if (objectGroup) objectGroup.hidden = !Array.from(objectGroup.querySelectorAll("[data-address-panel]")).some(panel => !panel.hidden);
     for (const el of form.querySelectorAll("[data-card-policy], [data-card-leaf]")) {
       const allowed = parse(el.dataset.cardPolicy, {})[code] || [];
       const visible = el.dataset.cardLeaf ? el.dataset.cardLeaf === code : allowed.length > 0;
@@ -152,10 +154,7 @@
     const selected=document.createElement("div");
     selected.className = "mt-2";
     details.append(summary, selected);
-    const apply = document.createElement("button");
-    apply.type = "button";
-    apply.className = "btn btn-sm btn-outline-secondary mt-2";
-    apply.textContent = "Применить общие предметы и период к новым связям";
+    const apply = input.form.querySelector("[data-apply-common]");
     const globalSubjects = () => [...(input.form.elements.card_subjects?.selectedOptions || [])].filter(option => option.value);
     const globalPeriod = () => [input.form.elements.period_start?.value || null, input.form.elements.period_end?.value || null];
     const mapping = (code, row) => {
@@ -170,9 +169,10 @@
     function updateSummary() {
       const count = rows.reduce((total, row) => total + row.subjects.length, 0);
       details.hidden = !rows.length;
-      summary.textContent = count ? "Уточнить по объектам · " + count + " связей" : "Уточнить по объектам";
+      summary.textContent = count ? "Уточнить по объектам · связей: " + count : "Уточнить по объектам";
       const [start, end] = globalPeriod();
-      apply.hidden = !globalSubjects().length || !rows.some(row => !row.subjects.length && !!row.period_start === !!row.period_end) || !!start !== !!end;
+      panel.dataset.canApply = String(Boolean(globalSubjects().length && rows.some(row => !row.subjects.length && !!row.period_start === !!row.period_end) && !!start === !!end));
+      if (apply) apply.hidden = !input.form.querySelector('[data-can-apply="true"]');
     }
     function redraw() {
       selected.querySelectorAll("select").forEach(select => select.tomselect?.destroy());
@@ -281,7 +281,8 @@
     });
     input.form.elements.card_subjects?.addEventListener("change",redraw);
     for (const name of ["period_start", "period_end"]) input.form.elements[name]?.addEventListener("change", redraw);
-    apply.addEventListener("click", () => {
+    apply?.addEventListener("click", () => {
+      if (panel.dataset.canApply !== "true") return;
       const [start, end] = globalPeriod();
       if (!!start !== !!end) return;
       for (const row of rows.filter(item => !item.subjects.length && !!item.period_start === !!item.period_end)) {
@@ -308,12 +309,12 @@
     });
     const fields = document.createElement("div");
     fields.dataset.addressFields = "1";
-    fields.append(heading,search,warning,apply,details);
+    fields.append(heading,search,warning,details);
     panel.append(expand,fields);
     details.addEventListener("toggle", redraw);
     if (rows.length && input.form.querySelector(".alert-danger")) details.open = true;
-    const target = input.form.elements.organizations?.closest(".form-field");
-    if (target) target.before(panel);
+    const target = input.form.querySelector("[data-card-objects]");
+    if (target) target.append(panel);
     else input.after(panel);
     enhance(search);
     redraw();

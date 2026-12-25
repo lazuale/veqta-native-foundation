@@ -10,6 +10,7 @@ from django.db import DatabaseError, transaction
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from catalogs.card_criteria import SUBJECT_CHOICES
+from catalogs.card_labels import address_label
 from catalogs.card_snapshot import snapshot
 from catalogs.models import Employee, Equipment
 from documents.originals import (
@@ -67,10 +68,10 @@ def configure_subset(form, user, payload):
         if not user.has_perm("catalogs.view_" + model._meta.model_name):
             continue
         labels = {
-            x.pk: str(x)
+            x.pk: address_label(x)
             for x in model.objects.filter(
                 pk__in=[row["object_id"] for row in payload[collection]]
-            )
+            ).select_related("organization")
         }
         choices[collection] = [
             {**row, "label": labels.get(row["object_id"], "Недоступное значение")}

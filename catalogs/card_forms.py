@@ -4,6 +4,7 @@ import json
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from .card_criteria import (
     ACTIONS,
@@ -15,10 +16,31 @@ from .card_criteria import (
     System,
     leaf_code,
 )
+from .card_labels import address_label
 from .card_payload import validate_payload
 from .card_snapshot import normalize_payload, snapshot
 from .models import Department, Employee, Equipment, Organization
 
+CARD_GROUPS = (
+    ("document", ("file", "document_kind", "document_date")),
+    (
+        "classification",
+        (
+            "direction",
+            "operation_kind",
+            "card_action",
+            "card_subjects",
+            "card_confirm_subjects",
+            "card_systems",
+            "card_confirm_systems",
+            "card_discrepancies",
+            "card_confirm_discrepancies",
+            "card_effective_on",
+        ),
+    ),
+    ("scope", ("organizations", "departments")),
+    ("period", ("period_start", "period_end")),
+)
 CARD_FIELDS = {
     "card_subjects",
     "card_action",
@@ -152,11 +174,13 @@ def configure_card(form, user, *, document=False, previous_context=None):
         )
         form.fields["card_" + collection] = field
         form.initial["card_" + collection] = old.get(collection, [])
+        retained = {row["object_id"] for row in old.get(collection, [])}
+        submitted = submitted_address_ids(form, field, "card_" + collection)
         labels = {
-            obj.pk: str(obj)
+            obj.pk: address_label(obj)
             for obj in model.objects.filter(
-                pk__in=[row["object_id"] for row in old.get(collection, [])]
-            )
+                Q(pk__in=retained) | Q(pk__in=submitted, is_active=True)
+            ).select_related("organization")
         }
         field.widget.attrs["data-card-labels"] = json.dumps(labels, ensure_ascii=False)
     # Browser receives labels for existing choices only if permitted.
@@ -166,27 +190,28 @@ def configure_card(form, user, *, document=False, previous_context=None):
     form.initial["card_present"] = True
     form.card_document = document
     form.card_user = user
-    # Keep the object context adjacent to the classification, before general scope.
-    preferred = []
-    for name in (
-        "file",
-        "document_kind",
-        "direction",
-        "operation_kind",
-        "card_action",
-        "card_subjects",
-        "card_confirm_subjects",
-        "card_systems",
-        "card_confirm_systems",
-        "card_discrepancies",
-        "card_confirm_discrepancies",
-        "card_effective_on",
-        "card_employees",
-        "card_equipment",
-    ):
-        if name in form.fields:
-            preferred.append(name)
-    form.order_fields(preferred)
+    form.card_groups = CARD_GROUPS
+    form.card_grouped_names = {name for _, names in CARD_GROUPS for name in names}
+    form.order_fields([name for _, names in CARD_GROUPS for name in names])
+
+
+def submitted_address_ids(form, field, name):
+    """Labels only, never a substitute for validating the bound payload."""
+    if not form.is_bound:
+        return set()
+    try:
+        rows = field.to_python(form.data.get(form.add_prefix(name)))
+    except ValidationError:
+        return set()
+    if not isinstance(rows, list) or len(rows) > 1000:
+        return set()
+    return {
+        row["object_id"]
+        for row in rows
+        if isinstance(row, dict)
+        and type(row.get("object_id")) is int
+        and 0 < row["object_id"] <= 2**63 - 1
+    }
 
 
 def _objects(form, collection, old, data):
@@ -240,11 +265,8 @@ def _objects(form, collection, old, data):
     return rows
 
 
-def clean_card(form, data, *, completed=False):
-    if not hasattr(form, "card_before") or not data.get("direction"):
-        return
+def card_values(form, data):
     old = form.card_before
-    leaf = leaf_code(data["direction"], data.get("operation_kind"))
     document = form.card_document
 
     def scalar(key, default=None):
@@ -310,6 +332,17 @@ def clean_card(form, data, *, completed=False):
         payload["personnel_effective_on"] = (
             date.isoformat() if hasattr(date, "isoformat") else date
         )
+    return payload
+
+
+def clean_card(form, data, *, completed=False):
+    if not hasattr(form, "card_before") or not data.get("direction"):
+        return
+    old = form.card_before
+    leaf = leaf_code(data["direction"], data.get("operation_kind"))
+    document = form.card_document
+
+    payload = card_values(form, data)
     try:
         for collection in ("employees", "equipment"):
             payload[collection] = _objects(form, collection, old, data)
@@ -340,39 +373,43 @@ def clean_card(form, data, *, completed=False):
         required = not document and (not retained or changed)
         validate_payload(payload, leaf, document=document, required=required)
         if required:
-            if (
-                leaf in ("personnel_operations", "employee_requests")
-                and not payload["employees"]
-                and not data.get("description")
-            ):
-                raise ValidationError(
-                    "Укажите сотрудника либо поясните, почему адресный объект неизвестен."
-                )
-            if (
-                leaf == "timesheet_operations"
-                and payload.get("action") in (Action.PROCESS_BASIS, Action.CORRECT)
-                and not payload["employees"]
-                and not data.get("description")
-            ):
-                raise ValidationError(
-                    "Укажите сотрудника либо поясните общий характер работы."
-                )
-            if leaf in ("analytics", "organization") and not data.get("description"):
-                raise ValidationError("Укажите суть работы.")
-            if (
-                not completed
-                and leaf in ("routes_norms", "employee_requests")
-                and "due_date" in form.fields
-                and not data.get("due_date")
-            ):
-                raise ValidationError("Укажите срок контролируемой работы.")
-            if payload.get("action") == Action.CLOSE_PERIOD and not (
-                data.get("period_start") and data.get("period_end")
-            ):
-                raise ValidationError("Укажите период закрытия табеля.")
+            validate_work_requirements(form, data, leaf, payload, completed)
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
         raise ValidationError("Некорректные реквизиты карточки.") from None
     form.card_payload = payload
+
+
+def validate_work_requirements(form, data, leaf, payload, completed):
+    if (
+        leaf in ("personnel_operations", "employee_requests")
+        and not payload["employees"]
+        and not data.get("description")
+    ):
+        raise ValidationError(
+            "Укажите сотрудника либо поясните, почему адресный объект неизвестен."
+        )
+    if (
+        leaf == "timesheet_operations"
+        and payload.get("action") in (Action.PROCESS_BASIS, Action.CORRECT)
+        and not payload["employees"]
+        and not data.get("description")
+    ):
+        raise ValidationError(
+            "Укажите сотрудника либо поясните общий характер работы."
+        )
+    if leaf in ("analytics", "organization") and not data.get("description"):
+        raise ValidationError("Укажите суть работы.")
+    if (
+        not completed
+        and leaf in ("routes_norms", "employee_requests")
+        and "due_date" in form.fields
+        and not data.get("due_date")
+    ):
+        raise ValidationError("Укажите срок контролируемой работы.")
+    if payload.get("action") == Action.CLOSE_PERIOD and not (
+        data.get("period_start") and data.get("period_end")
+    ):
+        raise ValidationError("Укажите период закрытия табеля.")
 
 
 def configure_card_filters(form, user, *, document=False):
@@ -391,7 +428,7 @@ def configure_card_filters(form, user, *, document=False):
         )
     )
     form.fields["subject_code"] = forms.ChoiceField(
-        label="Предмет",
+        label="Предмет (контекст)" if document else "Предмет",
         choices=[("", "Все"), *SUBJECT_CHOICES],
         required=False,
         widget=forms.Select(
@@ -447,9 +484,15 @@ def configure_card_filters(form, user, *, document=False):
             except (TypeError, ValueError):
                 selected = 0
             if 0 < selected <= 2**63 - 1:
-                obj = model.objects.filter(pk=selected).first()
+                obj = (
+                    model.objects.select_related("organization")
+                    .filter(pk=selected)
+                    .first()
+                )
                 if obj:
-                    form.fields[key].widget.attrs["data-card-selected-label"] = str(obj)
+                    form.fields[key].widget.attrs["data-card-selected-label"] = (
+                        address_label(obj)
+                    )
         elif form.is_bound and form.data.get(key):
             form.fields[key] = forms.IntegerField(required=False, disabled=True)
             form.initial[key] = None

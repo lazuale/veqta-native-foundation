@@ -1,5 +1,8 @@
 {% extends "components/fields.html" %}
 {% block visible_fields %}
+  {% if form.card_present %}
+    {% include "components/card_fields.html" %}
+  {% else %}
   {% for field in form.visible_fields %}
     {% if field.name == "period_start" and form.period_end %}
       {% include "components/period_presets.html" %}
@@ -10,4 +13,5 @@
       {% include "components/field.html" %}
     {% endif %}
   {% endfor %}
+  {% endif %}
 {% endblock %}

@@ -5,6 +5,9 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
+from shared.search import picker_query
+
+from .card_labels import address_label
 from .models import Employee, Equipment
 from .search import search_employees, search_equipment
 
@@ -26,18 +29,16 @@ def address_options(request, collection):
         raise PermissionDenied
     if collection == "employees":
         model = Employee
-        fields = ("full_name", "personnel_number")
         search = search_employees
     elif collection == "equipment":
         model = Equipment
-        fields = ("name", "gov_number", "inv_number")
         search = search_equipment
     else:
         raise Http404
     if not request.user.has_perm("catalogs.view_" + model._meta.model_name):
         raise PermissionDenied
-    term = request.GET.get("q", "").strip()[:200]
-    if len(term) < 2:
+    term = picker_query(request.GET.get("q", ""))
+    if not term:
         return JsonResponse({"results": []})
     historical = request.GET.get("history") == "1"
     if historical and not any(
@@ -62,12 +63,7 @@ def address_options(request, collection):
             "results": [
                 {
                     "id": row.pk,
-                    "label": " · ".join(
-                        str(getattr(row, field))
-                        for field in fields
-                        if getattr(row, field)
-                    )
-                    + (f" · {row.organization.name}" if row.organization else ""),
+                    "label": address_label(row),
                     "detail": " · ".join(
                         value
                         for value in (

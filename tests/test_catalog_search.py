@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import RequestFactory, TestCase
 
 from catalogs.models import Department, Employee, Equipment, Organization
@@ -142,4 +143,38 @@ class SharedCatalogSearchTests(TestCase):
         self.assertEqual(
             search_named(Department.objects.all(), "").count(),
             Department.objects.count(),
+        )
+
+
+    def test_remote_catalog_permission_limits_and_equipment_labels(self):
+        equipment = Equipment.objects.create(
+            organization=self.org, name="Погрузчик", gov_number="А123ВС"
+        )
+        self.client.force_login(self.user)
+        url = "/catalogs/card-options/"
+        rows = self.client.get(url + "equipment/", {"q": "а123вс"}).json()["results"]
+        self.assertEqual(
+            [(row["id"], row["label"]) for row in rows],
+            [(equipment.pk, "Погрузчик · А123ВС · Тест")],
+        )
+        for query in ("", "я", "А" * 201):
+            self.assertEqual(
+                self.client.get(url + "employees/", {"q": query}).json(),
+                {"results": []},
+            )
+        self.assertEqual(self.client.get(url + "unknown/").status_code, 404)
+        user = get_user_model().objects.create_user("catalog-add-only")
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(url + "employees/").status_code, 403)
+        user.user_permissions.add(Permission.objects.get(codename="add_work"))
+        self.assertEqual(self.client.get(url + "employees/").status_code, 403)
+        user.user_permissions.add(Permission.objects.get(codename="view_employee"))
+        self.assertEqual(
+            self.client.get(
+                url + "employees/", {"q": "AV06", "history": "1"}
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(url + "employees/", {"q": "AV01"}).status_code, 200
         )

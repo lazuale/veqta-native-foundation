@@ -77,6 +77,40 @@ class P2CriteriaTests(TestCase):
             "equipment": [],
         }
 
+    def test_bound_labels_preserve_selection_without_exposing_inactive_objects(self):
+        other = Organization.objects.create(name="Other synthetic")
+        same = Employee.objects.create(
+            organization=other, full_name=self.a.full_name, personnel_number="A"
+        )
+        self.b.is_active = False
+        self.b.save(update_fields=["is_active"])
+        user = actor("p2-bound-label", "add_work", "view_employee")
+        rows = [
+            {"object_id": person.pk, "subjects": []}
+            for person in (self.a, same, self.b)
+        ]
+        for form_type in (WorkForm, DocumentForm):
+            with self.subTest(form=form_type.__name__):
+                form = form_type({"card_employees": json.dumps(rows)}, user=user)
+                labels = json.loads(
+                    form.fields["card_employees"].widget.attrs["data-card-labels"]
+                )
+                self.assertEqual(labels[str(self.a.pk)], "Synthetic A · A · Synthetic")
+                self.assertEqual(
+                    labels[str(same.pk)], "Synthetic A · A · Other synthetic"
+                )
+                self.assertNotIn(str(self.b.pk), labels)
+                self.assertFalse(form.is_valid())
+        malformed = WorkForm({"card_employees": "{"}, user=user)
+        self.assertEqual(
+            json.loads(
+                malformed.fields["card_employees"].widget.attrs["data-card-labels"]
+            ),
+            {},
+        )
+        denied = WorkForm({"card_employees": json.dumps(rows)}, user=self.user)
+        self.assertNotIn("card_employees", denied.fields)
+
     def test_bulk_address_validation_and_writes_do_not_scale_per_row(self):
         people = Employee.objects.bulk_create(
             [

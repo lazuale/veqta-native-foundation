@@ -38,6 +38,23 @@ class PresentationTests(TestCase):
         self.assertEqual(work_name(*args), "Сверка ГСМ — АВМ — Хорино — 12.2026")
         self.assertEqual(work_name(*args, registry=True), "Сверка · ГСМ — АВМ — Хорино")
 
+    def test_registry_name_omits_repeated_direction(self):
+        direction = SimpleNamespace(name="Табельный учёт")
+        operation = SimpleNamespace(name="Табельный учёт и проверка")
+        self.assertEqual(
+            work_name(operation, direction, [], [], None, None),
+            operation.name,
+        )
+
+    def test_self_describing_pilot_leaf_omits_parent(self):
+        direction = SimpleNamespace(name="Табельный учёт")
+        operation = SimpleNamespace(
+            name="Допуски и отстранения", code="admission_suspension"
+        )
+        self.assertEqual(
+            work_name(operation, direction, [], [], None, None), operation.name
+        )
+
     def test_asset_identity_changes_between_releases(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
