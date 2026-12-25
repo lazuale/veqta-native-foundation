@@ -194,6 +194,9 @@
       for (const row of rows) {
         const block=document.createElement("div"); block.className="border-bottom py-2";
         const title=document.createElement("span"); title.textContent=labels[row.object_id] || ("№ "+row.object_id);
+        title.id = input.id + "_" + row.object_id + "_label";
+        block.setAttribute("role", "group");
+        block.setAttribute("aria-labelledby", title.id);
         block.append(title);
         if (documentCard && row.origin) {
           const label = document.createElement("label"); label.className = "d-block small mt-1";
@@ -236,6 +239,8 @@
         for (const [key, source, caption] of [["organization_at_id", "organizations", "Организация на дату"], ["department_at_id", "departments", "Подразделение на дату"]]) {
           const label = document.createElement("label"); label.className = "d-block small mt-1"; label.textContent = caption;
           const select = document.createElement("select"); select.className = "form-select";
+          select.id = input.id + "_" + row.object_id + "_" + key;
+          label.htmlFor = select.id;
           select.add(new Option("— не подтверждено —", ""));
           for (const option of input.form.elements[source]?.options || []) {
             if (option.value) select.add(new Option(option.textContent, option.value));

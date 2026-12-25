@@ -29,7 +29,7 @@
     {{ form.sort }}
   </div>
   <div class="col-auto">
-    <button class="btn btn-outline-secondary" type="submit">Найти</button>
+    <button class="btn btn-outline-secondary" id="{{ filter_id }}-search" type="submit">Найти</button>
   </div>
 </div>
 <div data-registry-filters data-collapse-fallback class="border-bottom{% if expanded %} show{% endif %}" id="{{ filter_id }}">
@@ -46,7 +46,7 @@
     </div>
   </div>
   <div class="px-3 pb-3 d-flex gap-2">
-    <button type="submit" class="btn btn-outline-secondary btn-sm">Применить</button>
+    <button type="submit" class="btn btn-outline-secondary btn-sm" id="{{ filter_id }}-apply">Применить</button>
     <a class="btn btn-text btn-sm" href="{{ reset_url }}">Сбросить</a>
   </div>
 </div>

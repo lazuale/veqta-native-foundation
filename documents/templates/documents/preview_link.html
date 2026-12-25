@@ -1,5 +1,5 @@
 {% if original.preview_type %}
-  <a class="btn {% if compact %}btn-link btn-sm{% else %}btn-outline-secondary{% endif %} flex-shrink-0{% if icon_only %} w-34px p-0 d-inline-grid align-items-center{% endif %}"
+  <a class="btn {% if compact %}btn-text btn-sm{% else %}btn-outline-secondary{% endif %} flex-shrink-0{% if icon_only %} w-34px p-0 d-inline-grid align-items-center{% endif %}"
      href="{% url 'documents:document_preview' original.pk %}"
      target="_blank"
      rel="noopener noreferrer"

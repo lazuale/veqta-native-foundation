@@ -110,6 +110,13 @@
         }
       },
     } : {};
+    const label = select.labels?.[0];
+    const labelText = select.getAttribute("aria-label") || (label && Array.from(label.childNodes)
+      .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join("").trim());
+    // Real buttons remain operable by Enter/Space in both selection modes.
+    const clearButton = {
+      html: () => '<button type="button" class="clear-button btn btn-sm p-0 border-0 lh-1" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
+    };
     new TomSelect(select, {
       create: false,
       maxOptions: null,
@@ -124,10 +131,8 @@
         dropdown_input: {},
         ...(select.dataset.employeeSearch ? {} : {checkbox_options: {}}),
         remove_button: {title: "Убрать значение"},
-        clear_button: {
-          html: () => '<button type="button" class="clear-button btn btn-sm p-0 border-0 lh-1" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
-        },
-      } : endpoint ? ["dropdown_input", "clear_button"] : ["dropdown_input"],
+        clear_button: clearButton,
+      } : endpoint ? {dropdown_input: {}, clear_button: clearButton} : ["dropdown_input"],
       render: {
         ...(endpoint ? {
           option: (item, escape) => '<div>' + escape(item.text) +
@@ -137,9 +142,16 @@
         not_loading: () => '<div class="no-results">Введите не менее двух символов</div>',
       },
     });
-    for (const attr of ["aria-invalid", "aria-describedby", "aria-label"]) {
+    for (const attr of ["aria-invalid", "aria-describedby", "aria-label", "aria-required"]) {
       if (select.hasAttribute(attr)) select.tomselect.focus_node.setAttribute(attr, select.getAttribute(attr));
     }
+    if (select.required) select.tomselect.focus_node.setAttribute("aria-required", "true");
+    select.tomselect.control_input.setAttribute("aria-label", labelText ? "Поиск: " + labelText : "Поиск по списку");
+    if (select.hasAttribute("aria-label")) select.tomselect.dropdown_content.setAttribute("aria-label", select.getAttribute("aria-label"));
+    select.tomselect.control.querySelector("button.clear-button")?.addEventListener("keydown", event => {
+      // The widget must not consume the native button's activation keys.
+      if (event.key === " " || event.key === "Enter") event.stopPropagation();
+    });
   }
   document.addEventListener("veqta:enhance-select", event => enhanceSelect(event.detail));
   function destroySelects(root) {
@@ -151,10 +163,17 @@
   const registryStates = new WeakMap();
   const registry = target => target?.matches("#work-results,#document-results");
   function rememberRegistry(ctx, target) {
-    const form = ctx.sourceElement?.closest("form.filter-panel");
-    if (!registry(target) || !form || !target.contains(form)) return;
-    const toggle = form.querySelector("[data-registry-filter-toggle]");
+    if (!registry(target)) return;
     const active = document.activeElement;
+    const form = ctx.sourceElement?.closest("form.filter-panel");
+    if (!form || !target.contains(form)) {
+      const link = ctx.sourceElement?.closest("[data-registry-nav]");
+      if (link && target.contains(link) && link.contains(active)) {
+        registryStates.set(ctx, {id: target.id, navigation: link.dataset.registryNav});
+      }
+      return;
+    }
+    const toggle = form.querySelector("[data-registry-filter-toggle]");
     const enhanced = elements(form, "select").find(select => select.tomselect?.wrapper.contains(active));
     const focus = enhanced || (form.contains(active) && active.id ? active : null);
     registryStates.set(ctx, {
@@ -169,6 +188,11 @@
     if (!state) return;
     registryStates.delete(ctx);
     const target = document.getElementById(state.id);
+    if (state.navigation) {
+      const link = state.navigation === "page" || !target ? null : elements(target, "[data-registry-nav]").find(node => node.dataset.registryNav === state.navigation);
+      (link || target?.querySelector(".registry-table"))?.focus({preventScroll:true});
+      return;
+    }
     const toggle = target?.querySelector("[data-registry-filter-toggle]");
     const panel = target?.querySelector("[data-registry-filters]");
     if (toggle && panel) {
@@ -385,13 +409,26 @@
       }
       document.body.dispatchEvent(new CustomEvent("veqta-card-saved", {bubbles:true}));
     } else {
+      const wasOpen = element.classList.contains("show");
       instance.show();
+      if (wasOpen && ctx.request?.method === "POST") {
+        const invalid = elements(target, '[aria-invalid="true"]')
+          .map(field => field.tomselect?.focus_node || field)
+          .find(field => field.getClientRects().length);
+        const heading = target.querySelector("h2");
+        if (!invalid) heading?.setAttribute("tabindex", "-1");
+        (invalid || heading)?.focus({preventScroll:true});
+      }
     }
   });
   for (const eventName of ["hidden.bs.modal", "hidden.bs.offcanvas"]) {
     document.addEventListener(eventName, event => {
       if (!event.target.matches("#action-panel,#action-modal")) return;
-      if (!refreshing && opener?.isConnected) opener.focus();
+      if (!refreshing && opener?.isConnected) {
+        // Dropdown items are hidden after activation; return to the visible trigger.
+        const target = opener.getClientRects().length ? opener : opener.closest(".dropdown")?.querySelector('[data-bs-toggle="dropdown"]');
+        target?.focus({preventScroll:true});
+      }
       opener = null;
       const content = event.target.querySelector("#action-panel-content,#action-modal-content");
       destroySelects(content);

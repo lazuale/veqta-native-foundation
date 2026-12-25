@@ -10,17 +10,7 @@
       <div class="row g-2">
         {% for field in form.visible_fields %}
           {% if field.name == "occurred_on" or field.name == "occurred_at" or field.name == "sent_on" or field.name == "sent_at" %}
-            <div class="col-md-6">
-              <label class="form-label" for="{{ field.id_for_label }}">
-                {{ field.label }}
-              </label>
-              {{ field }}
-              {% if not picker_navigation and field.errors %}
-                <div class="text-danger small">
-                  {{ field.errors }}
-                </div>
-              {% endif %}
-            </div>
+            {% include "components/field.html" with column="col-md-6" %}
           {% endif %}
         {% endfor %}
       </div>

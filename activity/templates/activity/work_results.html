@@ -10,6 +10,7 @@
           {% endif %}
           <a class="nav-link{% if form.scope.value == value %} active{% endif %}"
              {% if form.scope.value == value %} aria-current="true"{% endif %}
+             data-registry-nav="scope-{{ value }}"
              href="{{ query }}"
              hx-get="{{ query }}"
              hx-target="#work-results"
@@ -51,6 +52,7 @@
         {% endif %}
         <a class="btn btn-text btn-sm{% if value == 'overdue' %} text-danger-emphasis{% elif value == 'waiting' %} text-warning-emphasis{% endif %}{% if form.focus.value|default:'' == value %} active bg-body-secondary{% endif %}"
            {% if form.focus.value|default:'' == value %} aria-current="true"{% endif %}
+           data-registry-nav="focus-{{ value }}"
            href="{{ query }}"
            hx-get="{{ query }}"
            hx-target="#work-results"
@@ -66,7 +68,7 @@
     </nav>
 
     {% include "components/registry_address_notice.html" with mode=form.cleaned_data.address_mode only %}
-    <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto">
+    <div class="table-responsive registry-table min-h-120px flex-grow-1 overflow-auto" tabindex="0" role="region" aria-label="Список работ">
       {% if page.object_list %}
         <table class="table table-hover align-middle mb-0">
           <thead class="sticky-top z-1 bg-table-heading">
@@ -93,7 +95,7 @@
               <tr>
                 <td>
                   <div class="small text-body-secondary">{{ work.record_label }}</div>
-                  <a class="record-link" href="{% url 'activity:work_detail' work.pk %}?return={{ return_url|urlencode }}">{{ work.registry_name }}</a>
+                  <a class="record-link text-break" href="{% url 'activity:work_detail' work.pk %}?return={{ return_url|urlencode }}">{{ work.registry_name }}</a>
                   {% if work.period_start and work.period_end %}
                     <div class="small text-body-secondary">
                       {{ work.period_start|date:"d.m.Y" }} – {{ work.period_end|date:"d.m.Y" }}

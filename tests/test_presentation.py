@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 
+from django import forms
 from django.contrib import messages
 from django.contrib.messages.storage.base import Message
 from django.core.files.base import ContentFile
@@ -128,3 +129,16 @@ class VisualPatternsTests(TestCase):
                 )
                 self.assertIn(f"alert-{tone}", html)
                 self.assertIn(f'role="{role}"', html)
+
+    def test_field_help_and_errors_are_associated(self):
+        class ExampleForm(forms.Form):
+            value = forms.CharField(label="Значение", help_text="Подсказка")
+
+        form = ExampleForm(data={"value": ""})
+        self.assertFalse(form.is_valid())
+        html = render_to_string("components/field.html", {"field": form["value"]})
+        self.assertIn('for="id_value"', html)
+        self.assertIn('id="id_value_helptext"', html)
+        self.assertIn('id="id_value_error"', html)
+        self.assertIn('aria-invalid="true"', html)
+        self.assertIn('aria-describedby="id_value_helptext id_value_error"', html)

@@ -3,13 +3,13 @@
   <nav class="d-flex gap-1" aria-label="Страницы">
     {% if page.has_previous %}
       {% querystring page=page.previous_page_number return=None as page_url %}
-      <a class="btn btn-outline-secondary btn-sm" href="{{ page_url }}" hx-get="{{ page_url }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true">Назад</a>
+      <a class="btn btn-outline-secondary btn-sm" data-registry-nav="page" href="{{ page_url }}" hx-get="{{ page_url }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true">Назад</a>
     {% else %}
       <button class="btn btn-outline-secondary btn-sm" type="button" disabled>Назад</button>
     {% endif %}
     {% if page.has_next %}
       {% querystring page=page.next_page_number return=None as page_url %}
-      <a class="btn btn-outline-secondary btn-sm" href="{{ page_url }}" hx-get="{{ page_url }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true">Далее</a>
+      <a class="btn btn-outline-secondary btn-sm" data-registry-nav="page" href="{{ page_url }}" hx-get="{{ page_url }}" hx-target="{{ target }}" hx-swap="outerHTML" hx-push-url="true">Далее</a>
     {% else %}
       <button class="btn btn-outline-secondary btn-sm" type="button" disabled>Далее</button>
     {% endif %}

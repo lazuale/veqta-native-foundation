@@ -22,7 +22,7 @@
       </p>
     {% endif %}
     {% if upload.non_field_errors %}
-      <div class="alert alert-danger" data-upload-error>
+      <div class="alert alert-danger" role="alert" data-upload-error>
         {{ upload.non_field_errors }}
       </div>
     {% endif %}
@@ -36,7 +36,10 @@
               *
             {% endif %}
           </label>
-        {{ input }}
+          {{ input }}
+          {% if input.help_text %}
+            <div class="form-text" id="{{ input.auto_id }}_helptext">{{ input.help_text }}</div>
+          {% endif %}
           {% if input.errors %}
             <div class="text-danger small" role="alert" data-upload-error>
               {{ input.errors }}

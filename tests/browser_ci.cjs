@@ -59,6 +59,12 @@ async function main() {
 
     await login();
     console.log("PASS Django session login");
+    await go("/works/?scope=all");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), "К содержимому");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.activeElement?.id === "main");
+    console.log("PASS F06 keyboard skip to main");
     const checkCharts = async () => {
       await page.waitForFunction(() => !!window.Chart?.getChart("control-trend"));
       await page.evaluate(() => document.fonts.ready);
@@ -109,10 +115,12 @@ async function main() {
           });
           return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2];
         };
-        const colors = [luminance(style.color), luminance(style.backgroundColor)];
+        let surface = element;
+        while (surface.parentElement && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+        const colors = [luminance(style.color), luminance(getComputedStyle(surface).backgroundColor)];
         return (Math.max(...colors) + .05) / (Math.min(...colors) + .05);
       });
-      assert.ok(ratio >= 4.5, `Status contrast ${tone}: ${ratio}`);
+      assert.ok(ratio >= 4.5, `Text contrast ${tone}: ${ratio}`);
     };
 
     for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
@@ -164,11 +172,20 @@ async function main() {
         if (name === "documents") {
           assert.ok(await page.getByRole("columnheader",{name:"Дата документа",exact:true}).isVisible());
           assert.ok(await page.getByRole("columnheader",{name:"Файл",exact:true}).isVisible());
+          const fileButtons = await page.locator("#document-results tbody a[title='Скачать файл'], #document-results tbody a[title^='Просмотреть файл']").evaluateAll(nodes => nodes.map(node => {
+            const rect = node.getBoundingClientRect();
+            return [node.classList.contains("btn-text"), rect.width, rect.height, !!node.getAttribute("aria-label")];
+          }));
+          assert.ok(fileButtons.length > 0 && fileButtons.every(([consistent,w,h,named]) => consistent && w >= 24 && h >= 24 && named));
         }
         if (name === "picker") {
           assert.ok(await page.getByRole("heading",{name:"Выбрать документ",exact:true}).isVisible());
         }
         if (name === "works" || name === "documents") {
+          const list = page.getByRole("region", {name: name === "works" ? "Список работ" : "Список документов"});
+          assert.equal(await list.getAttribute("tabindex"), "0");
+          assert.ok(await list.isVisible());
+          await checkBadgeContrast(page.locator(".registry-table tbody tr .text-body-secondary").first(), name + " metadata");
           const label = name === "works" ? "Работа № " : "Документ № ";
           const rows = await page.locator(".registry-table tbody tr").allTextContents();
           assert.ok(rows.length > 0 && rows.every(row => row.includes(label)));
@@ -190,10 +207,19 @@ async function main() {
         assert.ok(Math.abs(layout.edge-layout.card) <= 1, name + " card " + JSON.stringify(layout));
         if (name === "picker") assert.ok(layout.formWidth > 0 && layout.formWidth <= 901);
         if (["new-work", "new-document"].includes(name)) {
+          const category = await page.locator("#id_direction_leaf").evaluate(element => ({
+            required: element.tomselect.focus_node.getAttribute("aria-required"),
+            name: document.getElementById(element.tomselect.focus_node.getAttribute("aria-labelledby"))?.textContent,
+            query: element.tomselect.control_input.getAttribute("aria-label")
+          }));
+          assert.equal(category.required, "true");
+          assert.match(category.name, /Категория/);
+          assert.match(category.query, /Категория/);
           const actions = page.locator("form.card > .card-footer");
           const lastAction = actions.locator("a, button").last();
           assert.equal(await lastAction.getAttribute("type"), "submit");
           assert.equal(await actions.locator("[data-save]").count(), 1);
+          await checkBadgeContrast(actions.locator("[data-save]"), name + " primary action");
           const groups = page.locator("form.card fieldset[data-card-group]");
           const names = await groups.evaluateAll(nodes => nodes.map(node => node.dataset.cardGroup));
           assert.deepEqual(names, name === "new-work"
@@ -260,10 +286,12 @@ async function main() {
     await go("/works/?scope=mine&status=open&q=Путевые");
     const allLink = page.getByRole("navigation", {name:"Область работ"}).getByRole("link", {name:"Все работы", exact:true});
     const scopeResponse = page.waitForResponse(r => r.url().includes("scope=all") && r.request().headers()["hx-request"] === "true");
-    await allLink.click();
+    await allLink.focus();
+    await page.keyboard.press("Enter");
     assert.equal((await scopeResponse).status(), 200);
     await page.waitForFunction(() => new URL(location.href).searchParams.get("scope")==="all");
     assert.equal(new URL(page.url()).searchParams.get("q"), "Путевые");
+    await page.waitForFunction(() => document.activeElement?.dataset.registryNav === "scope-all");
     assert.equal(await page.locator(".app-navbar").count(), 1);
     await page.getByRole("navigation",{name:"Быстрые фильтры"}).getByRole("link",{name:"Ожидают ответа",exact:true}).click();
     await page.waitForFunction(() => new URL(location.href).searchParams.get("focus")==="waiting");
@@ -282,11 +310,13 @@ async function main() {
     await go("/documents/");
     const firstPageName = await page.locator("#document-results tbody tr").first().textContent();
     const nextResponse = page.waitForResponse(r => r.url().includes("/documents/?page=2") && r.request().headers()["hx-request"] === "true");
-    await page.getByRole("link",{name:"Далее", exact:true}).click();
+    await page.getByRole("link",{name:"Далее", exact:true}).focus();
+    await page.keyboard.press("Enter");
     assert.equal((await nextResponse).status(),200);
     await page.waitForFunction(first => document.querySelector("#document-results tbody tr").textContent !== first, firstPageName);
     assert.equal(await page.locator(".app-navbar").count(),1);
     assert.match(page.url(), /page=2/);
+    await page.waitForFunction(() => document.activeElement?.matches("#document-results .registry-table"));
     await page.goBack();
     await page.waitForFunction(first => document.querySelector("#document-results tbody tr")?.textContent === first, firstPageName);
     assert.equal(await page.locator(".app-navbar").count(),1);
@@ -499,6 +529,13 @@ async function main() {
     };
     await page.getByRole("link",{name:"Записать действие"}).click();
     await opened();
+    const actionTitle = (await panel.locator("h2").innerText()).trim();
+    assert.ok(await page.getByRole("dialog",{name:actionTitle,exact:true}).isVisible());
+    await page.keyboard.press("Escape");
+    await panel.waitFor({state:"hidden"});
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Записать действие");
+    await page.getByRole("link",{name:"Записать действие"}).click();
+    await opened();
     // Нативный Offcanvas обеспечивает прокрутку обеих осей без переопределения темы.
     assert.deepEqual(await panel.locator(".offcanvas-body").evaluate(element => {
       const style = getComputedStyle(element);
@@ -584,8 +621,12 @@ async function main() {
     await page.screenshot({path:path.join(evidence,"confirm-modal-1440.png"),animations:"disabled"});
     await modal.getByRole("button",{name:"Отменить работу",exact:true}).click();
     await modal.getByText("Действие не выполнено",{exact:true}).waitFor();
+    assert.ok(await page.getByRole("dialog",{name:"Действие не выполнено",exact:true}).isVisible());
+    await page.waitForFunction(() => document.activeElement?.id === "action-modal-title");
     await modal.getByRole("button",{name:"Закрыть"}).click();
     await modal.waitFor({state:"hidden"});
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Дополнительные действия");
+    console.log("PASS F06 dialog titles and focus return including dropdown actions");
     assert.equal(page.url(),urlBefore);
     assert.ok(await page.getByText("Открыта · Ожидает ответ",{exact:true}).isVisible());
 

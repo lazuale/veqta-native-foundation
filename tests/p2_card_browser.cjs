@@ -59,6 +59,15 @@ async function main() {
       const history = addressDetails.locator("[data-address-history]");
       await history.locator(":scope > summary").click();
       assert.equal(await history.evaluate(el => el.open), true);
+      // Each enhanced history picker retains its own explicit label.
+      for (const select of await history.locator("select").all()) {
+        const name = await select.evaluate(el => {
+          const focus = el.tomselect?.focus_node;
+          return focus ? document.getElementById(focus.getAttribute("aria-labelledby"))?.textContent.trim() : el.labels[0]?.textContent.trim();
+        });
+        assert.match(name, /на дату/);
+      }
+      assert.equal(await history.locator("select").count(), 2);
       // The global period event redraws address fields without changing the saved value.
       await page.locator("#id_period_end").dispatchEvent("change");
       assert.equal(await history.evaluate(el => el.open), true);
@@ -129,6 +138,10 @@ async function main() {
       await page.locator("#id_employee_id_name + .ts-wrapper .item").waitFor();
       assert.equal(await page.locator("#id_employee_id").inputValue(), String(seed.p2_employee));
       assert.equal(await page.locator("#id_employee_id_name + .ts-wrapper").count(), 1);
+      const clear = page.locator("#id_employee_id_name + .ts-wrapper button.clear-button");
+      await clear.focus();
+      await page.keyboard.press(route === "/works/" ? "Enter" : "Space");
+      await page.waitForFunction(() => !document.querySelector("#id_employee_id")?.value && !new URL(location.href).searchParams.get("employee_id"));
     }
     assert.deepEqual(errors, []);
     console.log("PASS P2 grouped leaf, subject, employee mapping, four desktop geometries and save");

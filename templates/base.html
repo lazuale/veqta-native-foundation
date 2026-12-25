@@ -93,7 +93,7 @@
         </header>
       {% endif %}
       <main class="mw-shell px-shell min-w-0 container-fluid flex-grow-1 py-4{% block main_class %}{% endblock %}{% if not user.is_authenticated %} d-flex flex-column align-items-center justify-content-center{% endif %}"
-            id="main">
+            id="main" tabindex="-1">
         <div id="messages">
           {% include "components/messages.html" %}
         </div>
@@ -106,11 +106,11 @@
            tabindex="-1"
            id="action-panel"
            data-bs-backdrop="static"
-           aria-label="Действие">
+           aria-label="Действие" aria-labelledby="action-panel-title">
         <div id="action-panel-content" class="d-flex flex-column min-h-0">
         </div>
       </div>
-      <div class="modal fade" tabindex="-1" id="action-modal" data-bs-backdrop="static" aria-label="Подтверждение">
+      <div class="modal fade" tabindex="-1" id="action-modal" data-bs-backdrop="static" aria-label="Подтверждение" aria-labelledby="action-modal-title">
         <div class="modal-dialog modal-dialog-scrollable">
           <div class="modal-content" id="action-modal-content">
           </div>
