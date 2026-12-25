@@ -531,6 +531,16 @@ class WorkFilter(FilterForm):
 class ControlFilter(StyledForm, forms.Form):
     """Единые фильтры для счётчиков работ и ожидающих запросов."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in (
+            "operation_kind",
+            "subject_code",
+            "completed_from",
+            "completed_to",
+        ):
+            self.fields[name].widget.attrs["form"] = "control-filter-form"
+
     direction = forms.ModelChoiceField(
         label="Направление",
         queryset=Direction.objects.order_by("name"),

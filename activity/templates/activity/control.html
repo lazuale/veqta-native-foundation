@@ -13,12 +13,14 @@
     <p class="small text-body-secondary mb-0">Состояние работы департамента</p>
   </header>
   {% if form %}
-    <form method="get" class="control-filter filter-panel card p-3 mb-3 d-flex flex-row flex-wrap gap-2 align-items-center">
+    <form id="control-filter-form" method="get" class="control-filter filter-panel card p-3 mb-3 d-flex flex-row flex-wrap gap-2 align-items-center">
       {% for field in form %}
+        {% if field.name == "direction" or field.name == "organization" or field.name == "assignee" %}
         <div class="control-field control-field-{{ field.name }}">
           <label for="{{ field.id_for_label }}" class="visually-hidden">{{ field.label }}</label>
           {{ field }}
         </div>
+        {% endif %}
       {% endfor %}
       <button type="submit" class="btn btn-outline-secondary">Применить</button>
       <a href="{% url 'activity:control' %}" class="btn btn-text">Сбросить</a>
@@ -158,6 +160,17 @@
       </section>
     </div>
   </div>
+  <details class="card p-3 mt-3" {% if form.operation_kind.value or form.subject_code.value or form.completed_from.value or form.completed_to.value %}open{% endif %}>
+    <summary class="small fw-medium">Предметные фильтры и период завершений</summary>
+    <div class="row g-2 mt-2 align-items-end">
+      {% for field in form %}
+        {% if field.name == "operation_kind" or field.name == "subject_code" or field.name == "completed_from" or field.name == "completed_to" %}
+          <div class="col-sm-6 col-xl-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>
+        {% endif %}
+      {% endfor %}
+      <div class="col-12"><button type="submit" form="control-filter-form" class="btn btn-outline-secondary btn-sm">Применить</button></div>
+    </div>
+  </details>
   {% if not form.errors %}
     <details class="mt-3" {% if request_scope != "pending" %}open{% endif %}>
       <summary class="small text-body-secondary">Фильтры запросов и дополнительные показатели</summary>
