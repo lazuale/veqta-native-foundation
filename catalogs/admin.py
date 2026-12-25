@@ -87,8 +87,22 @@ class OrganizationForm(forms.ModelForm):
 
 
 class SourceAdmin(CatalogAdmin):
+    # Метка импорта служебная: не отображается и не принимается из POST.
+    exclude = ("last_seen_import",)
+    business_fields = ("name", "is_active")
+    source_fields = ("external_id",)
+
+    def get_fieldsets(self, request, obj=None):
+        return (
+            (None, {"fields": self.business_fields}),
+            (
+                "Сопоставление с 1С",
+                {"fields": self.source_fields, "classes": ("collapse",)},
+            ),
+        )
+
     def get_readonly_fields(self, request, obj=None):
-        fields = ["last_seen_import"]
+        fields = []
         if obj and obj.external_id:
             fields.append("external_id")
         if obj and obj.last_seen_import_id:
@@ -177,9 +191,10 @@ class DepartmentOrganizationFilter(SimpleFilter):
 @admin.register(Department)
 class DepartmentAdmin(SourceAdmin):
     form = DepartmentForm
+    business_fields = ("name", "parent", "is_active")
+    source_fields = ("external_id", "code")
     list_display = (
         "name",
-        "code",
         "parent",
         "employee_count",
         "equipment_count",
@@ -222,6 +237,15 @@ class DepartmentAdmin(SourceAdmin):
 
 @admin.register(Equipment)
 class EquipmentAdmin(SourceAdmin):
+    business_fields = (
+        "name",
+        "type_name",
+        "gov_number",
+        "inv_number",
+        "organization",
+        "department",
+        "is_active",
+    )
     list_display = (
         "name",
         "type_name",
@@ -254,26 +278,19 @@ class EquipmentAdmin(SourceAdmin):
         return fields
 
 
-class MissingEmployeeFilter(SimpleFilter):
-    title = "Наличие в 1С"
-    parameter_name = "source"
-
-    def lookups(self, request, model_admin):
-        return (("missing", "Нет в последнем пакете"), ("manual", "Без импорта"))
-
-    def queryset(self, request, queryset):
-        if self.value() == "missing":
-            latest = CatalogImport.objects.values("pk")[:1]
-            return queryset.filter(last_seen_import__isnull=False).exclude(
-                last_seen_import_id__in=latest
-            )
-        if self.value() == "manual":
-            return queryset.filter(last_seen_import__isnull=True)
-        return queryset
-
-
 @admin.register(Employee)
-class EmployeeAdmin(LockedCatalogAdmin):
+class EmployeeAdmin(SourceAdmin):
+    ordering = ("full_name", "pk")
+    exclude = ("last_seen_import", "schedule")
+    business_fields = (
+        "full_name",
+        "personnel_number",
+        "organization",
+        "position",
+        "department",
+        "is_active",
+    )
+    source_fields = ("employee_guid",)
     list_display = (
         "full_name",
         "personnel_number",
@@ -291,14 +308,13 @@ class EmployeeAdmin(LockedCatalogAdmin):
     list_filter = (
         ("organization", RelatedFilter),
         ("is_active", ActiveFilter),
-        MissingEmployeeFilter,
         ("department", RelatedFilter),
     )
     list_select_related = ("organization", "position", "department")
     autocomplete_fields = ("organization", "position", "department")
 
     def get_readonly_fields(self, request, obj=None):
-        fields = ["last_seen_import"]
+        fields = []
         if obj:
             fields.append("organization")
             if obj.employee_guid:

@@ -399,6 +399,7 @@ class CatalogTests(TestCase):
         response = self.client.get(detail)
         self.assertContains(response, "Протокол импорта")
         self.assertContains(response, "Контрольные суммы файлов")
+        self.assertNotContains(response, "Сотрудников в выгрузке")
         self.assertContains(response, "Сотрудники")
         self.assertContains(response, "Тестовый сотрудник")
         self.assertContains(response, package["hashes"]["Employees.csv"])
@@ -414,6 +415,7 @@ class CatalogTests(TestCase):
             reverse("admin:catalogs_catalogimport_change", args=[legacy.pk])
         )
         self.assertContains(response, "Детализация итогов")
+        self.assertContains(response, "Сотрудников в выгрузке")
         self.assertContains(
             self.client.get(reverse("admin:catalogs_catalogimport_changelist")),
             "Техника в выгрузке",
@@ -486,18 +488,9 @@ class CatalogTests(TestCase):
         self.assertEqual(
             self.client.get(reverse("admin:catalogs_employee_add")).status_code, 200
         )
-        self.assertEqual(
-            self.client.get(
-                reverse("admin:catalogs_employee_changelist") + "?source=missing"
-            ).status_code,
-            200,
-        )
-        self.assertEqual(
-            self.client.get(
-                reverse("admin:catalogs_employee_changelist") + "?source=manual"
-            ).status_code,
-            200,
-        )
+        response = self.client.get(reverse("admin:catalogs_employee_changelist"))
+        self.assertNotContains(response, "Наличие в 1С")
+        self.assertNotContains(response, "Нет в последнем пакете")
         self.assertEqual(
             self.client.get(
                 reverse("admin:catalogs_catalogimport_changelist")
@@ -516,3 +509,86 @@ class CatalogTests(TestCase):
         user = get_user_model().objects.create_user("limited", is_staff=True)
         self.client.force_login(user)
         self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_admin_cleanup_preserves_data_and_access(self):
+        from django.contrib import admin
+        from django.test import RequestFactory
+
+        user = get_user_model().objects.create_superuser("cleanup-admin")
+        self.client.force_login(user)
+        self.accept()
+        self.accept(second=False)
+        employee = Employee.objects.get(employee_guid=self.person)
+        inactive = self.client.get(
+            reverse("admin:catalogs_employee_changelist"), {"is_active__exact": "0"}
+        )
+        self.assertEqual(inactive.status_code, 200)
+        self.assertEqual(
+            list(inactive.context["cl"].result_list),
+            [Employee.objects.get(employee_guid=self.person2)],
+        )
+        self.assertNotContains(inactive, "Наличие в 1С")
+        request = RequestFactory().get("/admin/")
+        request.user = user
+        for model in (Organization, Department, Position, Employee, Equipment):
+            instance = model.objects.first()
+            model_admin = admin.site.get_model_admin(model)
+            for obj in (None, instance):
+                with self.subTest(model=model.__name__, add=obj is None):
+                    form = model_admin.get_form(request, obj)
+                    self.assertNotIn("last_seen_import", form.base_fields)
+                    fieldsets = model_admin.get_fieldsets(request, obj)
+                    self.assertEqual(fieldsets[-1][1]["classes"], ("collapse",))
+                    self.assertNotIn(
+                        "last_seen_import",
+                        [f for _, opts in fieldsets for f in opts["fields"]],
+                    )
+                    endpoint = f"admin:catalogs_{model._meta.model_name}_" + (
+                        "add" if obj is None else "change"
+                    )
+                    page = self.client.get(
+                        reverse(endpoint, args=[] if obj is None else [obj.pk])
+                    )
+                    self.assertNotContains(page, "Последняя выгрузка")
+                    self.assertContains(page, "Сопоставление с 1С")
+        endpoint = reverse("admin:catalogs_employee_change", args=[employee.pk])
+        self.assertNotContains(self.client.get(endpoint), 'name="schedule"')
+        original_batch = employee.last_seen_import_id
+        self.assertEqual(
+            self.client.post(
+                endpoint,
+                {
+                    "full_name": employee.full_name,
+                    "personnel_number": employee.personnel_number,
+                    "position": employee.position_id,
+                    "department": employee.department_id,
+                    "schedule": "Подмена",
+                    "last_seen_import": CatalogImport.objects.last().pk,
+                    "is_active": "",
+                    "_save": "1",
+                },
+            ).status_code,
+            302,
+        )
+        employee.refresh_from_db()
+        self.assertEqual(employee.schedule, "Вахта")
+        self.assertEqual(employee.last_seen_import_id, original_batch)
+        self.assertTrue(employee.is_active)
+        account_admin = admin.site.get_model_admin(get_user_model())
+        self.assertNotIn("email", account_admin.get_form(request, user).base_fields)
+        self.assertNotIn(
+            "last_login", account_admin.get_form(request, user).base_fields
+        )
+        self.assertNotIn(
+            "date_joined", account_admin.get_form(request, user).base_fields
+        )
+        self.assertContains(
+            self.client.get(reverse("admin:accounts_user_change", args=[user.pk])),
+            "История учётной записи",
+        )
+        self.assertEqual(
+            self.client.get(reverse("admin:accounts_user_add")).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get(reverse("admin:auth_group_add")).status_code, 200
+        )

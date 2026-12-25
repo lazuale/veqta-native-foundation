@@ -26,6 +26,30 @@ class AccountAdmin(UserAdmin):
 
     form = AccountChangeForm
     add_form = AccountCreationForm
+    list_display = ("username", "first_name", "last_name", "is_staff", "is_active")
+    fieldsets = (
+        (None, {"fields": ("username", "password")}),
+        ("Имя сотрудника", {"fields": ("first_name", "last_name")}),
+        (
+            "Доступ",
+            {
+                "fields": (
+                    "is_active",
+                    "is_staff",
+                    "is_superuser",
+                    "groups",
+                    "user_permissions",
+                )
+            },
+        ),
+        (
+            "История учётной записи",
+            {"fields": ("last_login", "date_joined"), "classes": ("collapse",)},
+        ),
+    )
+    readonly_fields = ("last_login", "date_joined")
+    exclude = ("email",)
+    search_fields = ("username", "first_name", "last_name")
 
     def has_add_permission(self, request):
         return request.user.is_superuser
