@@ -7,9 +7,10 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
+from documents import originals
 from documents.access import can_read_document
-from documents.forms import DocumentForm
-from documents.originals import log_original_failure, register_from_form
+from documents.forms import ContextOriginalForm
+from documents.originals import log_original_failure
 from shared.access import require
 from shared.http import action_shell, detail_back
 
@@ -40,20 +41,42 @@ def attachment_upload(request, work_pk, purpose):
     if purpose not in {Purpose.BASIS, Purpose.MATERIAL}:
         raise Http404
     work = get_object_or_404(work_queryset(), pk=work_pk)
-    initial = {
-        "direction": work.direction_id,
-        "organizations": [x.pk for x in work.organizations.all()],
-        "departments": [x.pk for x in work.departments.all()],
-        "period_start": work.period_start,
-        "period_end": work.period_end,
-    }
-    form = DocumentForm(
+
+    def context_for(row):
+        return {
+            "direction": row.direction,
+            "operation_kind": row.operation_kind,
+            "organizations": list(row.organizations.all()),
+            "departments": list(row.departments.all()),
+            "period_start": row.period_start,
+            "period_end": row.period_end,
+        }
+
+    form = ContextOriginalForm(
         request.POST if request.method == "POST" else None,
         request.FILES if request.method == "POST" else None,
-        initial=initial,
     )
+    form.inherited_context = context_for(work)
     if request.method == "POST" and form.is_valid():
-        doc = register_from_form(form, request.user, work_id=work_pk)
+        prepared = None
+        publishing = False
+        try:
+            prepared = originals.prepare_original(form, request.user)
+            with transaction.atomic():
+                work = get_object_or_404(Work.objects.select_for_update(), pk=work_pk)
+                publishing = True
+                doc = originals.register_original(
+                    form, prepared, context=context_for(work)
+                )
+        except (OSError, DatabaseError) as error:
+            log_original_failure("Register work document", error, work_id=work_pk)
+            form.add_error(
+                None, "Регистрация не подтверждена. Проверьте архив перед повтором."
+            )
+            doc = None
+        finally:
+            if prepared is not None and not publishing:
+                originals.discard_unpublished_original(prepared)
         if doc is not None:
             # Архив уже сохранён: не отменяем регистрацию при неудаче следующей транзакции связи.
             try:

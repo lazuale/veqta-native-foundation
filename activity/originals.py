@@ -54,6 +54,7 @@ def register_context_originals(form, prepared, work=None):
         name: getattr(work, name) if work is not None else data[name]
         for name in (
             "direction",
+            "operation_kind",
             "period_start",
             "period_end",
             "organizations",

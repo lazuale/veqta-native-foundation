@@ -35,7 +35,9 @@ class OrganizationalContextTests(TestCase):
         )
         cls.retired = Equipment.objects.create(name="Retired", is_active=False)
         cls.direction = Direction.objects.create(name="Direction", code="direction")
-        cls.operation = OperationKind.objects.create(name="Operation", code="operation")
+        cls.operation = OperationKind.objects.create(
+            direction=cls.direction, name="Operation", code="operation"
+        )
         cls.user = actor("scope", *REGULAR)
 
     def data(self, org, department):
@@ -247,10 +249,14 @@ class OrganizationalContextTests(TestCase):
         for model in (Direction, OperationKind, DocumentKind, WorkwearItem):
             url = reverse(f"admin:catalogs_{model._meta.model_name}_add")
             response = self.client.get(url)
-            self.assertNotIn("code", response.context["adminform"].form.fields)
             data = {"name": "New", "is_active": "on"}
-            if model is WorkwearItem:
-                data["interval_days"] = 365
+            if model is not WorkwearItem:
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(self.client.post(url, data).status_code, 403)
+                self.assertFalse(model.objects.filter(name="New").exists())
+                continue
+            self.assertNotIn("code", response.context["adminform"].form.fields)
+            data["interval_days"] = 365
             self.assertEqual(self.client.post(url, data).status_code, 302)
             self.assertTrue(model.objects.get(name="New").code)
 
@@ -302,6 +308,7 @@ class OrganizationalContextTests(TestCase):
         kind = DocumentKind.objects.create(code="test-scope", name="Test")
         document = Document.objects.create(
             direction=self.direction,
+            operation_kind=self.operation,
             document_kind=kind,
             registrar=self.user,
             file="synthetic.pdf",

@@ -25,7 +25,9 @@ class DocumentPickerTests(TestCase):
     def setUpTestData(cls):
         cls.user = actor("picker", *REGULAR)
         cls.direction = Direction.objects.create(code="picker", name="ПЛ")
-        cls.kind = OperationKind.objects.create(code="picker", name="Проверка")
+        cls.kind = OperationKind.objects.create(
+            direction=cls.direction, code="picker", name="Проверка"
+        )
         cls.doc_kind = DocumentKind.objects.create(code="picker", name="СЗ")
         cls.work = Work.objects.create(
             direction=cls.direction,
@@ -37,6 +39,7 @@ class DocumentPickerTests(TestCase):
             [
                 Document(
                     direction=cls.direction,
+                    operation_kind=cls.kind,
                     document_kind=cls.doc_kind,
                     registrar=cls.user,
                     number=f"picker-{i:03}",

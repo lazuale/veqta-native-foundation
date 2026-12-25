@@ -97,7 +97,11 @@ class Work(models.Model):
         Direction, on_delete=models.PROTECT, verbose_name="Направление"
     )
     operation_kind = models.ForeignKey(
-        OperationKind, on_delete=models.PROTECT, verbose_name="Вид операции"
+        OperationKind,
+        on_delete=models.PROTECT,
+        verbose_name="Вид операции",
+        null=True,
+        blank=True,
     )
     due_date = models.DateField("Срок", null=True, blank=True)
     period_start = models.DateField("Период с", null=True, blank=True)

@@ -20,7 +20,7 @@ from catalogs.models import (
     OperationKind,
     Organization,
 )
-from documents.forms import document_name_preview
+from documents.forms import DocumentForm, document_name_preview
 from documents.models import Document
 from documents.queries import document_match
 from shared.access import require
@@ -119,8 +119,10 @@ def prepare_document_choices(form, data, *, picker_field=None):
 
 def name_preview(request, form):
     """Только чтение: проверяем существующие разрешённые значения справочников."""
-    if "operation_kind" not in form.fields:
+    if isinstance(form, DocumentForm):
         return document_name_preview(request.GET, form)
+    if "operation_kind" not in form.fields:
+        return ""
     try:
         cleaned = clean_name_fields(request.GET, form, ("operation_kind",))
         return work_name(
@@ -156,10 +158,13 @@ def form_page(
         and request.GET.get("_preview") == "1"
         and hx_target(request) == "name-preview"
     ):
-        if "direction" not in form.fields or not {
-            "operation_kind",
-            "document_kind",
-        }.intersection(form.fields):
+        if not isinstance(form, DocumentForm) and (
+            "direction" not in form.fields
+            or not {
+                "operation_kind",
+                "document_kind",
+            }.intersection(form.fields)
+        ):
             raise Http404
         return preview_response(request, name_preview(request, form))
     picker_field = (
@@ -254,6 +259,7 @@ def change_lines(entries, *, show_docs=True):
         "period_start": "Период с",
         "period_end": "Период по",
         "number": "Номер",
+        "context_origin": "Контекст регистрации",
         "document_date": "Дата документа",
         "purpose": "Назначение",
     }
@@ -283,6 +289,10 @@ def change_lines(entries, *, show_docs=True):
             ids = value if isinstance(value, list) else [value]
             return ", ".join(
                 cache.get(model, {}).get(pk, "Недоступное значение") for pk in ids
+            )
+        if field == "context_origin":
+            return {"standalone": "Самостоятельный", "inherited": "Из работы"}.get(
+                value, str(value)
             )
         if field == "priority":
             return Priority(value).label

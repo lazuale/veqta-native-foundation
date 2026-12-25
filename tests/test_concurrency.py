@@ -28,7 +28,9 @@ class ConcurrentTransitions(TransactionTestCase):
         self.a = actor("a", *REGULAR)
         self.b = actor("b", *REGULAR)
         direction = Direction.objects.create(code="d", name="ПЛ")
-        kind = OperationKind.objects.create(code="k", name="Исправление")
+        kind = OperationKind.objects.create(
+            direction=direction, code="k", name="Исправление"
+        )
         self.work = Work.objects.create(
             direction=direction, operation_kind=kind, creator=self.a
         )

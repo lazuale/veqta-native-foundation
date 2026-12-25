@@ -9,7 +9,7 @@ from .models import Document
 def document_queryset():
     """Загружает реквизиты и связи для списка и карточки оригинала."""
     return Document.objects.select_related(
-        "registrar", "direction", "document_kind"
+        "registrar", "direction", "document_kind", "operation_kind"
     ).prefetch_related("organizations", "departments")
 
 
@@ -23,6 +23,7 @@ def document_scalar_match(term):
         | Q(original_name__icontains=term)
         | Q(context_note__icontains=term)
         | Q(direction__name__icontains=term)
+        | Q(operation_kind__name__icontains=term)
         | Q(document_kind__name__icontains=term)
     )
 
@@ -70,7 +71,7 @@ def document_match_ids(term):
 def documents_for_choice():
     """Полный набор допустимых ID для проверки форм; не страница выбора."""
     return (
-        Document.objects.select_related("direction", "document_kind")
+        Document.objects.select_related("direction", "document_kind", "operation_kind")
         .prefetch_related("organizations", "departments")
         .order_by("-pk")
     )
@@ -80,7 +81,7 @@ def archive_queryset(data):
     """Фильтр и сортировка реестра; None означает невалидный фильтр."""
     qs = document_queryset().order_by("-pk")
     if data is not None:
-        for field in ("direction", "document_kind", "document_date"):
+        for field in ("direction", "operation_kind", "document_kind", "document_date"):
             if data.get(field):
                 qs = qs.filter(**{field: data[field]})
         if data.get("organization"):

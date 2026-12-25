@@ -1,3 +1,4 @@
+from catalogs.classification import category_name
 from shared.naming import context_parts
 
 
@@ -7,7 +8,7 @@ def work_name(
     """Порядок частей совпадает в сохранённой карточке и предпросмотре."""
     return " — ".join(
         [
-            f"{operation.name}{' · ' if registry else ' '}{direction.name}",
+            category_name(direction, operation, registry=registry),
             *context_parts(
                 organizations,
                 departments,

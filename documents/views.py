@@ -165,6 +165,7 @@ def document_create(request, previous_pk=None):
         previous = get_object_or_404(document_queryset(), pk=previous_pk)
         initial = {
             "direction": previous.direction_id,
+            "operation_kind": previous.operation_kind_id,
             "document_kind": previous.document_kind_id,
             "organizations": [x.pk for x in previous.organizations.all()],
             "departments": [x.pk for x in previous.departments.all()],

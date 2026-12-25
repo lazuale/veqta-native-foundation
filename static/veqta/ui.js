@@ -96,6 +96,29 @@
       control.refreshOptions(false);
     }
   }
+  function filterClassification(form, changed = false) {
+    const operation = form?.querySelector("select[data-classification-parents]");
+    const direction = form?.querySelector("select[data-direct-directions]");
+    if (!operation || !direction) return;
+    const parents = JSON.parse(operation.dataset.classificationParents);
+    const direct = JSON.parse(direction.dataset.directDirections).map(String).includes(direction.value);
+    const disabled = key => key !== "" && (direct || (direction.value !== "" && String(parents[key]) !== direction.value));
+    const control = operation.tomselect;
+    if (changed && disabled(operation.value)) {
+      if (control) control.clear(true);
+      else operation.value = "";
+    }
+    for (const option of operation.options) option.disabled = disabled(option.value);
+    if (control) {
+      for (const [key, option] of Object.entries(control.options)) {
+        const next = disabled(key);
+        if (!!option.disabled !== next) control.updateOption(key, {...option, disabled: next});
+      }
+      control.refreshOptions(false);
+    }
+    const field = operation.closest(".form-field");
+    if (field) field.hidden = direct && (changed || !operation.hasAttribute("aria-invalid"));
+  }
   function initialize(root) {
     root.querySelectorAll("[data-js-only].d-none").forEach(element => {
       element.classList.remove("d-none");
@@ -115,6 +138,7 @@
       dialog.removeAttribute("data-modal-fallback");
     });
     root.querySelectorAll("select[data-searchable-select]").forEach(enhanceSelect);
+    root.querySelectorAll("select[data-classification-parents]").forEach(select => filterClassification(select.form));
     root.querySelectorAll("select[data-context-organizations]").forEach(select => filterDepartments(select.form));
     root.querySelectorAll(".optional-archive").forEach(updateArchive);
     root.querySelectorAll(".context-original").forEach(updateUpload);
@@ -125,6 +149,7 @@
     if (archive) updateArchive(archive);
     const upload = event.target.closest(".context-original");
     if (upload) updateUpload(upload);
+    if (event.target.name === "direction") filterClassification(event.target.form, true);
     if (["organizations","departments"].includes(event.target.name)) filterDepartments(event.target.form);
     if (["direction","operation_kind","document_kind","organizations","departments","period_start","period_end","number","document_date","file"].includes(event.target.name)) preview(event.target.form);
   });

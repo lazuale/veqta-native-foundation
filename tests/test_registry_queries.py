@@ -44,7 +44,9 @@ class ControlAggregationTests(TestCase):
         self.client.force_login(manager)
         direction = Direction.objects.create(code="pl", name="ПЛ")
         other_direction = Direction.objects.create(code="other", name="Другое")
-        kind = OperationKind.objects.create(code="fix", name="Исправление")
+        kind = OperationKind.objects.create(
+            direction=direction, code="fix", name="Исправление"
+        )
         org = Organization.objects.create(name="АВМ")
         other_org = Organization.objects.create(name="АЛМАЗ")
         empty_org = Organization.objects.create(name="Без работ")
@@ -259,7 +261,9 @@ class ArchiveQueryTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.reader = actor("archive-query-reader", "view_document")
-        cls.direction = Direction.objects.create(code="archive-query", name="Архив")
+        cls.direction = Direction.objects.create(
+            allows_direct=True, code="archive-query", name="Архив"
+        )
         cls.kind = DocumentKind.objects.create(code="archive-memo", name="СЗ")
         cls.org_a = Organization.objects.create(name="Организация А")
         cls.org_b = Organization.objects.create(name="Искомый холдинг")
@@ -387,7 +391,9 @@ class WorkRegistrySearchTests(TestCase):
         cls.reader = actor("work-query-reader", "view_work", "view_document")
         cls.restricted = actor("work-query-restricted", "view_work")
         direction = Direction.objects.create(code="work-query", name="Работы")
-        operation = OperationKind.objects.create(code="work-query", name="Проверка")
+        operation = OperationKind.objects.create(
+            direction=direction, code="work-query", name="Проверка"
+        )
         kind = DocumentKind.objects.create(code="work-query", name="Основание")
         cls.org_a = Organization.objects.create(name="Организация А")
         org_b = Organization.objects.create(name="work-query-token organization")
@@ -395,6 +401,7 @@ class WorkRegistrySearchTests(TestCase):
         site_b = Department.objects.create(name="work-query-token site")
         document = Document.objects.create(
             direction=direction,
+            operation_kind=operation,
             document_kind=kind,
             registrar=cls.reader,
             file="originals/work-query",

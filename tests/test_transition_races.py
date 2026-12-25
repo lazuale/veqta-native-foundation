@@ -24,10 +24,13 @@ class RepeatedRaces(TransactionTestCase):
         self.a = actor("race-a", *REGULAR)
         self.b = actor("race-b", *REGULAR)
         self.direction = Direction.objects.create(code="race", name="Race")
-        self.op = OperationKind.objects.create(code="race", name="Race")
+        self.op = OperationKind.objects.create(
+            direction=self.direction, code="race", name="Race"
+        )
         kind = DocumentKind.objects.create(code="race", name="Race")
         self.doc = Document.objects.create(
             direction=self.direction,
+            operation_kind=self.op,
             document_kind=kind,
             registrar=self.a,
             file="synthetic/race",

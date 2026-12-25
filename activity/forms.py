@@ -6,7 +6,9 @@ from django.utils import timezone
 from catalogs.forms import (
     FilterForm,
     catalog_choices,
+    classification_choices,
     context_choices,
+    validate_classification,
     validate_context,
 )
 from catalogs.models import Direction, OperationKind, Organization
@@ -126,6 +128,7 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
             ("organizations", Organization),
         ):
             catalog_choices(self, name, model)
+        classification_choices(self)
         context_choices(self)
         # Назначение изменяет отдельное действие, а не произвольный POST реквизитов.
         if self.instance.pk:
@@ -156,6 +159,7 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
     def clean(self):
         data = super().clean()
         validate_context(self, data)
+        validate_classification(self, data)
         return data
 
 

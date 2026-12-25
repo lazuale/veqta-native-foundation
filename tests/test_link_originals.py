@@ -21,12 +21,15 @@ class LinkOriginalsTests(TransactionTestCase):
         self.a = actor("link-writer-a", *REGULAR)
         self.b = actor("link-writer-b", *REGULAR)
         self.direction = Direction.objects.create(code="link", name="ПЛ")
-        self.operation = OperationKind.objects.create(code="link", name="Сверка")
+        self.operation = OperationKind.objects.create(
+            direction=self.direction, code="link", name="Сверка"
+        )
         kind = DocumentKind.objects.create(code="link", name="СЗ")
         self.docs = Document.objects.bulk_create(
             [
                 Document(
                     direction=self.direction,
+                    operation_kind=self.operation,
                     document_kind=kind,
                     registrar=self.a,
                     number=str(i),

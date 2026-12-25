@@ -40,7 +40,9 @@ class RecordNumberTests(TestCase):
         cls.user = actor("number-reader", "view_work", "view_document", "change_work")
         cls.restricted = actor("number-restricted", "view_work")
         direction = Direction.objects.create(code="record", name="Направление")
-        operation = OperationKind.objects.create(code="record", name="Операция")
+        operation = OperationKind.objects.create(
+            direction=direction, code="record", name="Операция"
+        )
         kind = DocumentKind.objects.create(code="record", name="СЗ")
         cls.work = Work.objects.create(
             direction=direction,
@@ -57,6 +59,7 @@ class RecordNumberTests(TestCase):
         )
         cls.doc = Document.objects.create(
             direction=direction,
+            operation_kind=operation,
             document_kind=kind,
             registrar=cls.user,
             number="Внешний-123",
@@ -67,6 +70,7 @@ class RecordNumberTests(TestCase):
         )
         cls.revision = Document.objects.create(
             direction=direction,
+            operation_kind=operation,
             document_kind=kind,
             registrar=cls.user,
             number=f"№ {cls.doc.pk}",

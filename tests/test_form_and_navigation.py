@@ -25,7 +25,9 @@ class FormAndNavigationTests(TestCase):
     def setUpTestData(cls):
         cls.user = actor("form-user", *REGULAR)
         cls.direction = Direction.objects.create(code="pl", name="Путевые листы")
-        cls.operation = OperationKind.objects.create(code="fix", name="Исправление")
+        cls.operation = OperationKind.objects.create(
+            direction=cls.direction, code="fix", name="Исправление"
+        )
         cls.kind = DocumentKind.objects.create(code="sz", name="Служебная записка")
         cls.organization = Organization.objects.create(name="АВМ")
         Employee.objects.create(
@@ -42,6 +44,7 @@ class FormAndNavigationTests(TestCase):
         )
         cls.doc = Document.objects.create(
             direction=cls.direction,
+            operation_kind=cls.operation,
             document_kind=cls.kind,
             registrar=cls.user,
             original_name="original.pdf",
@@ -79,6 +82,7 @@ class FormAndNavigationTests(TestCase):
         data = {
             "_preview": "1",
             "direction": self.direction.pk,
+            "operation_kind": self.operation.pk,
             "document_kind": self.kind.pk,
             "document_date": "2026-12-18",
             "preview_original": "original.pdf",
@@ -103,6 +107,7 @@ class FormAndNavigationTests(TestCase):
         data = {
             "_preview": "1",
             "direction": self.direction.pk,
+            "operation_kind": self.operation.pk,
             "document_kind": self.kind.pk,
             "document_date": "2026-12-18",
             "preview_original": "original.pdf",
@@ -141,6 +146,7 @@ class FormAndNavigationTests(TestCase):
         )
         missing = Document.objects.create(
             direction=self.direction,
+            operation_kind=self.operation,
             document_kind=self.kind,
             registrar=self.user,
             original_name="other.pdf",

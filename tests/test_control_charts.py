@@ -19,7 +19,9 @@ class ControlChartsTests(TestCase):
         self.client.force_login(manager)
         direction = Direction.objects.create(code="pl", name="ПЛ")
         other = Direction.objects.create(code="gsm", name="ГСМ")
-        kind = OperationKind.objects.create(code="fix", name="Исправление")
+        kind = OperationKind.objects.create(
+            direction=direction, code="fix", name="Исправление"
+        )
         org = Organization.objects.create(name="АВМ")
         second = Organization.objects.create(name="АЛМАЗ")
         zone = ZoneInfo("Europe/Moscow")

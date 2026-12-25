@@ -24,7 +24,9 @@ class OperationalChecks(TestCase):
         cls.user = actor("operational", "view_work", "view_document")
         cls.direction = Direction.objects.create(code="ops", name="Проверка")
         cls.kind = DocumentKind.objects.create(code="ops", name="СЗ")
-        operation = OperationKind.objects.create(code="ops", name="Запрос")
+        operation = OperationKind.objects.create(
+            direction=cls.direction, code="ops", name="Запрос"
+        )
         period = {
             "period_start": date(2026, 12, 1),
             "period_end": date(2026, 12, 31),
@@ -37,6 +39,7 @@ class OperationalChecks(TestCase):
         )
         cls.doc = Document.objects.create(
             direction=cls.direction,
+            operation_kind=operation,
             document_kind=cls.kind,
             registrar=cls.user,
             file="originals/probe",
@@ -89,6 +92,7 @@ class OperationalChecks(TestCase):
                 path.write_bytes(b"fake")
                 missing = Document.objects.create(
                     direction=self.direction,
+                    operation_kind=self.doc.operation_kind,
                     document_kind=self.kind,
                     registrar=self.user,
                     file="originals/missing",
