@@ -436,10 +436,11 @@ async function main() {
     const droppedEmployee = adminPage.locator("#result_list tbody tr th a").filter({hasText:/^Синтетический сотрудник$/});
     await droppedEmployee.waitFor();
     await adminPage.screenshot({path:path.join(evidence,"a10-r-inactive-employees-1920.png"),fullPage:true});
-    await droppedEmployee.click();
-    assert.equal(await adminPage.locator("[name=last_seen_import], [name=schedule]").count(),0);
-    const matchSection = adminPage.locator("details").filter({has:adminPage.getByText("Сопоставление с 1С", {exact:true})});
+    await Promise.all([adminPage.waitForURL(/\/admin\/catalogs\/employee\/\d+\/change\//), droppedEmployee.click()]);
+    const matchSection = adminPage.locator("fieldset.collapse details").filter({has:adminPage.locator("summary").filter({hasText:"Сопоставление с 1С"})});
+    await matchSection.waitFor({state:"visible"});
     assert.equal(await matchSection.count(),1);
+    assert.equal(await adminPage.locator("[name=last_seen_import], [name=schedule]").count(),0);
     assert.equal(await matchSection.evaluate(el => el.open),false);
     await adminPage.screenshot({path:path.join(evidence,"a10-r-employee-card-1920.png"),fullPage:true});
     await matchSection.locator("summary").click();
