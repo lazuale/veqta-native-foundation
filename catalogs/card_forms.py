@@ -48,7 +48,11 @@ def configure_card(form, user, *, document=False, previous_context=None):
         choices=SUBJECT_CHOICES,
         required=False,
         widget=forms.SelectMultiple(
-            attrs={"class": "form-select", "data-card-policy": json.dumps(field_map)}
+            attrs={
+                "class": "form-select",
+                "data-card-policy": json.dumps(field_map),
+                "data-searchable-select": "always",
+            }
         ),
     )
     form.initial["card_subjects"] = [row["code"] for row in old.get("subjects", [])]
@@ -84,7 +88,11 @@ def configure_card(form, user, *, document=False, previous_context=None):
             choices=[("", "—"), *Action.choices],
             required=False,
             widget=forms.Select(
-                attrs={"class": "form-select", "data-card-policy": json.dumps(ACTIONS)}
+                attrs={
+                    "class": "form-select",
+                    "data-card-policy": json.dumps(ACTIONS),
+                    "data-searchable-select": "always",
+                }
             ),
         )
         form.initial["card_action"] = old.get("action")
@@ -105,7 +113,11 @@ def configure_card(form, user, *, document=False, previous_context=None):
         choices=[("", "—"), *System.choices],
         required=False,
         widget=forms.Select(
-            attrs={"class": "form-select", "data-card-leaf": "timesheet_operations"}
+            attrs={
+                "class": "form-select",
+                "data-card-leaf": "timesheet_operations",
+                "data-searchable-select": "always",
+            }
         ),
     )
     form.initial["card_systems"] = old.get("systems")
@@ -114,7 +126,11 @@ def configure_card(form, user, *, document=False, previous_context=None):
         choices=Discrepancy.choices,
         required=False,
         widget=forms.SelectMultiple(
-            attrs={"class": "form-select", "data-card-leaf": "passages_shipments"}
+            attrs={
+                "class": "form-select",
+                "data-card-leaf": "passages_shipments",
+                "data-searchable-select": "always",
+            }
         ),
     )
     form.initial["card_discrepancies"] = old.get("discrepancies", [])
@@ -378,26 +394,34 @@ def configure_card_filters(form, user, *, document=False):
         label="Предмет",
         choices=[("", "Все"), *SUBJECT_CHOICES],
         required=False,
-        widget=forms.Select(attrs={"class": "form-select"}),
+        widget=forms.Select(
+            attrs={"class": "form-select", "data-searchable-select": "always"}
+        ),
     )
     form.fields["systems"] = forms.ChoiceField(
         label="Система",
         choices=[("", "Все"), *System.choices],
         required=False,
-        widget=forms.Select(attrs={"class": "form-select"}),
+        widget=forms.Select(
+            attrs={"class": "form-select", "data-searchable-select": "always"}
+        ),
     )
     if not document:
         form.fields["action"] = forms.ChoiceField(
             label="Действие",
             choices=[("", "Все"), *Action.choices],
             required=False,
-            widget=forms.Select(attrs={"class": "form-select"}),
+            widget=forms.Select(
+                attrs={"class": "form-select", "data-searchable-select": "always"}
+            ),
         )
     form.fields["discrepancy"] = forms.ChoiceField(
         label="Расхождение",
         choices=[("", "Все"), *Discrepancy.choices],
         required=False,
-        widget=forms.Select(attrs={"class": "form-select"}),
+        widget=forms.Select(
+            attrs={"class": "form-select", "data-searchable-select": "always"}
+        ),
     )
     for key, model, label in (
         ("employee_id", Employee, "Сотрудник"),
@@ -445,7 +469,9 @@ def configure_affiliation_filters(form):
             ("historical", "История изменений"),
         ],
         required=False,
-        widget=forms.Select(attrs={"class": "form-select"}),
+        widget=forms.Select(
+            attrs={"class": "form-select", "data-searchable-select": "always"}
+        ),
     )
     for name, model, label in (
         ("address_organization", Organization, "Организация объекта на дату"),
@@ -457,7 +483,11 @@ def configure_affiliation_filters(form):
             required=False,
             empty_label="Все",
             widget=forms.Select(
-                attrs={"class": "form-select", "data-card-affiliation-filter": "1"}
+                attrs={
+                    "class": "form-select",
+                    "data-card-affiliation-filter": "1",
+                    "data-searchable-select": "always",
+                }
             ),
         )
         # Render both filters from one catalog read. ModelChoiceField still

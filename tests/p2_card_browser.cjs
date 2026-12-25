@@ -8,6 +8,15 @@ const root = "http://127.0.0.1:8766";
 const evidence = process.env.EVIDENCE;
 const seed = JSON.parse(fs.readFileSync(path.join(evidence, "browser-fixture.json"), "utf8"));
 
+async function choose(page, select, value, query) {
+  const wrapper = page.locator(select + " + .ts-wrapper");
+  await wrapper.locator(".ts-control").click();
+  if (query) await wrapper.locator(".dropdown-input").fill(query);
+  await wrapper.locator('.ts-dropdown [data-selectable][data-value="' + value + '"]').click();
+  // Multi-select deliberately remains open; leave it before the next field.
+  await page.keyboard.press("Escape");
+}
+
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true });
   try {
@@ -26,12 +35,20 @@ async function main() {
       await group.locator('.ts-dropdown [data-selectable][data-value="' + seed.p2_direction + ':' + seed.p2_operation + '"]').click();
       assert.equal(await page.locator("#id_direction").inputValue(), String(seed.p2_direction));
       assert.equal(await page.locator("#id_operation_kind").inputValue(), String(seed.p2_operation));
-      await page.locator("#id_card_action").selectOption("correct");
-      await page.locator("#id_card_subjects").selectOption("ts_hours");
-      await page.locator("#id_card_systems").selectOption("one_c");
-      await page.locator("#id_card_employees_search").fill("P2-001");
-      await page.getByRole("button", {name:/П2 Синтетический/}).click();
-      await page.getByLabel("Предметы объекта").selectOption("ts_hours");
+      await choose(page, "#id_card_action", "correct");
+      await choose(page, "#id_card_subjects", "ts_hours");
+      await choose(page, "#id_card_systems", "one_c");
+      await choose(page, "#id_card_employees_search", seed.p2_employee, "P2-001");
+      await choose(page, 'select[aria-label="Предметы объекта"]', "ts_hours");
+      assert.equal(await page.locator("#id_card_subjects + .ts-wrapper").count(), 1);
+      assert.equal(await page.locator("#id_card_equipment_search + .ts-wrapper").count(), 1);
+      assert.equal(await page.locator("#id_direction + .ts-wrapper, #id_operation_kind + .ts-wrapper").count(), 0);
+      assert.ok(await page.locator("#id_card_subjects").evaluate(el =>
+        Object.keys(el.tomselect.options).every(key => key.startsWith("ts_"))));
+      await choose(page, "#id_card_employees_search", seed.p2_employee_second, "P2-002");
+      assert.equal(JSON.parse(await page.locator("#id_card_employees").inputValue()).length, 2);
+      await page.locator('#id_card_employees_search + .ts-wrapper .item[data-value="' + seed.p2_employee_second + '"] .remove').click();
+      await page.keyboard.press("Escape");
       const payload = JSON.parse(await page.locator("#id_card_employees").inputValue());
       assert.equal(payload[0].object_id, seed.p2_employee);
       assert.equal(payload[0].subjects[0].code, "ts_hours");
@@ -39,7 +56,7 @@ async function main() {
       assert.ok(widthCheck, "horizontal overflow " + width);
       await page.screenshot({path:path.join(evidence, "p2-work-" + width + ".png"),fullPage:true});
     }
-    await Promise.all([page.waitForNavigation(), page.getByRole("button",{name:"Сохранить",exact:true}).click()]);
+    await Promise.all([page.waitForURL(/\/works\/\d+\//), page.getByRole("button",{name:"Сохранить",exact:true}).click()]);
     assert.match(page.url(), /\/works\/\d+\//);
     assert.ok((await page.locator("main").innerText()).includes("П2 Синтетический"));
     const workUrl = root + new URL(page.url()).pathname;
@@ -53,6 +70,27 @@ async function main() {
     assert.deepEqual(subset.employees[0].subjects, ["ts_hours"]);
     await page.screenshot({path:path.join(evidence, "p2-inline-address.png"),fullPage:true});
     await page.goto(workUrl);
+    // Completed work and standalone document must use the same components.
+    for (const route of ["/works/done/", "/documents/new/"]) {
+      await page.goto(root + route);
+      await choose(page, "#id_direction_leaf", seed.p2_direction + ":" + seed.p2_operation);
+      await choose(page, "#id_card_subjects", "ts_hours");
+      await choose(page, "#id_card_employees_search", seed.p2_employee, "P2-001");
+      await choose(page, "#id_card_equipment_search", seed.p2_equipment, "Synthetic");
+      assert.equal(JSON.parse(await page.locator("#id_card_equipment").inputValue())[0].object_id, seed.p2_equipment);
+      await page.screenshot({path:path.join(evidence, route.includes("documents") ? "p2-standalone-document.png" : "p2-completed-work.png"),fullPage:true});
+    }
+    // Registry filtering goes through the canonical integer field and HTMX.
+    for (const [route, filters] of [["/works/", "#work-filters"], ["/documents/", "#document-filters"]]) {
+      await page.goto(root + route);
+      await page.locator('button[data-bs-target="' + filters + '"]').click();
+      const filtered = page.waitForURL(url => url.searchParams.get("employee_id") === String(seed.p2_employee));
+      await choose(page, "#id_employee_id_name", seed.p2_employee, "P2-001");
+      await filtered;
+      await page.locator("#id_employee_id_name + .ts-wrapper .item").waitFor();
+      assert.equal(await page.locator("#id_employee_id").inputValue(), String(seed.p2_employee));
+      assert.equal(await page.locator("#id_employee_id_name + .ts-wrapper").count(), 1);
+    }
     assert.deepEqual(errors, []);
     console.log("PASS P2 grouped leaf, subject, employee mapping, four desktop geometries and save");
   } finally { await browser.close(); }

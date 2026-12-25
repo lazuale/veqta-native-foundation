@@ -176,6 +176,12 @@ p2_employee = Employee.objects.create(
     personnel_number="P2-001",
     organization=Organization.objects.first(),
 )
+p2_employee_second = Employee.objects.create(
+    full_name="П2 Синтетический второй",
+    personnel_number="P2-002",
+    organization=Organization.objects.first(),
+)
+p2_equipment = Equipment.objects.filter(name="Synthetic").order_by("pk").first()
 p2_operation = OperationKind.objects.get(code="timesheet_operations")
 Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(
     json.dumps(
@@ -188,6 +194,8 @@ Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(
             "old": docs[0].pk,
             "latest": docs[-1].pk,
             "p2_employee": p2_employee.pk,
+            "p2_employee_second": p2_employee_second.pk,
+            "p2_equipment": p2_equipment.pk,
             "p2_direction": p2_operation.direction_id,
             "p2_operation": p2_operation.pk,
         }

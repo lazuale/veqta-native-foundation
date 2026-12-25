@@ -31,6 +31,32 @@
   function enhanceSelect(select) {
     if (!window.TomSelect || select.tomselect || select.disabled ||
         (select.dataset.searchableSelect !== "always" && !select.multiple && select.options.length < 9)) return;
+    const collection = select.dataset.remoteCatalog;
+    let lookupError = false;
+    const remote = collection ? {
+      maxOptions: 40,
+      shouldLoad: query => query.trim().length >= 2,
+      load: async function(query, callback) {
+        lookupError = false;
+        try {
+          const response = await fetch("/catalogs/card-options/" + collection + "/?q=" + encodeURIComponent(query));
+          if (!response.ok) throw new Error("Catalog unavailable");
+          const result = await response.json();
+          if (select.tomselect !== this || !select.isConnected) return;
+          if (this.inputValue() !== query) {
+            delete this.loadedSearches[query];
+            callback();
+            return;
+          }
+          callback(result.results.filter(item => !this.options[String(item.id)]).map(item => ({value: String(item.id), text: item.label})));
+        } catch {
+          if (select.tomselect !== this || !select.isConnected) return;
+          lookupError = this.inputValue() === query;
+          delete this.loadedSearches[query];
+          callback();
+        }
+      },
+    } : {};
     new TomSelect(select, {
       create: false,
       maxOptions: null,
@@ -39,7 +65,8 @@
       allowEmptyOption: true,
       hideSelected: !select.multiple,
       closeAfterSelect: !select.multiple,
-      placeholder: select.multiple ? "Выберите значения" : undefined,
+      placeholder: collection ? "Поиск по имени или номеру" : select.multiple ? "Выберите значения" : undefined,
+      ...remote,
       plugins: select.multiple ? {
         dropdown_input: {},
         checkbox_options: {},
@@ -47,10 +74,13 @@
         clear_button: {
           html: () => '<button type="button" class="clear-button" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
         },
-      } : ["dropdown_input"],
-      render: {no_results: () => '<div class="no-results">Ничего не найдено</div>'},
+      } : collection ? ["dropdown_input", "clear_button"] : ["dropdown_input"],
+      render: {
+        no_results: () => lookupError ? '<div class="no-results">Поиск недоступен</div>' : '<div class="no-results">Ничего не найдено</div>',
+        not_loading: () => '<div class="no-results">Введите не менее двух символов</div>',
+      },
     });
-    for (const attr of ["aria-invalid", "aria-describedby"]) {
+    for (const attr of ["aria-invalid", "aria-describedby", "aria-label"]) {
       if (select.hasAttribute(attr)) select.tomselect.focus_node.setAttribute(attr, select.getAttribute(attr));
     }
   }
