@@ -4,8 +4,8 @@ const reference = require("./fixtures/design-reference-geometry.json");
 
 async function designGeometry(page, name, results) {
   const size = page.viewportSize();
-  const expected = reference.measurements.find(row => row.name === name && row.w === size.width && row.h === size.height);
-  assert.ok(expected, `Missing design reference: ${name} ${size.width}×${size.height}`);
+  const baseline = reference.measurements.find(row => row.name === name && row.w === size.width && row.h === size.height);
+  assert.ok(baseline, `Missing design reference: ${name} ${size.width}×${size.height}`);
   assert.ok(!results.some(row => row.name === name && row.size.width === size.width && row.size.height === size.height), `Duplicate design comparison: ${name} ${size.width}×${size.height}`);
   const actual = await page.evaluate(() => {
     const main = document.querySelector("#main");
@@ -20,14 +20,23 @@ async function designGeometry(page, name, results) {
       font: body.fontSize, headingSize: getComputedStyle(title).fontSize,
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: innerWidth,
+      cardOwnerWidth: main.querySelector("[data-card-layout]")?.parentElement.getBoundingClientRect().width,
       styles: [...document.styleSheets].map(sheet => new URL(sheet.href).pathname),
     };
   });
+  // Only the explicitly redesigned P2 forms replace the old 900px width.
+  // All other reference metrics and screens retain their original comparison.
+  const expected = {...baseline};
+  if (["new-work", "new-document"].includes(name)) {
+    assert.ok(actual.cardOwnerWidth > 0, "P2 responsive grid must exist");
+    const fraction = size.width >= 1400 ? 9 / 12 : size.width >= 1200 ? 10 / 12 : 1;
+    expected.cardWidth = actual.cardOwnerWidth * fraction;
+  }
   assert.equal(actual.bodyBg, expected.bodyBg, name);
   assert.equal(actual.font, expected.font, name);
   assert.equal(actual.headingSize, expected.headingSize, name);
   // Разные системные полосы прокрутки могут менять ширину на 15 px.
-  for (const [key, tolerance] of [["left", 16], ["cardLeft", 16], ["cardWidth", 24], ["navHeight", 12], ["top", 18]]) {
+  for (const [key, tolerance] of [["left", 16], ["cardLeft", 16], ["cardWidth", ["new-work", "new-document"].includes(name) ? 1 : 24], ["navHeight", 12], ["top", 18]]) {
     assert.ok(Math.abs(actual[key] - expected[key]) <= tolerance,
       `${name} ${size.width}: ${key}: ${actual[key]} vs ${expected[key]}`);
   }

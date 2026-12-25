@@ -149,12 +149,20 @@ async function main() {
           return {
             edge, title: heading.getBoundingClientRect().left,
             card: card.getBoundingClientRect().left, cardWidth: card.getBoundingClientRect().width,
-            formWidth: main.querySelector(".mw-form")?.getBoundingClientRect().width
+            formWidth: main.querySelector(".mw-form")?.getBoundingClientRect().width,
+            cardFormWidth: main.querySelector("[data-card-layout]")?.getBoundingClientRect().width,
+            cardOwnerWidth: main.querySelector("[data-card-layout]")?.parentElement.getBoundingClientRect().width
           };
         });
         assert.ok(Math.abs(layout.edge-layout.title) <= 1, name + " header " + JSON.stringify(layout));
         assert.ok(Math.abs(layout.edge-layout.card) <= 1, name + " card " + JSON.stringify(layout));
-        if (["picker", "new-work", "new-document"].includes(name)) assert.ok(layout.formWidth > 0 && layout.formWidth <= 901);
+        if (name === "picker") assert.ok(layout.formWidth > 0 && layout.formWidth <= 901);
+        if (["new-work", "new-document"].includes(name)) {
+          const fraction = width >= 1400 ? 9 / 12 : width >= 1200 ? 10 / 12 : 1;
+          assert.ok(layout.cardFormWidth > 0 && Math.abs(layout.cardFormWidth - layout.cardOwnerWidth * fraction) <= 1,
+            name + " responsive card grid " + JSON.stringify(layout));
+          assert.ok(Math.abs(layout.cardWidth-layout.cardFormWidth) <= 1, name + " card fills grid");
+        }
         const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
         if (["works", "documents", "card", "control", "new-work", "new-document"].includes(name)) {
