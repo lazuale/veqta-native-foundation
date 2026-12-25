@@ -26,6 +26,7 @@
         {{ upload.non_field_errors }}
       </div>
     {% endif %}
+    {% for input in upload.hidden_fields %}{{ input }}{% if input.errors %}{{ input.errors }}{% endif %}{% endfor %}
     <div class="row g-2">
       {% for input in upload.visible_fields %}
         <div class="{% if input.name == 'number' or input.name == 'document_date' %}col-md-6{% else %}col-12{% endif %}">

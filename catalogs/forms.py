@@ -46,15 +46,33 @@ def classification_choices(form, *, filtering=False):
         catalog_choices(form, "operation_kind", OperationKind)
     operation = form.fields["operation_kind"]
     operation.required = False
+    direction = form.fields["direction"]
+    # One catalog read supplies both native select choices and parent metadata.
+    # ModelChoiceField keeps its queryset for validating submitted IDs.
+    operation_rows = list(operation.queryset)
+    direction_rows = list(direction.queryset)
+    for field, rows in ((operation, operation_rows), (direction, direction_rows)):
+        field.choices = [
+            *([("", field.empty_label)] if field.empty_label is not None else []),
+            *(
+                (field.prepare_value(row), field.label_from_instance(row))
+                for row in rows
+            ),
+        ]
+    operations = [(row.pk, row.code, row.direction_id) for row in operation_rows]
+    directions = [(row.pk, row.code, row.allows_direct) for row in direction_rows]
+    if not filtering:
+        operation.widget.attrs["data-card-codes"] = json.dumps(
+            {pk: code for pk, code, _ in operations}
+        )
+        form.fields["direction"].widget.attrs["data-card-codes"] = json.dumps(
+            {pk: code for pk, code, _ in directions}
+        )
     operation.widget.attrs["data-classification-parents"] = json.dumps(
-        dict(operation.queryset.values_list("pk", "direction_id"))
+        {pk: parent for pk, _, parent in operations}
     )
     form.fields["direction"].widget.attrs["data-direct-directions"] = json.dumps(
-        list(
-            form.fields["direction"]
-            .queryset.filter(allows_direct=True)
-            .values_list("pk", flat=True)
-        )
+        [pk for pk, _, direct in directions if direct]
     )
 
 
@@ -163,8 +181,9 @@ class FilterForm(StyledForm, forms.Form):
             .distinct()
         )
         field = self.fields["department"]
+        self.department_filter_ids = used_tree_ids(direct)
         field.queryset = Department.objects.filter(
-            pk__in=used_tree_ids(direct)
+            pk__in=self.department_filter_ids
         ).order_by("name", "pk")
 
     def clean(self):

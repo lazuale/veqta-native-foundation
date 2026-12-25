@@ -1,5 +1,6 @@
 """P1: exhaustive category pairs, seed, archive inheritance and no duplicate counts."""
 
+import json
 from importlib import import_module
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -8,10 +9,12 @@ from django.apps import apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
-from activity.forms import WorkForm
+from activity.forms import WorkFilter, WorkForm
 from activity.models import Work, WorkDocument, WorkEntry, WorkKind
 from activity.queries import work_search
+from catalogs.card_criteria import ACTIONS, SUBJECTS
 from catalogs.models import Direction, DocumentKind, OperationKind
 from documents.forms import DocumentFilter, DocumentForm
 from documents.models import ContextOrigin, Document
@@ -74,8 +77,19 @@ class PilotClassificationTests(TestCase):
                     "operation_kind": child.pk if child else "",
                 }
                 with self.subTest(root=root.code, child=child.code if child else None):
+                    leaf = child.code if child else root.code
+                    subjects = SUBJECTS.get(leaf, ())
+                    actions = ACTIONS.get(leaf, ())
                     form = WorkForm(
-                        data={**payload, "priority": "normal"}, user=self.user
+                        data={
+                            **payload,
+                            "priority": "normal",
+                            "card_subjects": [subjects[0][0]] if subjects else [],
+                            "card_action": actions[0] if actions else "",
+                            "due_date": "2026-12-26",
+                            "description": "Synthetic P2 classification",
+                        },
+                        user=self.user,
                     )
                     self.assertEqual(form.is_valid(), expected, form.errors)
                     doc = DocumentForm(
@@ -104,6 +118,41 @@ class PilotClassificationTests(TestCase):
         )
         Direction.objects.filter(pk=root.pk).update(is_active=False)
         self.assertFalse(WorkForm(data=payload, user=self.user).is_valid())
+
+    def test_classification_filter_choices_share_parent_metadata_reads(self):
+        direction = Direction.objects.get(code="pl_fuel")
+        operation = OperationKind.objects.get(code="routes_norms")
+        for form_type in (WorkFilter, DocumentFilter):
+            with self.subTest(form=form_type.__name__):
+                with CaptureQueriesContext(connection) as queries:
+                    form = form_type({}, user=self.user)
+                    direction_html = str(form["direction"])
+                    operation_html = str(form["operation_kind"])
+                for model in (Direction, OperationKind):
+                    table = model._meta.db_table
+                    reads = [q for q in queries if f'FROM "{table}"' in q["sql"]]
+                    self.assertEqual(len(reads), 1, reads)
+                self.assertIn(direction.name, direction_html)
+                self.assertIn(operation.name, operation_html)
+                self.assertEqual(
+                    json.loads(
+                        form.fields["operation_kind"].widget.attrs[
+                            "data-classification-parents"
+                        ]
+                    )[str(operation.pk)],
+                    direction.pk,
+                )
+                bound = form_type(
+                    {"direction": direction.pk, "operation_kind": operation.pk},
+                    user=self.user,
+                )
+                self.assertTrue(bound.is_valid(), bound.errors)
+                self.assertEqual(bound.cleaned_data["operation_kind"], operation)
+                invalid = form_type(
+                    {"direction": direction.pk, "operation_kind": 999999},
+                    user=self.user,
+                )
+                self.assertFalse(invalid.is_valid())
 
     def test_direct_and_inherited_document_context(self):
         self.client.force_login(self.user)

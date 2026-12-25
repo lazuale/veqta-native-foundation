@@ -9,6 +9,8 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods
 from django.views.decorators.vary import vary_on_headers
 
+from catalogs.card_forms import CARD_FIELDS
+from catalogs.card_snapshot import snapshot
 from shared.access import require
 from shared.changes import changed_values, current_values
 from shared.forms import bind_edit_token, initial_values
@@ -23,6 +25,7 @@ from shared.http import (
 )
 
 from .access import can_correct_document, can_read_document
+from .criteria import replace_criteria
 from .forms import DocumentFilter, DocumentForm, document_name_preview
 from .history import record_correction
 from .models import Document
@@ -37,7 +40,7 @@ from .queries import archive_queryset, document_queryset
 def document_list(request):
     """Архив с фильтрами метаданных и устойчивой сортировкой по ID при равенстве."""
     require(can_read_document(request.user))
-    form = DocumentFilter(request.GET)
+    form = DocumentFilter(request.GET, user=request.user)
     qs = archive_queryset(form.cleaned_data if form.is_valid() else None)
     return render(
         request,
@@ -160,20 +163,42 @@ def document_create(request, previous_pk=None):
     require(request.user.has_perm("documents.add_document"))
     previous = None
     initial = {}
+    previous_context = None
     if previous_pk is not None:
         require(can_read_document(request.user))
         previous = get_object_or_404(document_queryset(), pk=previous_pk)
+        previous_context = snapshot(previous, document=True)
+        # A revision is a new file. Prior statements are suggestions, not proof.
+        for collection, permission in (
+            ("employees", "catalogs.view_employee"),
+            ("equipment", "catalogs.view_equipment"),
+        ):
+            if not request.user.has_perm(permission):
+                previous_context[collection] = []
+            for row in previous_context[collection]:
+                row["origin"] = "context"
+                for item in row["subjects"]:
+                    item["origin"] = "context"
+        for row in previous_context["subjects"]:
+            row["origin"] = "context"
+        for key in ("systems", "discrepancies"):
+            if previous_context[key]:
+                previous_context[key + "_origin"] = "context"
         initial = {
             "direction": previous.direction_id,
             "operation_kind": previous.operation_kind_id,
             "document_kind": previous.document_kind_id,
             "organizations": [x.pk for x in previous.organizations.all()],
             "departments": [x.pk for x in previous.departments.all()],
+            "period_start": previous.period_start,
+            "period_end": previous.period_end,
         }
     form = DocumentForm(
         request.POST if request.method == "POST" else None,
         request.FILES if request.method == "POST" else None,
         initial=initial,
+        user=request.user,
+        previous_context=previous_context,
     )
     if request.method == "POST" and form.is_valid():
         doc = register_from_form(form, request.user, previous)
@@ -202,13 +227,16 @@ def document_edit(request, pk):
     """Меняет реквизиты и записывает разницу; оригинал и прежние события не трогает."""
     doc = doc_for_change(request, pk)
     form = DocumentForm(
-        request.POST if request.method == "POST" else None, instance=doc
+        request.POST if request.method == "POST" else None,
+        instance=doc,
+        user=request.user,
     )
-    names = [f for f in form.fields if f != "reason"]
+    names = [f for f in form.fields if f != "reason" and f not in CARD_FIELDS]
     back = detail_back(
         request, "documents:document_detail", "documents:document_list", doc.pk
     )
     before = initial_values(form, names)
+    before["card_context_v2"] = form.card_before
     if not bind_edit_token(form, doc, before):
         return conflict_response(
             request,
@@ -217,7 +245,11 @@ def document_edit(request, pk):
         )
     if request.method == "POST" and form.is_valid():
         saved = form.save()
-        changes = changed_values(before, current_values(saved, names))
+        if form.card_payload != form.card_before:
+            replace_criteria(saved, form.card_payload)
+        after = current_values(saved, names)
+        after["card_context_v2"] = snapshot(saved, document=True)
+        changes = changed_values(before, after)
         if changes:
             record_correction(saved, request.user, form.cleaned_data["reason"], changes)
         return document_saved(request, saved)

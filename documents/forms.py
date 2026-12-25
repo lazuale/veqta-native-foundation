@@ -2,6 +2,12 @@ from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from catalogs.card_forms import (
+    clean_card,
+    configure_card,
+    configure_card_filters,
+    validate_affiliation_filters,
+)
 from catalogs.forms import (
     FilterForm,
     catalog_choices,
@@ -11,7 +17,7 @@ from catalogs.forms import (
     validate_classification,
     validate_context,
 )
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization
+from catalogs.models import DocumentKind, OperationKind
 from shared.forms import StyledForm, date_widget
 
 from .models import Document
@@ -45,16 +51,13 @@ class DocumentForm(StyledForm, forms.ModelForm):
             "period_end": date_widget(),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, previous_context=None, **kwargs):
         super().__init__(*args, **kwargs)
-        for name, model in (
-            ("direction", Direction),
-            ("document_kind", DocumentKind),
-            ("organizations", Organization),
-        ):
-            catalog_choices(self, name, model)
+        catalog_choices(self, "document_kind", DocumentKind)
         classification_choices(self)
         context_choices(self)
+        if "direction" in self.fields:
+            configure_card(self, user, document=True, previous_context=previous_context)
         if self.instance.pk:
             self.fields.pop("file")
             self.fields["reason"].required = True
@@ -65,6 +68,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
         data = super().clean()
         validate_context(self, data)
         validate_classification(self, data)
+        clean_card(self, data)
         return data
 
     def clean_file(self):
@@ -82,6 +86,12 @@ class ContextOriginalForm(DocumentForm):
 
     inherited_context = {}
 
+    address_subset = forms.JSONField(
+        required=False,
+        label="К кому относится документ",
+        widget=forms.HiddenInput(attrs={"data-inline-subset": "1"}),
+    )
+
     class Meta(DocumentForm.Meta):
         fields = ["file", "document_kind", "document_date", "context_note"]
         widgets = {"document_date": date_widget()}
@@ -91,6 +101,17 @@ class DocumentFilter(FilterForm):
     """Фильтры реквизитов и даты самого документа, а не момента регистрации."""
 
     context_model = Document
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        configure_card_filters(self, user, document=True)
+
+    def clean(self):
+        data = super().clean()
+        if getattr(self, "card_forbidden_filter", False):
+            raise ValidationError("Нет доступа к выбранному фильтру.")
+        validate_affiliation_filters(self, data)
+        return data
 
     q = forms.CharField(
         label="Поиск",

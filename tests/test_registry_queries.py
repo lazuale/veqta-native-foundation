@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlencode
 
 from django.core.paginator import Paginator
 from django.db import connection
+from django.db.models import Q
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
@@ -22,7 +23,6 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from activity.views import WorkPaginator
 from catalogs.models import (
     Department,
     Direction,
@@ -32,7 +32,7 @@ from catalogs.models import (
 )
 from documents.forms import DocumentFilter
 from documents.models import Document
-from documents.queries import archive_queryset
+from documents.queries import archive_queryset, document_match, document_match_ids
 from shared.http import page_context
 
 from .test_workflows import actor, route
@@ -163,6 +163,9 @@ class ControlAggregationTests(TestCase):
                     ]
                     self.assertEqual(len(aggregates), 2)
                     self.assertEqual(len(grouped), 3)
+                    self.assertTrue(
+                        all("COUNT(DISTINCT" not in sql.upper() for sql in grouped)
+                    )
                     self.assertEqual(len(count_queries), 6)
                     rows = response.context["direction_rows"]
                     self.assertEqual(sum(row["opened"] for row in rows), actual[0])
@@ -330,6 +333,42 @@ class ArchiveQueryTests(TestCase):
                 self.assertEqual(rows.count(), len(ids))
                 self.assertFalse(rows.query.distinct)
 
+    def test_catalog_search_matches_reference_without_outer_joins(self):
+        operation = OperationKind.objects.create(
+            direction=self.direction, code="archive-literal", name="Метка%_"
+        )
+        self.first.operation_kind = operation
+        self.first.save(update_fields=["operation_kind"])
+        for term in ("Архив", "СЗ", "Метка%_", "Искомый", "Пакет", "нет совпадений"):
+            with self.subTest(term=term):
+                # Independent reference includes both many-to-many collections.
+                expected = set(
+                    Document.objects.filter(
+                        Q(number__icontains=term)
+                        | Q(original_name__icontains=term)
+                        | Q(context_note__icontains=term)
+                        | Q(direction__name__icontains=term)
+                        | Q(operation_kind__name__icontains=term)
+                        | Q(document_kind__name__icontains=term)
+                        | Q(organizations__name__icontains=term)
+                        | Q(departments__name__icontains=term)
+                    ).values_list("pk", flat=True)
+                )
+                qs = Document.objects.filter(document_match(term))
+                with CaptureQueriesContext(connection) as queries:
+                    self.assertEqual(qs.count(), len(expected))
+                self.assertEqual(len(queries), 1)
+                for table in (
+                    "catalogs_direction",
+                    "catalogs_operationkind",
+                    "catalogs_documentkind",
+                ):
+                    self.assertNotIn(f'JOIN "{table}"', queries[0]["sql"])
+                self.assertEqual(set(qs.values_list("pk", flat=True)), expected)
+                self.assertEqual(
+                    set(document_match_ids(term).values_list("pk", flat=True)), expected
+                )
+
     def test_null_dates_and_stable_order(self):
         dated = [self.third, self.second, self.first]
         undated = [*reversed(self.batch), self.undated]
@@ -465,7 +504,7 @@ class WorkRegistrySearchTests(TestCase):
                         )
                         self.assertEqual(response.status_code, 200)
                         page = response.context["page"]
-                        self.assertIs(type(page.paginator), WorkPaginator)
+                        self.assertIs(type(page.paginator), Paginator)
                         self.assertEqual(page.paginator.count, len(expected))
                         self.assertEqual(
                             page.paginator.num_pages, (len(expected) + 24) // 25
@@ -500,7 +539,7 @@ class WorkRegistrySearchTests(TestCase):
                 },
             )
             page = response.context["page"]
-            self.assertIs(type(page.paginator), WorkPaginator if params else Paginator)
+            self.assertIs(type(page.paginator), Paginator)
             self.assertEqual(page.paginator.count, 27)
             self.assertEqual(page.number, 2)
             self.assertEqual(

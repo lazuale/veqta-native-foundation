@@ -1,0 +1,491 @@
+"""Form input policy for the two card owners; no database writes."""
+
+import json
+
+from django import forms
+from django.core.exceptions import ValidationError
+
+from .card_criteria import (
+    ACTIONS,
+    SUBJECT_CHOICES,
+    SUBJECTS,
+    Action,
+    Discrepancy,
+    Origin,
+    System,
+    leaf_code,
+)
+from .card_payload import validate_payload
+from .card_snapshot import normalize_payload, snapshot
+from .models import Department, Employee, Equipment, Organization
+
+CARD_FIELDS = {
+    "card_subjects",
+    "card_action",
+    "card_systems",
+    "card_discrepancies",
+    "card_effective_on",
+    "card_employees",
+    "card_equipment",
+    "card_present",
+    "card_confirm_subjects",
+    "card_confirm_systems",
+    "card_confirm_discrepancies",
+}
+
+
+def configure_card(form, user, *, document=False, previous_context=None):
+    instance = form.instance
+    old = (
+        snapshot(instance, document=document)
+        if instance.pk
+        else (previous_context or {})
+    )
+    form.card_before = old
+    field_map = {code: [value for value, _ in rows] for code, rows in SUBJECTS.items()}
+    form.fields["card_subjects"] = forms.MultipleChoiceField(
+        label="Предмет",
+        choices=SUBJECT_CHOICES,
+        required=False,
+        widget=forms.SelectMultiple(
+            attrs={"class": "form-select", "data-card-policy": json.dumps(field_map)}
+        ),
+    )
+    form.initial["card_subjects"] = [row["code"] for row in old.get("subjects", [])]
+    if document:
+        inherited = {
+            row["code"]
+            for row in old.get("subjects", [])
+            if row["origin"] == Origin.CONTEXT
+        }
+        if inherited:
+            form.fields["card_confirm_subjects"] = forms.MultipleChoiceField(
+                label="Подтвердить предметы по содержанию документа",
+                required=False,
+                choices=[
+                    (code, label)
+                    for code, label in SUBJECT_CHOICES
+                    if code in inherited
+                ],
+                widget=forms.CheckboxSelectMultiple,
+            )
+        for key, label in (
+            ("systems", "Подтверждаю систему"),
+            ("discrepancies", "Подтверждаю расхождения"),
+        ):
+            if old.get(key + "_origin") == Origin.CONTEXT:
+                form.fields["card_confirm_" + key] = forms.BooleanField(
+                    label=label, required=False
+                )
+
+    if not document:
+        form.fields["card_action"] = forms.ChoiceField(
+            label="Действие",
+            choices=[("", "—"), *Action.choices],
+            required=False,
+            widget=forms.Select(
+                attrs={"class": "form-select", "data-card-policy": json.dumps(ACTIONS)}
+            ),
+        )
+        form.initial["card_action"] = old.get("action")
+        form.fields["card_effective_on"] = forms.DateField(
+            label="Дата кадрового действия",
+            required=False,
+            widget=forms.DateInput(
+                attrs={
+                    "type": "date",
+                    "class": "form-control",
+                    "data-card-leaf": "personnel_operations",
+                }
+            ),
+        )
+        form.initial["card_effective_on"] = old.get("personnel_effective_on")
+    form.fields["card_systems"] = forms.ChoiceField(
+        label="Система",
+        choices=[("", "—"), *System.choices],
+        required=False,
+        widget=forms.Select(
+            attrs={"class": "form-select", "data-card-leaf": "timesheet_operations"}
+        ),
+    )
+    form.initial["card_systems"] = old.get("systems")
+    form.fields["card_discrepancies"] = forms.MultipleChoiceField(
+        label="Характер расхождения",
+        choices=Discrepancy.choices,
+        required=False,
+        widget=forms.SelectMultiple(
+            attrs={"class": "form-select", "data-card-leaf": "passages_shipments"}
+        ),
+    )
+    form.initial["card_discrepancies"] = old.get("discrepancies", [])
+    for collection, model, label in (
+        ("employees", Employee, "Сотрудники"),
+        ("equipment", Equipment, "Техника"),
+    ):
+        if user is None or not user.has_perm("catalogs.view_" + model._meta.model_name):
+            continue
+        field = forms.JSONField(
+            label=label,
+            required=False,
+            widget=forms.HiddenInput(
+                attrs={
+                    "data-card-address": collection,
+                    "data-card-document": "1" if document else "0",
+                }
+            ),
+        )
+        form.fields["card_" + collection] = field
+        form.initial["card_" + collection] = old.get(collection, [])
+        labels = {
+            obj.pk: str(obj)
+            for obj in model.objects.filter(
+                pk__in=[row["object_id"] for row in old.get(collection, [])]
+            )
+        }
+        field.widget.attrs["data-card-labels"] = json.dumps(labels, ensure_ascii=False)
+    # Browser receives labels for existing choices only if permitted.
+    form.fields["card_present"] = forms.BooleanField(
+        required=False, widget=forms.HiddenInput
+    )
+    form.initial["card_present"] = True
+    form.card_document = document
+    form.card_user = user
+    # Keep the object context adjacent to the classification, before general scope.
+    preferred = []
+    for name in (
+        "file",
+        "document_kind",
+        "direction",
+        "operation_kind",
+        "card_action",
+        "card_subjects",
+        "card_confirm_subjects",
+        "card_systems",
+        "card_confirm_systems",
+        "card_discrepancies",
+        "card_confirm_discrepancies",
+        "card_effective_on",
+        "card_employees",
+        "card_equipment",
+    ):
+        if name in form.fields:
+            preferred.append(name)
+    form.order_fields(preferred)
+
+
+def _objects(form, collection, old, data):
+    key = "card_" + collection
+    if key not in form.fields:
+        if form.add_prefix(key) in form.data:
+            raise ValidationError("Нет доступа к объектам учёта.")
+        return old.get(collection, [])
+    # Old P1-style form submissions must preserve existing data, never silently clear it.
+    if form.add_prefix(key) not in form.data:
+        return old.get(collection, [])
+    rows = data.get(key) or []
+    if not isinstance(rows, list) or len(rows) > 1000:
+        raise ValidationError("Некорректный список объектов.")
+    allowed = {
+        "object_id",
+        "organization_at_id",
+        "department_at_id",
+        "affiliation_on",
+        "period_start",
+        "period_end",
+        "origin",
+        "subjects",
+    }
+    old_ids = {row["object_id"] for row in old.get(collection, [])}
+    model = Employee if collection == "employees" else Equipment
+    new_ids = set()
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or set(row) - allowed
+            or type(row.get("object_id")) is not int
+            or not isinstance(row.get("subjects"), list)
+        ):
+            raise ValidationError("Некорректные реквизиты объекта.")
+        if row["object_id"] not in old_ids:
+            new_ids.add(row["object_id"])
+        if form.card_document:
+            row["origin"] = row.get("origin", Origin.CONFIRMED)
+        for item in row["subjects"]:
+            if (
+                not isinstance(item, dict)
+                or set(item) - {"code", "period_start", "period_end", "origin"}
+                or not isinstance(item.get("code"), str)
+            ):
+                raise ValidationError("Некорректный предмет объекта.")
+            if form.card_document:
+                item["origin"] = item.get("origin", Origin.CONFIRMED)
+    if model.objects.filter(pk__in=new_ids, is_active=True).count() != len(new_ids):
+        raise ValidationError("Недоступный объект учёта.")
+    return rows
+
+
+def clean_card(form, data, *, completed=False):
+    if not hasattr(form, "card_before") or not data.get("direction"):
+        return
+    old = form.card_before
+    leaf = leaf_code(data["direction"], data.get("operation_kind"))
+    document = form.card_document
+
+    def scalar(key, default=None):
+        return (
+            data.get("card_" + key)
+            if form.add_prefix("card_" + key) in form.data
+            or (data.get("card_present") and key in ("subjects", "discrepancies"))
+            else old.get(key, default)
+        )
+
+    codes = scalar("subjects", []) or []
+    old_origins = {row["code"]: row.get("origin") for row in old.get("subjects", [])}
+    confirmed = set(data.get("card_confirm_subjects") or [])
+    if confirmed - {code if isinstance(code, str) else code["code"] for code in codes}:
+        raise ValidationError(
+            "Подтверждаемые предметы должны быть выбраны в документе."
+        )
+
+    if codes and isinstance(codes[0], dict):
+        subjects = [
+            {**row, "origin": Origin.CONFIRMED} if row["code"] in confirmed else row
+            for row in codes
+        ]
+    else:
+        subjects = [
+            {
+                "code": code,
+                **(
+                    {
+                        "origin": Origin.CONFIRMED
+                        if code in confirmed
+                        else old_origins.get(code, Origin.CONFIRMED)
+                    }
+                    if document
+                    else {}
+                ),
+            }
+            for code in codes
+        ]
+    payload = {
+        "subjects": subjects,
+        "systems": scalar("systems") or None,
+        "discrepancies": scalar("discrepancies", []) or [],
+    }
+    if document:
+        for key in ("systems", "discrepancies"):
+            payload[key + "_origin"] = (
+                (
+                    Origin.CONFIRMED
+                    if payload[key] != old.get(key) or data.get("card_confirm_" + key)
+                    else old.get(key + "_origin")
+                )
+                if payload[key]
+                else None
+            )
+    else:
+        payload["action"] = scalar("action") or None
+        date = (
+            scalar("effective_on")
+            if form.add_prefix("card_effective_on") in form.data
+            else old.get("personnel_effective_on")
+        )
+        payload["personnel_effective_on"] = (
+            date.isoformat() if hasattr(date, "isoformat") else date
+        )
+    try:
+        for collection in ("employees", "equipment"):
+            payload[collection] = _objects(form, collection, old, data)
+        # P3 is not an address register for sensitive admission/incident data.
+        if leaf in ("admission_suspension", "incidents") and (
+            payload["employees"] or payload["equipment"]
+        ):
+            raise ValidationError(
+                "Адресный учёт происшествий и отстранений требует отдельного допуска P3."
+            )
+        payload = normalize_payload(payload)
+        changed = payload != old
+        retained = (
+            bool(form.instance.pk)
+            and form.instance.direction_id == data["direction"].pk
+            and form.instance.operation_kind_id
+            == getattr(data.get("operation_kind"), "pk", None)
+        )
+        for collection in ("employees", "equipment"):
+            if (
+                old.get(collection)
+                and "card_" + collection not in form.fields
+                and (not retained or payload["subjects"] != old.get("subjects"))
+            ):
+                raise ValidationError(
+                    "Изменение адресного контекста требует доступа к объектам."
+                )
+        required = not document and (not retained or changed)
+        validate_payload(payload, leaf, document=document, required=required)
+        if required:
+            if (
+                leaf in ("personnel_operations", "employee_requests")
+                and not payload["employees"]
+                and not data.get("description")
+            ):
+                raise ValidationError(
+                    "Укажите сотрудника либо поясните, почему адресный объект неизвестен."
+                )
+            if (
+                leaf == "timesheet_operations"
+                and payload.get("action") in (Action.PROCESS_BASIS, Action.CORRECT)
+                and not payload["employees"]
+                and not data.get("description")
+            ):
+                raise ValidationError(
+                    "Укажите сотрудника либо поясните общий характер работы."
+                )
+            if leaf in ("analytics", "organization") and not data.get("description"):
+                raise ValidationError("Укажите суть работы.")
+            if (
+                not completed
+                and leaf in ("routes_norms", "employee_requests")
+                and "due_date" in form.fields
+                and not data.get("due_date")
+            ):
+                raise ValidationError("Укажите срок контролируемой работы.")
+            if payload.get("action") == Action.CLOSE_PERIOD and not (
+                data.get("period_start") and data.get("period_end")
+            ):
+                raise ValidationError("Укажите период закрытия табеля.")
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        raise ValidationError("Некорректные реквизиты карточки.") from None
+    form.card_payload = payload
+
+
+def configure_card_filters(form, user, *, document=False):
+    form.card_active_filter = any(
+        form.data.get(key)
+        for key in (
+            "subject_code",
+            "systems",
+            "discrepancy",
+            "action",
+            "employee_id",
+            "equipment_id",
+            "address_organization",
+            "address_department",
+            "address_mode",
+        )
+    )
+    form.fields["subject_code"] = forms.ChoiceField(
+        label="Предмет",
+        choices=[("", "Все"), *SUBJECT_CHOICES],
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    form.fields["systems"] = forms.ChoiceField(
+        label="Система",
+        choices=[("", "Все"), *System.choices],
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    if not document:
+        form.fields["action"] = forms.ChoiceField(
+            label="Действие",
+            choices=[("", "Все"), *Action.choices],
+            required=False,
+            widget=forms.Select(attrs={"class": "form-select"}),
+        )
+    form.fields["discrepancy"] = forms.ChoiceField(
+        label="Расхождение",
+        choices=[("", "Все"), *Discrepancy.choices],
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    for key, model, label in (
+        ("employee_id", Employee, "Сотрудник"),
+        ("equipment_id", Equipment, "Техника"),
+    ):
+        if user and user.has_perm("catalogs.view_" + model._meta.model_name):
+            form.fields[key] = forms.IntegerField(
+                label=label,
+                required=False,
+                min_value=1,
+                max_value=2**63 - 1,
+                widget=forms.NumberInput(
+                    attrs={
+                        "class": "form-control",
+                        "data-card-filter": "employees"
+                        if key == "employee_id"
+                        else "equipment",
+                    }
+                ),
+            )
+            try:
+                selected = int(form.data.get(key) or 0)
+            except (TypeError, ValueError):
+                selected = 0
+            if 0 < selected <= 2**63 - 1:
+                obj = model.objects.filter(pk=selected).first()
+                if obj:
+                    form.fields[key].widget.attrs["data-card-selected-label"] = str(obj)
+        elif form.is_bound and form.data.get(key):
+            form.fields[key] = forms.IntegerField(required=False, disabled=True)
+            form.initial[key] = None
+            # Mark as invalid during clean, never silently widen results.
+            form.card_forbidden_filter = True
+    configure_affiliation_filters(form)
+
+
+def configure_affiliation_filters(form):
+    if not {"employee_id", "equipment_id"}.intersection(form.fields):
+        return
+    form.fields["address_mode"] = forms.ChoiceField(
+        label="Тип адресного поиска",
+        choices=[
+            ("", "Точное совпадение"),
+            ("related", "Связанный контекст"),
+            ("historical", "История изменений"),
+        ],
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    for name, model, label in (
+        ("address_organization", Organization, "Организация объекта на дату"),
+        ("address_department", Department, "Подразделение объекта на дату"),
+    ):
+        form.fields[name] = forms.ModelChoiceField(
+            label=label,
+            queryset=model.objects.order_by("name", "pk"),
+            required=False,
+            empty_label="Все",
+            widget=forms.Select(
+                attrs={"class": "form-select", "data-card-affiliation-filter": "1"}
+            ),
+        )
+        # Render both filters from one catalog read. ModelChoiceField still
+        # validates against its original queryset (historical scope differs).
+        base_name = name.removeprefix("address_")
+        choices = list(model.objects.order_by("name", "pk").values_list("pk", "name"))
+        form.fields[name].choices = [("", "Все"), *choices]
+        if base_name in form.fields:
+            allowed = (
+                getattr(form, "department_filter_ids", None)
+                if base_name == "department"
+                else None
+            )
+            base = form.fields[base_name]
+            base.choices = [
+                ("", base.empty_label),
+                *(
+                    (pk, label)
+                    for pk, label in choices
+                    if allowed is None or pk in allowed
+                ),
+            ]
+
+
+def validate_affiliation_filters(form, data):
+    requested = any(
+        form.data.get(key)
+        for key in ("address_organization", "address_department", "address_mode")
+    )
+    if requested and not (data.get("employee_id") or data.get("equipment_id")):
+        raise ValidationError("Для исторической принадлежности укажите объект учёта.")

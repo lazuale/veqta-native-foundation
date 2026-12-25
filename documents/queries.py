@@ -1,9 +1,17 @@
 from django.db.models import Exists, F, OuterRef, Q
 
+from catalogs.card_queries import filter_card_context
+from catalogs.models import Direction, DocumentKind, OperationKind
 from catalogs.scope import descendants
 from shared.record_numbers import parse_record_number
 
-from .models import Document
+from .models import (
+    Document,
+    DocumentEmployee,
+    DocumentEntry,
+    DocumentEquipment,
+    DocumentSubject,
+)
 
 
 def document_queryset():
@@ -13,59 +21,49 @@ def document_queryset():
     ).prefetch_related("organizations", "departments")
 
 
-def document_scalar_match(term):
-    """Поиск по реквизитам, не размножающим строки оригинала."""
+def document_match(term):
+    """Одно условие для архива, селектора и поиска связанных работ."""
     parsed = parse_record_number(term)
+    if parsed is not None and parsed[0] is not None:
+        kind, pk = parsed
+        return Q(pk=pk if kind in ("", "документ") else 0)
     number_match = Q(pk=parsed[1]) if parsed is not None else Q()
+    # Проверяем имена справочников один раз в каждом подзапросе, а не
+    # соединяем все документы при подсчёте результатов.
     return (
         number_match
         | Q(number__icontains=term)
         | Q(original_name__icontains=term)
         | Q(context_note__icontains=term)
-        | Q(direction__name__icontains=term)
-        | Q(operation_kind__name__icontains=term)
-        | Q(document_kind__name__icontains=term)
-    )
-
-
-def document_match(term):
-    """Поиск по реквизитам и независимым связям без размножения строк."""
-    parsed = parse_record_number(term)
-    if parsed is not None and parsed[0] is not None:
-        kind, pk = parsed
-        return Q(pk=pk if kind in ("", "документ") else 0)
-    organizations = Document.organizations.through.objects.filter(
-        document_id=OuterRef("pk"), organization__name__icontains=term
-    )
-    departments = Document.departments.through.objects.filter(
-        document_id=OuterRef("pk"), department__name__icontains=term
-    )
-    return (
-        document_scalar_match(term) | Q(Exists(organizations)) | Q(Exists(departments))
+        | Q(
+            direction_id__in=Direction.objects.filter(name__icontains=term).values("pk")
+        )
+        | Q(
+            operation_kind_id__in=OperationKind.objects.filter(
+                name__icontains=term
+            ).values("pk")
+        )
+        | Q(
+            document_kind_id__in=DocumentKind.objects.filter(
+                name__icontains=term
+            ).values("pk")
+        )
+        | Q(
+            pk__in=Document.organizations.through.objects.filter(
+                organization__name__icontains=term
+            ).values("document_id")
+        )
+        | Q(
+            pk__in=Document.departments.through.objects.filter(
+                department__name__icontains=term
+            ).values("document_id")
+        )
     )
 
 
 def document_match_ids(term):
-    """Множество ID для поиска связанных работ, без JOIN двух коллекций."""
-    parsed = parse_record_number(term)
-    if parsed is not None and parsed[0] is not None:
-        return Document.objects.filter(document_match(term)).order_by().values("pk")
-    scalar_ids = (
-        Document.objects.filter(document_scalar_match(term)).order_by().values("pk")
-    )
-    organization_ids = (
-        Document.organizations.through.objects.filter(
-            organization__name__icontains=term
-        )
-        .order_by()
-        .values("document_id")
-    )
-    department_ids = (
-        Document.departments.through.objects.filter(department__name__icontains=term)
-        .order_by()
-        .values("document_id")
-    )
-    return scalar_ids.union(organization_ids, department_ids, all=True)
+    """Идентичная семантика поиска; один ID на документ."""
+    return Document.objects.filter(document_match(term)).order_by().values("pk")
 
 
 def documents_for_choice():
@@ -74,6 +72,23 @@ def documents_for_choice():
         Document.objects.select_related("direction", "document_kind", "operation_kind")
         .prefetch_related("organizations", "departments")
         .order_by("-pk")
+    )
+
+
+def document_choice_labels(qs):
+    """Display projection only; the form's original queryset keeps validation scope."""
+    return (
+        qs.select_related(None)
+        .select_related("document_kind")
+        .only(
+            "pk",
+            "document_kind__name",
+            "number",
+            "document_date",
+            "period_start",
+            "period_end",
+            "original_name",
+        )
     )
 
 
@@ -107,10 +122,15 @@ def archive_queryset(data):
             )
         if data.get("number"):
             qs = qs.filter(number__icontains=data["number"])
-        if data.get("period_start"):
-            qs = qs.filter(period_end__gte=data["period_start"])
-        if data.get("period_end"):
-            qs = qs.filter(period_start__lte=data["period_end"])
+        qs = filter_card_context(
+            qs,
+            data,
+            owner="document",
+            subject_model=DocumentSubject,
+            entry_model=DocumentEntry,
+            targets=(("employee", DocumentEmployee), ("equipment", DocumentEquipment)),
+            confirmed=True,
+        )
         if data.get("q"):
             # Фильтр и текст могут совпасть по разным связям.
             qs = qs.filter(document_match(data["q"]))

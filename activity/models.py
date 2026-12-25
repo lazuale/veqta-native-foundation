@@ -2,6 +2,18 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from catalogs.card_criteria import Action, Discrepancy, System
+from catalogs.card_fields import (
+    CardAddress,
+    CardPeriod,
+    CardSubject,
+    address_constraints,
+    choice_constraint,
+    discrepancy_constraint,
+    discrepancy_field,
+    mapping_constraints,
+    subject_constraints,
+)
 from catalogs.models import Department, Direction, OperationKind, Organization
 from documents.models import Document
 from shared.constraints import period_constraint
@@ -117,6 +129,23 @@ class Work(models.Model):
         "documents.Document", through="WorkDocument", related_name="works"
     )
 
+    systems = models.CharField(
+        "Система", max_length=12, choices=System, null=True, blank=True
+    )
+    discrepancies = discrepancy_field()
+    action = models.CharField(
+        "Действие", max_length=32, choices=Action, null=True, blank=True
+    )
+    personnel_effective_on = models.DateField(
+        "Дата кадрового действия", null=True, blank=True
+    )
+    employees = models.ManyToManyField(
+        "catalogs.Employee", through="WorkEmployee", related_name="works", blank=True
+    )
+    equipments = models.ManyToManyField(
+        "catalogs.Equipment", through="WorkEquipment", related_name="works", blank=True
+    )
+
     class Meta:
         permissions = [
             ("manage_work", "Управлять работами департамента"),
@@ -124,6 +153,13 @@ class Work(models.Model):
         ]
         constraints = [
             period_constraint("work_period_pair"),
+            choice_constraint(
+                "systems", System.values, "work_systems_choice", nullable=True
+            ),
+            discrepancy_constraint("work_discrepancies_choice"),
+            choice_constraint(
+                "action", Action.values, "work_action_choice", nullable=True
+            ),
             models.CheckConstraint(
                 condition=Q(status__in=WorkStatus.values), name="work_status_choice"
             ),
@@ -164,6 +200,10 @@ class Work(models.Model):
             self.period_end,
             registry=True,
         )
+
+    @property
+    def discrepancy_labels(self):
+        return [Discrepancy(code).label for code in self.discrepancies]
 
     @property
     def record_label(self):
@@ -264,4 +304,76 @@ class WorkEntry(models.Model):
             models.CheckConstraint(
                 condition=Q(kind__in=WorkKind.values), name="work_entry_kind_choice"
             ),
+        ]
+
+
+class WorkSubject(CardSubject):
+    work = models.ForeignKey(Work, on_delete=models.PROTECT, related_name="subjects")
+
+    class Meta:
+        constraints = subject_constraints("work_subject", "work")
+        indexes = [models.Index(fields=["code", "work"], name="work_subject_lookup")]
+
+
+class WorkEmployee(CardAddress):
+    work = models.ForeignKey(
+        Work, on_delete=models.PROTECT, related_name="employee_links"
+    )
+    employee = models.ForeignKey(
+        "catalogs.Employee", on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        constraints = address_constraints("work_employee", "work", "employee")
+        indexes = [
+            models.Index(fields=["employee", "work"], name="work_employee_lookup")
+        ]
+
+
+class WorkEmployeeSubject(CardPeriod):
+    link = models.ForeignKey(
+        WorkEmployee, on_delete=models.CASCADE, related_name="subject_links"
+    )
+    subject = models.ForeignKey(
+        WorkSubject, on_delete=models.CASCADE, related_name="employee_links"
+    )
+
+    class Meta:
+        constraints = mapping_constraints("work_employee_subject")
+        indexes = [
+            models.Index(
+                fields=["subject", "link"], name="work_employee_subject_lookup"
+            )
+        ]
+
+
+class WorkEquipment(CardAddress):
+    work = models.ForeignKey(
+        Work, on_delete=models.PROTECT, related_name="equipment_links"
+    )
+    equipment = models.ForeignKey(
+        "catalogs.Equipment", on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        constraints = address_constraints("work_equipment", "work", "equipment")
+        indexes = [
+            models.Index(fields=["equipment", "work"], name="work_equipment_lookup")
+        ]
+
+
+class WorkEquipmentSubject(CardPeriod):
+    link = models.ForeignKey(
+        WorkEquipment, on_delete=models.CASCADE, related_name="subject_links"
+    )
+    subject = models.ForeignKey(
+        WorkSubject, on_delete=models.CASCADE, related_name="equipment_links"
+    )
+
+    class Meta:
+        constraints = mapping_constraints("work_equipment_subject")
+        indexes = [
+            models.Index(
+                fields=["subject", "link"], name="work_equipment_subject_lookup"
+            )
         ]

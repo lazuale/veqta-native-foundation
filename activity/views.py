@@ -3,7 +3,6 @@
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db.models import (
     Case,
     F,
@@ -15,7 +14,6 @@ from django.db.models import (
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
-from django.utils.functional import cached_property
 from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_headers
 
@@ -44,12 +42,21 @@ from .queries import control_data, related_works, work_filters, work_queryset
 from .view_helpers import change_lines
 
 
-class WorkPaginator(Paginator):
-    """Считает уникальные работы без вычисления отображаемых аннотаций."""
+def prepare_card_detail(card, request, back):
+    from django.db.models import prefetch_related_objects
 
-    @cached_property
-    def count(self):
-        return self.object_list.order_by().values("pk").distinct().count()
+    prefetch_related_objects([card], "subjects")
+    pages = {}
+    for name in ("employee", "equipment"):
+        if request.user.has_perm("catalogs.view_" + name):
+            rows = (
+                getattr(card, name + "_links")
+                .order_by(name + "_id")
+                .select_related(name, "organization_at", "department_at")
+                .prefetch_related("subject_links__subject")
+            )
+            pages[name + "_page"] = section_page(request, rows, name + "_page", back)
+    return pages
 
 
 @login_required
@@ -67,14 +74,11 @@ def work_list(request):
         data["focus"] = ""
     if data.get("focus") == "unassigned":
         data["scope"] = "all"
-    form = WorkFilter(data)
+    form = WorkFilter(data, user=request.user)
     today = timezone.localdate()
     now = timezone.now()
     qs = work_queryset()
-    paginator_class = Paginator
     if form.is_valid():
-        if form.cleaned_data["q"]:
-            paginator_class = WorkPaginator
         qs = work_filters(qs, form.cleaned_data, request.user)
         qs = qs.annotate(
             urgent=Case(
@@ -105,7 +109,7 @@ def work_list(request):
         qs = qs.order_by(*order)
     else:
         qs = qs.none()
-    paging = page_context(request, qs, paginator_class=paginator_class)
+    paging = page_context(request, qs)
     count = paging["page"].paginator.count
     context = {
         "form": form,
@@ -140,12 +144,13 @@ def work_detail(request, pk):
     )
     back = safe_list_return(request, "activity:work_list")
     history = section_page(request, entries, "page", back)
-    change_lines(history, show_docs=show_docs)
+    change_lines(history, show_docs=show_docs, user=request.user)
     if show_docs:
         fact_document_pages(request, history, back)
     attachments = attachment_page(request, work, back) if show_docs else None
     context = {
         "work": work,
+        **prepare_card_detail(work, request, back),
         "card_partial": hx_target(request) == "work-card",
         "result": result,
         "show_docs": show_docs,
@@ -211,7 +216,7 @@ def document_detail(request, pk):
         else ()
     )
     history = section_page(request, doc.entries.select_related("actor"), "page", back)
-    change_lines(history)
+    change_lines(history, user=request.user)
     return render(
         request,
         "activity/document_card.html"
@@ -219,6 +224,7 @@ def document_detail(request, pk):
         else "activity/document_detail.html",
         {
             "document": doc,
+            **prepare_card_detail(doc, request, back),
             "can_correct": can_correct_document(request.user, doc),
             "back": back,
             "works": works,

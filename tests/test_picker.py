@@ -1,6 +1,8 @@
 from django import forms
+from django.db import connection
 from django.http import QueryDict
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from activity.forms import CompletedWorkForm
 from activity.models import Work, WorkDocument, WorkEntry
@@ -13,7 +15,7 @@ from catalogs.models import (
     Organization,
 )
 from documents.models import Document
-from documents.queries import documents_for_choice
+from documents.queries import document_choice_labels, documents_for_choice
 
 from .test_workflows import REGULAR, actor, route
 
@@ -54,6 +56,16 @@ class DocumentPickerTests(TestCase):
 
     def setUp(self):
         self.client.force_login(self.user)
+
+    def test_picker_label_projection_keeps_names_without_lazy_queries(self):
+        original = list(documents_for_choice()[:25])
+        expected = [str(doc) for doc in original]
+        with CaptureQueriesContext(connection) as queries:
+            projected = list(document_choice_labels(documents_for_choice())[:25])
+            actual = [str(doc) for doc in projected]
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(queries), 3)
+        self.assertIn("sha256", projected[0].get_deferred_fields())
 
     def test_search_and_page_are_not_attachment_commands(self):
         url = route("attachment_create", self.work.pk, "basis")

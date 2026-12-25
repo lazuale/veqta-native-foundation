@@ -1,0 +1,14 @@
+{% if section.object_list %}
+<div class="mt-2" id="{{ section_id }}">
+  <div class="small">{{ label }}</div>
+  {% for link in section %}
+    <div class="border-bottom py-1">
+      {% if link.employee_id %}{{ link.employee }}{% else %}{{ link.equipment }}{% endif %}{% if link.origin == "context" %} · контекст{% endif %}
+      {% if link.organization_at or link.department_at %}<div class="small text-body-secondary">{{ link.organization_at|default_if_none:"" }} {{ link.department_at|default_if_none:"" }} · {{ link.affiliation_on|date:"d.m.Y" }}</div>{% endif %}
+      {% if link.period_start %}<div class="small">{{ link.period_start|date:"d.m.Y" }}–{{ link.period_end|date:"d.m.Y" }}</div>{% endif %}
+      {% for item in link.subject_links.all %}<div class="small">{{ item.subject.get_code_display }}{% if item.origin == "context" %} · контекст{% endif %}{% if item.period_start %} ({{ item.period_start|date:"d.m.Y" }}–{{ item.period_end|date:"d.m.Y" }}){% endif %}</div>{% endfor %}
+    </div>
+  {% endfor %}
+  {% include "activity/card_pagination.html" %}
+</div>
+{% endif %}

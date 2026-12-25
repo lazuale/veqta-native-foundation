@@ -17,12 +17,14 @@ from catalogs.models import (
     Department,
     Direction,
     DocumentKind,
+    Employee,
+    Equipment,
     OperationKind,
     Organization,
 )
 from documents.forms import DocumentForm, document_name_preview
 from documents.models import Document
-from documents.queries import document_match
+from documents.queries import document_choice_labels, document_match
 from shared.access import require
 from shared.http import (
     action_shell,
@@ -77,7 +79,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
         )
         qs = field.queryset
         matches = qs.filter(document_match(query)) if query else qs
-        page = Paginator(matches, 25).get_page(page_number)
+        page = Paginator(document_choice_labels(matches), 25).get_page(page_number)
         selected = data.getlist(name) if picker_field == name else form[name].value()
         if not isinstance(selected, (list, tuple)):
             selected = [selected]
@@ -95,7 +97,12 @@ def prepare_document_choices(form, data, *, picker_field=None):
         documents = {doc.pk: doc for doc in page.object_list}
         missing = ids - documents.keys()
         if missing:
-            documents.update({doc.pk: doc for doc in qs.filter(pk__in=missing)})
+            documents.update(
+                {
+                    doc.pk: doc
+                    for doc in document_choice_labels(qs.filter(pk__in=missing))
+                }
+            )
         choices = [
             (doc.pk, field.label_from_instance(doc)) for doc in documents.values()
         ]
@@ -240,7 +247,7 @@ def conflict(request, work, text="Работа изменилась. Откро�
     return conflict_response(request, back=work_back(work, request), text=text)
 
 
-def change_lines(entries, *, show_docs=True):
+def change_lines(entries, *, show_docs=True, user=None):
     """Разрешает ID в актуальные названия и скрывает сведения о документах без права чтения."""
     references = {
         "direction": (Direction, "name", "Направление"),
@@ -249,6 +256,7 @@ def change_lines(entries, *, show_docs=True):
         "organizations": (Organization, "name", "Организации"),
         "departments": (Department, "name", "Подразделения"),
         "assignee": (get_user_model(), "username", "Ответственный"),
+        "assignee_at": (get_user_model(), "username", "Ответственный при завершении"),
     }
     labels = {
         "description": "Пояснение",
@@ -304,9 +312,90 @@ def change_lines(entries, *, show_docs=True):
             )
         return str(value)
 
+    from catalogs.card_criteria import SUBJECT_CHOICES, Action, Discrepancy, System
+
+    subject_names = dict(SUBJECT_CHOICES)
+    permitted = {
+        key: model
+        for key, model in (("employees", Employee), ("equipment", Equipment))
+        if user is not None and user.has_perm("catalogs.view_" + model._meta.model_name)
+    }
+    names = {}
+    for key, model in (
+        *permitted.items(),
+        ("organization_at_id", Organization),
+        ("department_at_id", Department),
+    ):
+        ids = {
+            value
+            for entry in entries
+            for snap in entry.changes.get("card_context_v2", {}).values()
+            if snap
+            for collection in permitted
+            for row in snap.get(collection, [])
+            if (value := row.get("object_id" if key == collection else key))
+            and (key == collection or key.endswith("_id"))
+        }
+        names[key] = (
+            {obj.pk: str(obj) for obj in model.objects.filter(pk__in=ids)}
+            if ids
+            else {}
+        )
+
+    def context_display(snap):
+        if not snap:
+            return "—"
+        parts = []
+        for key, choices in (("action", Action.choices), ("systems", System.choices)):
+            if snap.get(key):
+                parts.append(dict(choices).get(snap[key], snap[key]))
+        parts.extend(
+            dict(Discrepancy.choices).get(code, code)
+            for code in snap.get("discrepancies", [])
+        )
+        if snap.get("personnel_effective_on"):
+            parts.append("Дата кадрового действия: " + snap["personnel_effective_on"])
+
+        def subject_text(item):
+            origin = " (контекст)" if item.get("origin") == "context" else ""
+            dates = (
+                f" [{item['period_start']}–{item['period_end']}]"
+                if item.get("period_start")
+                else ""
+            )
+            return subject_names.get(item["code"], item["code"]) + origin + dates
+
+        parts.extend(subject_text(item) for item in snap.get("subjects", []))
+        for collection in permitted:
+            for row in snap.get(collection, []):
+                text = names[collection].get(row["object_id"], "Недоступное значение")
+                if row.get("origin") == "context":
+                    text += " (контекст)"
+                for key in ("organization_at_id", "department_at_id"):
+                    if row.get(key):
+                        text += " · " + names[key].get(row[key], "Недоступное значение")
+                if row.get("affiliation_on"):
+                    text += " · " + row["affiliation_on"]
+                if row.get("period_start"):
+                    text += f" [{row['period_start']}–{row['period_end']}]"
+                text += "".join(
+                    " · " + subject_text(item) for item in row.get("subjects", [])
+                )
+                parts.append(text)
+        return "; ".join(parts) or "—"
+
     for entry in entries:
         entry.change_lines = []
         for field, pair in entry.changes.items():
+            if field == "card_context_v2":
+                before, after = (
+                    context_display(pair[key]) for key in ("before", "after")
+                )
+                if before != after:
+                    entry.change_lines.append(
+                        f"Предметный контекст: {before} → {after}"
+                    )
+                continue
             if field == "purpose" and not show_docs:
                 continue
             label = (

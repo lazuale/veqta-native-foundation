@@ -1,17 +1,165 @@
 """Привязка оригиналов к действию в рабочем процессе."""
 
+import json
 from contextlib import contextmanager
+from copy import deepcopy
 
+from django import forms
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, transaction
+from django.utils.crypto import constant_time_compare, salted_hmac
 
+from catalogs.card_criteria import SUBJECT_CHOICES
+from catalogs.card_snapshot import snapshot
+from catalogs.models import Employee, Equipment
 from documents.originals import (
     discard_unpublished_original,
     log_original_failure,
     prepare_original,
     register_original,
 )
+from shared.changes import canonical_value
 
 from .models import WorkDocument
+
+
+def document_context(work):
+    return inherited_criteria(snapshot(work))
+
+
+def context_token(work, *, payload=None):
+    """HMAC of exactly the inherited context, not identifiers in the browser token."""
+    values = {
+        key: canonical_value(getattr(work, key))
+        for key in (
+            "direction_id",
+            "operation_kind_id",
+            "organizations",
+            "departments",
+            "period_start",
+            "period_end",
+        )
+    }
+    values["criteria"] = document_context(work) if payload is None else payload
+    encoded = json.dumps(
+        {"work": work.pk, "context": values}, sort_keys=True, separators=(",", ":")
+    )
+    return salted_hmac(
+        "veqta.inline-context.v1", encoded, algorithm="sha256"
+    ).hexdigest()
+
+
+def bind_context_token(form, work, user, *, payload=None):
+    payload = document_context(work) if payload is None else payload
+    form.fields["context_token"] = forms.CharField(
+        widget=forms.HiddenInput, required=False
+    )
+    form.initial["context_token"] = context_token(work, payload=payload)
+    for child in (form, *getattr(form, "inline_uploads", {}).values()):
+        configure_subset(child, user, payload)
+
+
+def configure_subset(form, user, payload):
+    if "address_subset" not in form.fields:
+        return
+    choices = {}
+    for collection, model in (("employees", Employee), ("equipment", Equipment)):
+        if not user.has_perm("catalogs.view_" + model._meta.model_name):
+            continue
+        labels = {
+            x.pk: str(x)
+            for x in model.objects.filter(
+                pk__in=[row["object_id"] for row in payload[collection]]
+            )
+        }
+        choices[collection] = [
+            {**row, "label": labels.get(row["object_id"], "Недоступное значение")}
+            for row in payload[collection]
+        ]
+    widget = form.fields["address_subset"].widget
+    widget.attrs["data-inline-context"] = json.dumps(choices, ensure_ascii=False)
+    widget.attrs["data-inline-subjects"] = json.dumps(
+        dict(SUBJECT_CHOICES), ensure_ascii=False
+    )
+
+
+def subset_context(payload, subset, user):
+    """Explicitly select only addresses/mappings already in the signed context."""
+    require_context_access(user, payload)
+    if subset is None:
+        return payload
+    if not isinstance(subset, dict) or set(subset) != {"employees", "equipment"}:
+        raise ValidationError("Некорректный адресный контекст документа.")
+    result = deepcopy(payload)
+    confirmed = set()
+    for collection in ("employees", "equipment"):
+        selected = subset[collection]
+        if not isinstance(selected, list):
+            raise ValidationError("Некорректный список объектов документа.")
+        source = {row["object_id"]: row for row in payload[collection]}
+        result[collection] = []
+        seen = set()
+        for item in selected:
+            if (
+                not isinstance(item, dict)
+                or set(item) != {"object_id", "subjects"}
+                or type(item["object_id"]) is not int
+                or item["object_id"] not in source
+                or item["object_id"] in seen
+                or not isinstance(item["subjects"], list)
+                or any(not isinstance(code, str) for code in item["subjects"])
+            ):
+                raise ValidationError("Объект не относится к контексту работы.")
+            seen.add(item["object_id"])
+            row = deepcopy(source[item["object_id"]])
+            codes = set(item["subjects"])
+            if codes - {mapping["code"] for mapping in row["subjects"]}:
+                raise ValidationError("Предмет не относится к выбранному объекту.")
+            row["origin"] = "confirmed"
+            row["subjects"] = [
+                {**mapping, "origin": "confirmed"}
+                for mapping in row["subjects"]
+                if mapping["code"] in codes
+            ]
+            confirmed.update(codes)
+            result[collection].append(row)
+    for item in result["subjects"]:
+        if item["code"] in confirmed:
+            item["origin"] = "confirmed"
+    return result
+
+
+def context_matches(form, work):
+    provided = form.data.get("context_token", "")
+    if provided:
+        return constant_time_compare(provided, context_token(work))
+    # Compatibility for P1-style POST only when no P2 criteria is inherited.
+    return not any(document_context(work).values())
+
+
+def require_context_access(user, payload):
+    for key, permission in (
+        ("employees", "catalogs.view_employee"),
+        ("equipment", "catalogs.view_equipment"),
+    ):
+        if payload[key] and not user.has_perm(permission):
+            raise PermissionDenied
+
+
+def inherited_criteria(payload):
+    result = deepcopy(payload)
+    result.pop("action", None)
+    result.pop("personnel_effective_on", None)
+    for key in ("systems", "discrepancies"):
+        result[key + "_origin"] = "context" if result[key] else None
+    for subject in result["subjects"]:
+        subject["origin"] = "context"
+    for collection in ("employees", "equipment"):
+        for row in result[collection]:
+            row["origin"] = "context"
+            for item in row["subjects"]:
+                item["origin"] = "context"
+    return result
 
 
 @contextmanager
@@ -62,14 +210,36 @@ def register_context_originals(form, prepared, work=None):
         )
     }
     if work is not None:
+        context["card_context_v2"] = document_context(work)
         for name in ("organizations", "departments"):
             context[name] = context[name].all()
+    if work is None and getattr(form, "card_payload", None):
+        context["card_context_v2"] = inherited_criteria(form.card_payload)
+    if context.get("card_context_v2"):
+        require_context_access(
+            next(iter(prepared.values())).registrar, context["card_context_v2"]
+        )
+    contexts = {}
+    try:
+        for slot, doc in prepared.items():
+            contexts[slot] = dict(context)
+            if "card_context_v2" in context:
+                contexts[slot]["card_context_v2"] = subset_context(
+                    context["card_context_v2"],
+                    form.inline_uploads[slot].cleaned_data.get("address_subset"),
+                    doc.registrar,
+                )
+    except ValidationError as error:
+        form.add_error(None, error)
+        return None
     uploads = list(prepared.items())
     prepared.clear()  # Начинается публикация; автоматическое удаление запрещено.
     try:
         with transaction.atomic():
             for slot, doc in uploads:
-                register_original(form.inline_uploads[slot], doc, context=context)
+                register_original(
+                    form.inline_uploads[slot], doc, context=contexts[slot]
+                )
                 if slot == "basis":
                     values[slot] = doc
                 else:

@@ -48,7 +48,8 @@
             {% endfor %}
           </div>
         </div>
-        {% if document.context_note %}
+        {% include "components/card_criteria_summary.html" with card=document card_id="document-card" %}
+    {% if document.context_note %}
           <p class="text-body-secondary text-break mb-3">
             {{ document.context_note|linebreaksbr }}
           </p>

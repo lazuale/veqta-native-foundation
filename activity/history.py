@@ -17,6 +17,10 @@ def record(
 ):
     """Добавляет фактическую запись и ссылки на оригиналы; вызывается в транзакции действия."""
     data = data or {}
+    changes = dict(changes or {})
+    if kind == WorkKind.COMPLETED:
+        # Actor and responsibility are separate; do not infer the latter for P1 facts.
+        changes["assignee_at"] = {"before": None, "after": work.assignee_id}
     item = WorkEntry.objects.create(
         work=work,
         actor=user,
@@ -25,7 +29,7 @@ def record(
         request=related_request,
         occurred_on=data.get("occurred_on"),
         occurred_at=data.get("occurred_at"),
-        changes=changes or {},
+        changes=changes,
         corrects=corrects,
     )
     item.documents.set(documents)

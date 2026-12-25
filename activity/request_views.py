@@ -20,6 +20,8 @@ from .forms import (
 from .history import record, request_anchor
 from .models import Purpose, RequestStatus, WorkKind
 from .originals import (
+    bind_context_token,
+    context_matches,
     link_originals,
     prepared_context_originals,
     register_context_originals,
@@ -92,6 +94,8 @@ def request_answer(request, pk, request_pk):
         initial={"anchor": request_anchor(item)},
     )
     configure_inline_uploads(form, request.user, ("documents",))
+    if form.inline_uploads:
+        bind_context_token(form, work, request.user)
     if form_submitted(request, form):
         if form.cleaned_data["anchor"] != request_anchor(item):
             return conflict(request, work)
@@ -104,6 +108,12 @@ def request_answer(request, pk, request_pk):
                         item.status != RequestStatus.PENDING or not work.is_open
                     ):
                         return conflict(request, work)
+                    if prepared and not context_matches(form, work):
+                        return conflict(
+                            request,
+                            work,
+                            "Контекст работы изменился. Откройте актуальную карточку.",
+                        )
                     resolved = register_context_originals(form, prepared, work)
                     if resolved is not None:
                         answer_request(
@@ -136,11 +146,19 @@ def request_contact(request, pk, request_pk):
         user=request.user,
     )
     configure_inline_uploads(form, request.user, ("documents",))
+    if form.inline_uploads:
+        bind_context_token(form, work, request.user)
     if form_submitted(request, form):
         with prepared_context_originals(form, request.user) as prepared:
             if prepared is not None:
                 with transaction.atomic():
                     work, item = get_work_request(request, pk, request_pk)
+                    if prepared and not context_matches(form, work):
+                        return conflict(
+                            request,
+                            work,
+                            "Контекст работы изменился. Откройте актуальную карточку.",
+                        )
                     resolved = register_context_originals(form, prepared, work)
                     if resolved is not None:
                         docs = resolved["documents"]

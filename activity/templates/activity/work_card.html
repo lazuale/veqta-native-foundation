@@ -93,6 +93,7 @@
         </div>
       {% endif %}
     </div>
+    {% include "components/card_criteria_summary.html" with card=work card_id="work-card" %}
     {% if work.description %}
       <p class="text-body-secondary mw-readable mt-3 mb-0 text-break">
         {{ work.description|linebreaksbr }}

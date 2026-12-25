@@ -2,6 +2,7 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
@@ -18,9 +19,16 @@ from .access import can_manage
 from .forms import AttachmentForm, CorrectEntryForm
 from .history import record
 from .models import Purpose, Work, WorkDocument, WorkKind
-from .originals import link_originals
+from .originals import (
+    bind_context_token,
+    context_matches,
+    document_context,
+    link_originals,
+    subset_context,
+)
 from .queries import work_queryset
 from .view_helpers import (
+    conflict,
     form_page,
     form_submitted,
     work_back,
@@ -50,6 +58,7 @@ def attachment_upload(request, work_pk, purpose):
             "departments": list(row.departments.all()),
             "period_start": row.period_start,
             "period_end": row.period_end,
+            "card_context_v2": document_context(row),
         }
 
     form = ContextOriginalForm(
@@ -57,6 +66,9 @@ def attachment_upload(request, work_pk, purpose):
         request.FILES if request.method == "POST" else None,
     )
     form.inherited_context = context_for(work)
+    bind_context_token(
+        form, work, request.user, payload=form.inherited_context["card_context_v2"]
+    )
     if request.method == "POST" and form.is_valid():
         prepared = None
         publishing = False
@@ -64,10 +76,23 @@ def attachment_upload(request, work_pk, purpose):
             prepared = originals.prepare_original(form, request.user)
             with transaction.atomic():
                 work = get_object_or_404(Work.objects.select_for_update(), pk=work_pk)
-                publishing = True
-                doc = originals.register_original(
-                    form, prepared, context=context_for(work)
+                if not context_matches(form, work):
+                    return conflict(
+                        request,
+                        work,
+                        "Контекст работы изменился. Откройте актуальную карточку.",
+                    )
+                context = context_for(work)
+                context["card_context_v2"] = subset_context(
+                    context["card_context_v2"],
+                    form.cleaned_data.get("address_subset"),
+                    request.user,
                 )
+                publishing = True
+                doc = originals.register_original(form, prepared, context=context)
+        except ValidationError as error:
+            form.add_error(None, error)
+            doc = None
         except (OSError, DatabaseError) as error:
             log_original_failure("Register work document", error, work_id=work_pk)
             form.add_error(

@@ -6,11 +6,14 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
+from catalogs.card_forms import CARD_FIELDS
+from catalogs.card_snapshot import snapshot
 from shared.access import require
 from shared.changes import changed_values, current_values
 from shared.forms import bind_edit_token, initial_values
 
 from .access import can_manage
+from .criteria import replace_criteria
 from .forms import (
     AssignmentForm,
     AttentionForm,
@@ -25,6 +28,8 @@ from .forms import (
 from .history import lifecycle_anchor, record
 from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
 from .originals import (
+    bind_context_token,
+    context_matches,
     link_originals,
     prepared_context_originals,
     register_context_originals,
@@ -73,18 +78,22 @@ def work_create(request, completed=False):
                             back=reverse("home"),
                         )
                     work = form.save(commit=False)
-                    # Уже выполненная работа создаётся сразу закрытой, без фиктивного перехода.
                     work.creator = request.user
                     if completed:
                         work.assignee = request.user
                         work.status = WorkStatus.COMPLETED
                     work.save()
                     form.save_m2m()
+                    replace_criteria(work, form.card_payload)
                     classification = {
                         name: {"before": None, "after": value}
                         for name, value in current_values(
                             work, ("direction", "operation_kind")
                         ).items()
+                    }
+                    classification["card_context_v2"] = {
+                        "before": None,
+                        "after": snapshot(work),
                     }
                     basis = resolved["basis"]
                     if basis:
@@ -140,15 +149,20 @@ def work_edit(request, pk):
         instance=work,
         user=request.user,
     )
-    names = [f for f in form.fields if f != "reason"]
+    names = [f for f in form.fields if f != "reason" and f not in CARD_FIELDS]
     before = initial_values(form, names)
+    before["card_context_v2"] = form.card_before
     if not bind_edit_token(form, work, before, state=work.status):
         return conflict(
             request, work, "Реквизиты работы изменились. Откройте актуальную карточку."
         )
     if request.method == "POST" and form.is_valid():
         saved = form.save()
-        changes = changed_values(before, current_values(saved, names))
+        if form.card_payload != form.card_before:
+            replace_criteria(saved, form.card_payload)
+        after = current_values(saved, names)
+        after["card_context_v2"] = snapshot(saved, document=False)
+        changes = changed_values(before, after)
         if changes:
             record(
                 saved,
@@ -221,11 +235,19 @@ def work_note(request, pk):
         user=request.user,
     )
     configure_inline_uploads(form, request.user, ("documents",))
+    if form.inline_uploads:
+        bind_context_token(form, work, request.user)
     if form_submitted(request, form):
         with prepared_context_originals(form, request.user) as prepared:
             if prepared is not None:
                 with transaction.atomic():
                     work = work_for_change(request, pk)
+                    if prepared and not context_matches(form, work):
+                        return conflict(
+                            request,
+                            work,
+                            "Контекст работы изменился. Откройте актуальную карточку.",
+                        )
                     resolved = register_context_originals(form, prepared, work)
                     if resolved is not None:
                         docs = resolved["documents"]
@@ -259,6 +281,8 @@ def work_complete(request, pk):
         initial={"anchor": lifecycle_anchor(work)},
     )
     configure_inline_uploads(form, request.user, ("documents",))
+    if form.inline_uploads:
+        bind_context_token(form, work, request.user)
     if form_submitted(request, form):
         if form.cleaned_data["anchor"] != lifecycle_anchor(work):
             return conflict(request, work)
@@ -283,6 +307,12 @@ def work_complete(request, pk):
                                 "Есть запросы, ожидающие ответа. Сначала обработайте их.",
                             )
                         else:
+                            if prepared and not context_matches(form, work):
+                                return conflict(
+                                    request,
+                                    work,
+                                    "Контекст работы изменился. Откройте актуальную карточку.",
+                                )
                             resolved = register_context_originals(form, prepared, work)
                             if resolved is not None:
                                 complete_work(
