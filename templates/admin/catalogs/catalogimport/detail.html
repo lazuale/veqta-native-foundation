@@ -10,7 +10,7 @@
     <div><dt>Дата выгрузки</dt><dd>{{ original.source_date|date:"d.m.Y" }}</dd></div>
     <div><dt>Принято</dt><dd>{{ original.accepted_at|date:"d.m.Y H:i:s" }}</dd></div>
     <div><dt>Кем принято</dt><dd>{{ original.accepted_by|default:"Не указано" }}</dd></div>
-    <div><dt>Сотрудников в выгрузке</dt><dd>{{ original.employee_count }}</dd></div>
+    {% if report.employees.new == None or report.employees.existing == None %}<div><dt>Сотрудников в выгрузке</dt><dd>{{ original.employee_count }}</dd></div>{% endif %}
   </dl>
   <h2>Итоги импорта</h2>
   {% include "admin/catalogs/catalogimport/report.html" %}
