@@ -1,6 +1,6 @@
 from django.db.models import Exists, F, OuterRef, Q
 
-from catalogs.card_queries import address_match, historical_address, related_address
+from catalogs.card_queries import filter_card_context
 from catalogs.scope import descendants
 from shared.record_numbers import parse_record_number
 
@@ -84,6 +84,23 @@ def documents_for_choice():
     )
 
 
+def document_choice_labels(qs):
+    """Display projection only; the form's original queryset keeps validation scope."""
+    return (
+        qs.select_related(None)
+        .select_related("document_kind")
+        .only(
+            "pk",
+            "document_kind__name",
+            "number",
+            "document_date",
+            "period_start",
+            "period_end",
+            "original_name",
+        )
+    )
+
+
 def archive_queryset(data):
     """Фильтр и сортировка реестра; None означает невалидный фильтр."""
     qs = document_queryset().order_by("-pk")
@@ -114,61 +131,15 @@ def archive_queryset(data):
             )
         if data.get("number"):
             qs = qs.filter(number__icontains=data["number"])
-        subject = data.get("subject_code")
-        addressed = False
-        for target, model in (
-            ("employee", DocumentEmployee),
-            ("equipment", DocumentEquipment),
-        ):
-            if data.get(target + "_id"):
-                addressed = True
-                mode = data.get("address_mode")
-                kwargs = {
-                    "object_id": data[target + "_id"],
-                    "subject": subject,
-                    "start": data.get("period_start"),
-                    "end": data.get("period_end"),
-                    "organization": getattr(
-                        data.get("address_organization"), "pk", None
-                    ),
-                    "department": getattr(data.get("address_department"), "pk", None),
-                }
-                if mode == "historical":
-                    qs = qs.filter(
-                        historical_address(DocumentEntry, "document", target, **kwargs)
-                    )
-                else:
-                    matcher = related_address if mode == "related" else address_match
-                    qs = qs.filter(
-                        matcher(model, "document", target, confirmed=True, **kwargs)
-                    )
-                    if mode == "related" and subject:
-                        qs = qs.filter(
-                            Exists(
-                                DocumentSubject.objects.filter(
-                                    document_id=OuterRef("pk"), code=subject
-                                )
-                            )
-                        )
-        if subject and not addressed:
-            qs = qs.filter(
-                Exists(
-                    DocumentSubject.objects.filter(
-                        document_id=OuterRef("pk"), code=subject
-                    )
-                )
-            )
-        if data.get("systems"):
-            values = (
-                [data["systems"], "both"] if data["systems"] != "both" else ["both"]
-            )
-            qs = qs.filter(systems__in=values)
-        if data.get("discrepancy"):
-            qs = qs.filter(discrepancies__contains=[data["discrepancy"]])
-        if not addressed and data.get("period_start"):
-            qs = qs.filter(period_end__gte=data["period_start"])
-        if not addressed and data.get("period_end"):
-            qs = qs.filter(period_start__lte=data["period_end"])
+        qs = filter_card_context(
+            qs,
+            data,
+            owner="document",
+            subject_model=DocumentSubject,
+            entry_model=DocumentEntry,
+            targets=(("employee", DocumentEmployee), ("equipment", DocumentEquipment)),
+            confirmed=True,
+        )
         if data.get("q"):
             # Фильтр и текст могут совпасть по разным связям.
             qs = qs.filter(document_match(data["q"]))

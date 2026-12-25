@@ -39,6 +39,20 @@ def validate_payload(payload, leaf, *, document=False, required=False):
             value, origin = payload.get(key), payload.get(key + "_origin")
             if bool(value) != bool(origin) or (origin and origin not in Origin.values):
                 raise ValidationError("Укажите происхождение признака.")
+    # Validate historical catalog references in batches, not per address.
+    rows_all = [
+        row for collection in ("employees", "equipment") for row in payload[collection]
+    ]
+    affiliations = {}
+    for field, catalog in (
+        ("organization_at_id", Organization),
+        ("department_at_id", Department),
+    ):
+        ids = {row[field] for row in rows_all if row.get(field)}
+        affiliations[field] = set(
+            catalog.objects.filter(pk__in=ids).values_list("pk", flat=True)
+        )
+    today = timezone.localdate()
     for collection, model in (("employees", Employee), ("equipment", Equipment)):
         rows = payload[collection]
         ids = [row["object_id"] for row in rows]
@@ -51,16 +65,10 @@ def validate_payload(payload, leaf, *, document=False, required=False):
             if document and row.get("origin") not in Origin.values:
                 raise ValidationError("Недопустимое происхождение связи.")
             affiliation = row.get("affiliation_on")
-            if affiliation and date.fromisoformat(affiliation) > timezone.localdate():
+            if affiliation and date.fromisoformat(affiliation) > today:
                 raise ValidationError("Дата принадлежности не может быть в будущем.")
-            for field, catalog in (
-                ("organization_at_id", Organization),
-                ("department_at_id", Department),
-            ):
-                if row.get(field) and (
-                    not affiliation
-                    or not catalog.objects.filter(pk=row[field]).exists()
-                ):
+            for field, valid_ids in affiliations.items():
+                if row.get(field) and (not affiliation or row[field] not in valid_ids):
                     raise ValidationError("Некорректный снимок принадлежности.")
             mappings = row["subjects"]
             mapped = [item["code"] for item in mappings]

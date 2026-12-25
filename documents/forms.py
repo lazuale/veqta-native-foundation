@@ -17,7 +17,7 @@ from catalogs.forms import (
     validate_classification,
     validate_context,
 )
-from catalogs.models import Direction, DocumentKind, OperationKind, Organization
+from catalogs.models import DocumentKind, OperationKind
 from shared.forms import StyledForm, date_widget
 
 from .models import Document
@@ -53,12 +53,7 @@ class DocumentForm(StyledForm, forms.ModelForm):
 
     def __init__(self, *args, user=None, previous_context=None, **kwargs):
         super().__init__(*args, **kwargs)
-        for name, model in (
-            ("direction", Direction),
-            ("document_kind", DocumentKind),
-            ("organizations", Organization),
-        ):
-            catalog_choices(self, name, model)
+        catalog_choices(self, "document_kind", DocumentKind)
         classification_choices(self)
         context_choices(self)
         if "direction" in self.fields:

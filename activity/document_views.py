@@ -21,11 +21,9 @@ from .history import record
 from .models import Purpose, Work, WorkDocument, WorkKind
 from .originals import (
     bind_context_token,
-    configure_subset,
     context_matches,
     document_context,
     link_originals,
-    require_context_access,
     subset_context,
 )
 from .queries import work_queryset
@@ -68,8 +66,9 @@ def attachment_upload(request, work_pk, purpose):
         request.FILES if request.method == "POST" else None,
     )
     form.inherited_context = context_for(work)
-    bind_context_token(form, work, request.user)
-    configure_subset(form, work, request.user)
+    bind_context_token(
+        form, work, request.user, payload=form.inherited_context["card_context_v2"]
+    )
     if request.method == "POST" and form.is_valid():
         prepared = None
         publishing = False
@@ -83,7 +82,6 @@ def attachment_upload(request, work_pk, purpose):
                         work,
                         "Контекст работы изменился. Откройте актуальную карточку.",
                     )
-                require_context_access(request.user, document_context(work))
                 context = context_for(work)
                 context["card_context_v2"] = subset_context(
                     context["card_context_v2"],

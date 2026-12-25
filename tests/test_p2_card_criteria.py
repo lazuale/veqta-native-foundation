@@ -4,8 +4,9 @@ from tempfile import TemporaryDirectory
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from activity.criteria import replace_criteria
 from activity.forms import WorkFilter, WorkForm
@@ -75,6 +76,43 @@ class P2CriteriaTests(TestCase):
             ],
             "equipment": [],
         }
+
+    def test_bulk_address_validation_and_writes_do_not_scale_per_row(self):
+        people = Employee.objects.bulk_create(
+            [
+                Employee(
+                    organization=self.organization,
+                    personnel_number=f"BULK{i}",
+                    full_name=f"Bulk {i}",
+                )
+                for i in range(60)
+            ]
+        )
+        department = Department.objects.create(name="Bulk department")
+        measurements = []
+        for count in (15, 60):
+            payload = self.payload([(person, "ts_hours") for person in people[:count]])
+            for row in payload["employees"]:
+                row.update(
+                    organization_at_id=self.organization.pk,
+                    department_at_id=department.pk,
+                    affiliation_on="2026-12-01",
+                )
+            work = self.work()
+            with CaptureQueriesContext(connection) as validation:
+                validate_payload(payload, "timesheet_operations", required=True)
+            with CaptureQueriesContext(connection) as writes:
+                replace_criteria(work, payload)
+            measurements.append((len(validation), len(writes)))
+            self.assertEqual(work.employee_links.count(), count)
+            actual = snapshot(work)
+            self.assertEqual(len(actual["employees"]), count)
+            self.assertTrue(
+                all(len(row["subjects"]) == 1 for row in actual["employees"])
+            )
+        self.assertEqual(measurements[0], measurements[1])
+        self.assertLessEqual(measurements[1][0], 4)
+        self.assertLess(measurements[1][1], 30)
 
     def test_dictionary(self):
         self.assertEqual(len(SUBJECT_CODES), 57)

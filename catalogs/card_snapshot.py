@@ -65,7 +65,7 @@ def snapshot(owner, *, document=False):
     }
 
 
-def normalize_payload(payload, *, document=False):
+def normalize_payload(payload):
     """Canonical comparison without pretending that missing dates are known."""
     from copy import deepcopy
 

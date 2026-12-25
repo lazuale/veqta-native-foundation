@@ -6,7 +6,7 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Value
 from django.db.models.functions import Coalesce, Concat, TruncDate
 from django.utils import timezone
 
-from catalogs.card_queries import address_match, historical_address, related_address
+from catalogs.card_queries import filter_card_context
 from catalogs.scope import descendants
 from documents.access import can_read_document
 from documents.queries import document_match_ids
@@ -109,57 +109,35 @@ def work_filters(qs, data, user):
         if data.get(field):
             qs = qs.filter(**{field: data[field]})
     if data.get("organization"):
-        qs = qs.filter(organizations=data["organization"])
-    if data.get("department"):
         qs = qs.filter(
-            departments__in=descendants(
-                data["department"].pk, exact=data.get("department_exact", False)
+            Exists(
+                Work.organizations.through.objects.filter(
+                    work_id=OuterRef("pk"), organization=data["organization"]
+                )
             )
         )
-    subject = data.get("subject_code")
-    addressed = False
-    for target, model in (("employee", WorkEmployee), ("equipment", WorkEquipment)):
-        if data.get(target + "_id"):
-            addressed = True
-            mode = data.get("address_mode")
-            kwargs = {
-                "object_id": data[target + "_id"],
-                "subject": subject,
-                "start": data.get("period_start"),
-                "end": data.get("period_end"),
-                "organization": getattr(data.get("address_organization"), "pk", None),
-                "department": getattr(data.get("address_department"), "pk", None),
-            }
-            if mode == "historical":
-                qs = qs.filter(historical_address(WorkEntry, "work", target, **kwargs))
-            else:
-                matcher = related_address if mode == "related" else address_match
-                qs = qs.filter(
-                    matcher(model, "work", target, confirmed=False, **kwargs)
-                )
-                if mode == "related" and subject:
-                    qs = qs.filter(
-                        Exists(
-                            WorkSubject.objects.filter(
-                                work_id=OuterRef("pk"), code=subject
-                            )
-                        )
-                    )
-    if subject and not addressed:
+    if data.get("department"):
         qs = qs.filter(
-            Exists(WorkSubject.objects.filter(work_id=OuterRef("pk"), code=subject))
+            Exists(
+                Work.departments.through.objects.filter(
+                    work_id=OuterRef("pk"),
+                    department_id__in=descendants(
+                        data["department"].pk, exact=data.get("department_exact", False)
+                    ),
+                )
+            )
         )
-    if data.get("systems"):
-        values = [data["systems"], "both"] if data["systems"] != "both" else ["both"]
-        qs = qs.filter(systems__in=values)
-    if data.get("discrepancy"):
-        qs = qs.filter(discrepancies__contains=[data["discrepancy"]])
+    qs = filter_card_context(
+        qs,
+        data,
+        owner="work",
+        subject_model=WorkSubject,
+        entry_model=WorkEntry,
+        targets=(("employee", WorkEmployee), ("equipment", WorkEquipment)),
+        confirmed=False,
+    )
     if data.get("action"):
         qs = qs.filter(action=data["action"])
-    if not addressed and data.get("period_start"):
-        qs = qs.filter(period_end__gte=data["period_start"])
-    if not addressed and data.get("period_end"):
-        qs = qs.filter(period_start__lte=data["period_end"])
     pending = Request.objects.filter(
         work_id=OuterRef("pk"), status=RequestStatus.PENDING
     )
@@ -179,7 +157,7 @@ def work_filters(qs, data, user):
         qs = qs.filter(status=WorkStatus.OPEN, due_date__isnull=True)
     if data.get("q"):
         qs = work_search(qs, data["q"], can_read_document(user))
-    return qs.distinct()
+    return qs
 
 
 def control_charts(base, opened, today):
@@ -240,9 +218,16 @@ def control_data(filters, now, selected):
         for field in ("direction", "operation_kind", "organization"):
             value = filters.get(field)
             if value:
-                base = base.filter(
-                    **{"organizations" if field == "organization" else field: value}
-                )
+                if field == "organization":
+                    base = base.filter(
+                        Exists(
+                            Work.organizations.through.objects.filter(
+                                work_id=OuterRef("pk"), organization=value
+                            )
+                        )
+                    )
+                else:
+                    base = base.filter(**{field: value})
                 params[field] = value.pk
         if filters.get("subject_code"):
             code = filters["subject_code"]
@@ -252,7 +237,6 @@ def control_data(filters, now, selected):
             params["subject_code"] = code
     else:
         base = base.none()
-    base = base.distinct()
     completion_rows = []
     if filters is not None:
         if filters.get("completed_from") and filters.get("completed_to"):

@@ -152,3 +152,48 @@ def related_address(
             confirmed=confirmed,
         )
     )
+
+
+def filter_card_context(
+    qs, data, *, owner, subject_model, entry_model, targets, confirmed
+):
+    """One predicate policy for work and document cards; owner supplies its models."""
+    subject = data.get("subject_code")
+    addressed = False
+    for target, model in targets:
+        object_id = data.get(target + "_id")
+        if not object_id:
+            continue
+        addressed = True
+        mode = data.get("address_mode")
+        kwargs = {
+            "object_id": object_id,
+            "subject": subject,
+            "start": data.get("period_start"),
+            "end": data.get("period_end"),
+            "organization": getattr(data.get("address_organization"), "pk", None),
+            "department": getattr(data.get("address_department"), "pk", None),
+        }
+        if mode == "historical":
+            qs = qs.filter(historical_address(entry_model, owner, target, **kwargs))
+        else:
+            matcher = related_address if mode == "related" else address_match
+            qs = qs.filter(matcher(model, owner, target, confirmed=confirmed, **kwargs))
+    if subject and (not addressed or data.get("address_mode") == "related"):
+        qs = qs.filter(
+            Exists(
+                subject_model.objects.filter(
+                    **{owner + "_id": OuterRef("pk")}, code=subject
+                )
+            )
+        )
+    if data.get("systems"):
+        values = [data["systems"], "both"] if data["systems"] != "both" else ["both"]
+        qs = qs.filter(systems__in=values)
+    if data.get("discrepancy"):
+        qs = qs.filter(discrepancies__contains=[data["discrepancy"]])
+    if not addressed and data.get("period_start"):
+        qs = qs.filter(period_end__gte=data["period_start"])
+    if not addressed and data.get("period_end"):
+        qs = qs.filter(period_start__lte=data["period_end"])
+    return qs

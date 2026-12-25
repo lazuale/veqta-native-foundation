@@ -24,7 +24,7 @@ from catalogs.models import (
 )
 from documents.forms import DocumentForm, document_name_preview
 from documents.models import Document
-from documents.queries import document_match
+from documents.queries import document_choice_labels, document_match
 from shared.access import require
 from shared.http import (
     action_shell,
@@ -79,7 +79,7 @@ def prepare_document_choices(form, data, *, picker_field=None):
         )
         qs = field.queryset
         matches = qs.filter(document_match(query)) if query else qs
-        page = Paginator(matches, 25).get_page(page_number)
+        page = Paginator(document_choice_labels(matches), 25).get_page(page_number)
         selected = data.getlist(name) if picker_field == name else form[name].value()
         if not isinstance(selected, (list, tuple)):
             selected = [selected]
@@ -97,7 +97,12 @@ def prepare_document_choices(form, data, *, picker_field=None):
         documents = {doc.pk: doc for doc in page.object_list}
         missing = ids - documents.keys()
         if missing:
-            documents.update({doc.pk: doc for doc in qs.filter(pk__in=missing)})
+            documents.update(
+                {
+                    doc.pk: doc
+                    for doc in document_choice_labels(qs.filter(pk__in=missing))
+                }
+            )
         choices = [
             (doc.pk, field.label_from_instance(doc)) for doc in documents.values()
         ]

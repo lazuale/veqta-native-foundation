@@ -197,6 +197,7 @@ def _objects(form, collection, old, data):
     }
     old_ids = {row["object_id"] for row in old.get(collection, [])}
     model = Employee if collection == "employees" else Equipment
+    new_ids = set()
     for row in rows:
         if (
             not isinstance(row, dict)
@@ -205,11 +206,8 @@ def _objects(form, collection, old, data):
             or not isinstance(row.get("subjects"), list)
         ):
             raise ValidationError("Некорректные реквизиты объекта.")
-        if (
-            row["object_id"] not in old_ids
-            and not model.objects.filter(pk=row["object_id"], is_active=True).exists()
-        ):
-            raise ValidationError("Недоступный объект учёта.")
+        if row["object_id"] not in old_ids:
+            new_ids.add(row["object_id"])
         if form.card_document:
             row["origin"] = row.get("origin", Origin.CONFIRMED)
         for item in row["subjects"]:
@@ -221,6 +219,8 @@ def _objects(form, collection, old, data):
                 raise ValidationError("Некорректный предмет объекта.")
             if form.card_document:
                 item["origin"] = item.get("origin", Origin.CONFIRMED)
+    if model.objects.filter(pk__in=new_ids, is_active=True).count() != len(new_ids):
+        raise ValidationError("Недоступный объект учёта.")
     return rows
 
 
@@ -304,7 +304,7 @@ def clean_card(form, data, *, completed=False):
             raise ValidationError(
                 "Адресный учёт происшествий и отстранений требует отдельного допуска P3."
             )
-        payload = normalize_payload(payload, document=document)
+        payload = normalize_payload(payload)
         changed = payload != old
         retained = (
             bool(form.instance.pk)

@@ -27,7 +27,7 @@ def document_context(work):
     return inherited_criteria(snapshot(work))
 
 
-def context_token(work):
+def context_token(work, *, payload=None):
     """HMAC of exactly the inherited context, not identifiers in the browser token."""
     values = {
         key: canonical_value(getattr(work, key))
@@ -40,7 +40,7 @@ def context_token(work):
             "period_end",
         )
     }
-    values["criteria"] = document_context(work)
+    values["criteria"] = document_context(work) if payload is None else payload
     encoded = json.dumps(
         {"work": work.pk, "context": values}, sort_keys=True, separators=(",", ":")
     )
@@ -49,19 +49,19 @@ def context_token(work):
     ).hexdigest()
 
 
-def bind_context_token(form, work, user):
+def bind_context_token(form, work, user, *, payload=None):
+    payload = document_context(work) if payload is None else payload
     form.fields["context_token"] = forms.CharField(
         widget=forms.HiddenInput, required=False
     )
-    form.initial["context_token"] = context_token(work)
-    for child in getattr(form, "inline_uploads", {}).values():
-        configure_subset(child, work, user)
+    form.initial["context_token"] = context_token(work, payload=payload)
+    for child in (form, *getattr(form, "inline_uploads", {}).values()):
+        configure_subset(child, user, payload)
 
 
-def configure_subset(form, work, user):
+def configure_subset(form, user, payload):
     if "address_subset" not in form.fields:
         return
-    payload = document_context(work)
     choices = {}
     for collection, model in (("employees", Employee), ("equipment", Equipment)):
         if not user.has_perm("catalogs.view_" + model._meta.model_name):

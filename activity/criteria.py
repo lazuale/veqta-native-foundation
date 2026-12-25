@@ -35,10 +35,12 @@ def replace_criteria(work, payload, *, required=False):
     work.employee_links.all().delete()
     work.equipment_links.all().delete()
     work.subjects.all().delete()
-    subjects = {}
-    for row in payload["subjects"]:
-        subject = WorkSubject.objects.create(work=work, **row)
-        subjects[subject.code] = subject
+    subjects = {
+        subject.code: subject
+        for subject in WorkSubject.objects.bulk_create(
+            [WorkSubject(work=work, **row) for row in payload["subjects"]]
+        )
+    }
     _addresses(
         work,
         payload["employees"],
@@ -58,15 +60,18 @@ def replace_criteria(work, payload, *, required=False):
 
 
 def _addresses(work, rows, link_model, mapping_model, target, subjects):
+    links = []
     for row in rows:
         attrs = {key: row.get(key) for key in ADDRESS_FIELDS}
-        link = link_model.objects.create(
-            work=work, **{target + "_id": row["object_id"]}, **attrs
+        links.append(
+            link_model(work=work, **{target + "_id": row["object_id"]}, **attrs)
         )
-        mappings = []
+    link_model.objects.bulk_create(links)
+    mappings = []
+    for row, link in zip(rows, links, strict=True):
         for item in row["subjects"]:
             values = {key: item.get(key) for key in PERIOD_FIELDS}
             mappings.append(
                 mapping_model(link=link, subject=subjects[item["code"]], **values)
             )
-        mapping_model.objects.bulk_create(mappings)
+    mapping_model.objects.bulk_create(mappings)

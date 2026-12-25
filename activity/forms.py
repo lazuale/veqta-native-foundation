@@ -12,7 +12,6 @@ from catalogs.card_forms import (
 )
 from catalogs.forms import (
     FilterForm,
-    catalog_choices,
     classification_choices,
     context_choices,
     validate_classification,
@@ -129,12 +128,6 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        for name, model in (
-            ("direction", Direction),
-            ("operation_kind", OperationKind),
-            ("organizations", Organization),
-        ):
-            catalog_choices(self, name, model)
         classification_choices(self)
         context_choices(self)
         configure_card(self, user)
