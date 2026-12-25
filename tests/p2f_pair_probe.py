@@ -16,7 +16,13 @@ from activity.history import record
 from activity.models import Work, WorkKind
 from activity.originals import inherited_criteria
 from catalogs.card_snapshot import snapshot
-from catalogs.models import Direction, DocumentKind, Employee, OperationKind, Organization
+from catalogs.models import (
+    Direction,
+    DocumentKind,
+    Employee,
+    OperationKind,
+    Organization,
+)
 from documents.criteria import replace_criteria as replace_document_criteria
 from documents.history import record_registration
 from documents.models import Document
