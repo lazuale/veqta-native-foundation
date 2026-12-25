@@ -29,7 +29,7 @@
     {% if not shell %}
     </div>
   {% endif %}
-  <div class="{% if shell %}position-sticky bottom-0 bg-white z-1 border-top pt-3 mt-3 pb-2{% else %}card-footer{% endif %} d-flex flex-wrap justify-content-end gap-2">
+  <div class="{% if shell %}position-sticky bottom-0 bg-white z-1 border-top pt-3 mt-3 pb-2{% else %}card-footer{% if form.card_present %} position-sticky bottom-0 bg-white z-1{% endif %}{% endif %} d-flex flex-wrap justify-content-end gap-2">
     {% if shell %}
       <button type="button"
               class="btn btn-outline-secondary"

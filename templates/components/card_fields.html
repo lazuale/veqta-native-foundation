@@ -1,10 +1,16 @@
-{# Stable groups; each Django field is rendered once. Bootstrap owns the grid. #}
+{# Stable semantic groups; each Django field is rendered once. Bootstrap owns the grid. #}
 {% for key, names in form.card_groups %}
   {% if key != "document" or form.document_kind %}
-    <div class="col-12" data-card-group="{{ key }}">
-      <div class="row g-3">
+    <fieldset class="col-12" data-card-group="{{ key }}">
+      <legend class="float-none fs-6 fw-semibold border-bottom pb-1 mb-2">
+        {% if key == "document" %}Файл и реквизиты
+        {% elif key == "classification" %}Категория и предмет
+        {% elif key == "scope" %}Организационная принадлежность
+        {% elif key == "period" %}Период{% endif %}
+      </legend>
+      <div class="row g-2">
         {% if key == "period" %}
-          {% include "components/period_presets.html" %}
+          {% include "components/period_presets.html" with grouped=True %}
         {% endif %}
         {% for field in form.visible_fields %}
           {% if field.name in names %}
@@ -16,25 +22,39 @@
           {% endif %}
         {% endfor %}
       </div>
-    </div>
+    </fieldset>
   {% endif %}
 {% endfor %}
 {% if form.card_employees or form.card_equipment %}
-  <div class="col-12" data-card-group="objects" hidden>
-    <div class="row g-3" data-card-objects></div>
+  <fieldset class="col-12" data-card-group="objects" hidden>
+    <legend class="float-none fs-6 fw-semibold border-bottom pb-1 mb-2">Объекты учёта</legend>
+    <div class="row g-2" data-card-objects></div>
     <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-apply-common hidden>Применить общие предметы и период к новым связям</button>
-  </div>
+  </fieldset>
 {% endif %}
-<div class="col-12" data-card-group="details">
-  <div class="row g-3">
-    {% for field in form.visible_fields %}
-      {% if field.name not in form.card_grouped_names and field.name != "occurred_on" and field.name != "occurred_at" and field.name != "sent_on" and field.name != "sent_at" %}
+{% if form.due_date or form.priority or form.assignee %}
+  <fieldset class="col-12" data-card-group="execution">
+    <legend class="float-none fs-6 fw-semibold border-bottom pb-1 mb-2">Исполнение</legend>
+    <div class="row g-2">
+      {% for field in form.visible_fields %}
         {% if field.name == "due_date" or field.name == "priority" %}
           {% include "components/field.html" with column="col-md-6" %}
-        {% else %}
+        {% elif field.name == "assignee" %}
           {% include "components/field.html" %}
         {% endif %}
+      {% endfor %}
+    </div>
+  </fieldset>
+{% endif %}
+<fieldset class="col-12" data-card-group="details">
+  <legend class="float-none fs-6 fw-semibold border-bottom pb-1 mb-2">
+    {% if form.card_document %}Дополнительные сведения{% else %}Описание и основания{% endif %}
+  </legend>
+  <div class="row g-2">
+    {% for field in form.visible_fields %}
+      {% if field.name not in form.card_grouped_names and field.name != "due_date" and field.name != "priority" and field.name != "assignee" and field.name != "occurred_on" and field.name != "occurred_at" and field.name != "sent_on" and field.name != "sent_at" %}
+        {% include "components/field.html" %}
       {% endif %}
     {% endfor %}
   </div>
-</div>
+</fieldset>

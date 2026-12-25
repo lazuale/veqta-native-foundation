@@ -194,6 +194,24 @@ async function main() {
           const lastAction = actions.locator("a, button").last();
           assert.equal(await lastAction.getAttribute("type"), "submit");
           assert.equal(await actions.locator("[data-save]").count(), 1);
+          const groups = page.locator("form.card fieldset[data-card-group]");
+          const names = await groups.evaluateAll(nodes => nodes.map(node => node.dataset.cardGroup));
+          assert.deepEqual(names, name === "new-work"
+            ? ["classification", "scope", "period", "objects", "execution", "details"].filter(group => group !== "objects" || names.includes("objects"))
+            : ["document", "classification", "scope", "period", "objects", "details"].filter(group => group !== "objects" || names.includes("objects")));
+          assert.equal(await page.locator('fieldset[data-card-group="classification"] #id_direction').count(), 1);
+          assert.equal(await page.locator('fieldset[data-card-group="period"] #id_period_start').count(), 1);
+          if (name === "new-work") {
+            assert.equal(await page.locator('fieldset[data-card-group="execution"] [name="due_date"]').count(), 1);
+            assert.equal(await page.locator('fieldset[data-card-group="details"] [name="description"]').count(), 1);
+          }
+          const footer = await actions.evaluate(element => ({
+            position: getComputedStyle(element).position,
+            bottom: element.getBoundingClientRect().bottom,
+            height: innerHeight
+          }));
+          assert.equal(footer.position, "sticky");
+          assert.ok(footer.bottom <= footer.height + 1, `Form actions outside viewport: ${name} ${width}`);
           const fraction = width >= 1400 ? 9 / 12 : width >= 1200 ? 10 / 12 : 1;
           assert.ok(layout.cardFormWidth > 0 && Math.abs(layout.cardFormWidth - layout.cardOwnerWidth * fraction) <= 1,
             name + " responsive card grid " + JSON.stringify(layout));
