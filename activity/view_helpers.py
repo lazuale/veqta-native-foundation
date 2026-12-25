@@ -76,10 +76,7 @@ def _prepare_document_field(form, name, field, data, page_number, picker_field):
     missing = ids - documents.keys()
     if missing:
         documents.update(
-            {
-                doc.pk: doc
-                for doc in document_choice_labels(qs.filter(pk__in=missing))
-            }
+            {doc.pk: doc for doc in document_choice_labels(qs.filter(pk__in=missing))}
         )
     choices = [(doc.pk, field.label_from_instance(doc)) for doc in documents.values()]
     if getattr(field, "empty_label", None) is not None:
