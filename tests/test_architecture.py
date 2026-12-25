@@ -22,8 +22,26 @@ class ArchitectureTests(TestCase):
                 "Equipment",
                 "Employee",
             },
-            "documents": {"Document", "DocumentEntry"},
-            "activity": {"Work", "Request", "WorkDocument", "WorkEntry"},
+            "documents": {
+                "Document",
+                "DocumentEntry",
+                "DocumentSubject",
+                "DocumentEmployee",
+                "DocumentEquipment",
+                "DocumentEmployeeSubject",
+                "DocumentEquipmentSubject",
+            },
+            "activity": {
+                "Work",
+                "Request",
+                "WorkDocument",
+                "WorkEntry",
+                "WorkSubject",
+                "WorkEmployee",
+                "WorkEquipment",
+                "WorkEmployeeSubject",
+                "WorkEquipmentSubject",
+            },
             "workwear": {"WorkwearRequest", "WorkwearLine"},
         }
         self.assertEqual(

@@ -26,9 +26,14 @@ from activity.models import (
     RequestStatus,
     Work,
     WorkDocument,
+    WorkEmployee,
+    WorkEmployeeSubject,
     WorkEntry,
+    WorkEquipment,
+    WorkEquipmentSubject,
     WorkKind,
     WorkStatus,
+    WorkSubject,
 )
 from catalogs.models import (
     CatalogImport,
@@ -42,7 +47,15 @@ from catalogs.models import (
     Position,
     WorkwearItem,
 )
-from documents.models import Document, DocumentEntry
+from documents.models import (
+    Document,
+    DocumentEmployee,
+    DocumentEmployeeSubject,
+    DocumentEntry,
+    DocumentEquipment,
+    DocumentEquipmentSubject,
+    DocumentSubject,
+)
 from workwear.models import WorkwearLine, WorkwearRequest
 
 from .test_workflows import REGULAR, actor, anchor, fresh_edit_token, route
@@ -934,6 +947,61 @@ class DepartmentContracts(TestCase):
         )
         return batch, employee, item, request, line
 
+    def card_constraint_fixture(self, employee, *, affiliation=False):
+        equipment = Equipment.objects.get(
+            organization=self.org, name="Synthetic context"
+        )
+        groups = (
+            (
+                self.w,
+                "work",
+                WorkSubject,
+                WorkEmployee,
+                WorkEmployeeSubject,
+                WorkEquipment,
+                WorkEquipmentSubject,
+            ),
+            (
+                self.d,
+                "document",
+                DocumentSubject,
+                DocumentEmployee,
+                DocumentEmployeeSubject,
+                DocumentEquipment,
+                DocumentEquipmentSubject,
+            ),
+        )
+        fixtures = []
+        for (
+            owner,
+            prefix,
+            subject_model,
+            emp_model,
+            emp_map,
+            eq_model,
+            eq_map,
+        ) in groups:
+            subject = subject_model.objects.create(**{prefix: owner}, code="ts_hours")
+            fixtures.append((prefix + "_subject", subject, "subject"))
+            for target, value, link_model, mapping_model in (
+                ("employee", employee, emp_model, emp_map),
+                ("equipment", equipment, eq_model, eq_map),
+            ):
+                link = link_model.objects.create(**{prefix: owner, target: value})
+                if affiliation:
+                    link.organization_at = self.org
+                    link.department_at = self.site
+                    link.affiliation_on = timezone.localdate()
+                    link.save()
+                mapping = mapping_model.objects.create(link=link, subject=subject)
+                fixtures.extend(
+                    (
+                        (prefix + "_" + target, link, "address"),
+                        (prefix + "_" + target + "_subject", mapping, "mapping"),
+                    )
+                )
+        return fixtures
+
     def test_all_named_db_constraints(self):
         t = timezone.localdate()
         now = timezone.now()
@@ -1009,6 +1077,87 @@ class DepartmentContracts(TestCase):
                 {"kind": "invalid"},
             ),
         ]
+        cases.extend(
+            [
+                ("work_systems_choice", Work, self.w.pk, {"systems": "invalid"}),
+                (
+                    "work_discrepancies_choice",
+                    Work,
+                    self.w.pk,
+                    {"discrepancies": ["invalid"]},
+                ),
+                ("work_action_choice", Work, self.w.pk, {"action": "invalid"}),
+                (
+                    "document_systems_choice",
+                    Document,
+                    self.d.pk,
+                    {"systems": "invalid", "systems_origin": "context"},
+                ),
+                (
+                    "document_discrepancies_choice",
+                    Document,
+                    self.d.pk,
+                    {"discrepancies": ["invalid"], "discrepancies_origin": "context"},
+                ),
+                (
+                    "document_systems_origin_choice",
+                    Document,
+                    self.d.pk,
+                    {"systems": "one_c", "systems_origin": "invalid"},
+                ),
+                (
+                    "document_discrepancies_origin_choice",
+                    Document,
+                    self.d.pk,
+                    {
+                        "discrepancies": ["missing_record"],
+                        "discrepancies_origin": "invalid",
+                    },
+                ),
+                (
+                    "document_systems_origin_pair",
+                    Document,
+                    self.d.pk,
+                    {"systems": "one_c"},
+                ),
+                (
+                    "document_discrepancies_origin_pair",
+                    Document,
+                    self.d.pk,
+                    {"discrepancies": ["missing_record"]},
+                ),
+            ]
+        )
+        card_unique = set()
+        for prefix, obj, kind in self.card_constraint_fixture(employee):
+            model = type(obj)
+            data = {
+                field.attname: getattr(obj, field.attname)
+                for field in model._meta.local_fields
+                if not field.primary_key
+            }
+            with self.subTest(constraint=prefix + "_unique"):
+                with self.assertRaises(IntegrityError) as cm, transaction.atomic():
+                    model.objects.create(**data)
+                self.assertEqual(
+                    cm.exception.__cause__.diag.constraint_name, prefix + "_unique"
+                )
+                card_unique.add(prefix + "_unique")
+            if kind == "subject":
+                cases.append((prefix + "_code", model, obj.pk, {"code": "invalid"}))
+            else:
+                cases.append((prefix + "_period", model, obj.pk, {"period_start": t}))
+            if kind == "address":
+                cases.append(
+                    (
+                        prefix + "_affiliation",
+                        model,
+                        obj.pk,
+                        {"organization_at_id": self.org.pk},
+                    )
+                )
+            if prefix.startswith("document_"):
+                cases.append((prefix + "_origin", model, obj.pk, {"origin": "invalid"}))
         for name, model, pk, values in cases:
             with self.subTest(constraint=name):
                 with self.assertRaises(IntegrityError) as cm, transaction.atomic():
@@ -1041,6 +1190,7 @@ class DepartmentContracts(TestCase):
         self.assertEqual(
             expected,
             {row[0] for row in cases}
+            | card_unique
             | {
                 "work_document_purpose_unique",
                 "personnel_org_number_unique",
@@ -1069,9 +1219,10 @@ class DepartmentContracts(TestCase):
             department=department,
             last_seen_import=batch,
         )
+        self.card_constraint_fixture(employee, affiliation=True)
         models = list(department_models(include_auto_created=True))
         tables = {m._meta.db_table for m in models}
-        self.assertEqual(len(tables), 23)
+        self.assertEqual(len(tables), 33)
         expected = {
             (m._meta.db_table, f.column, f.remote_field.model._meta.db_table)
             for m in models
@@ -1087,7 +1238,7 @@ class DepartmentContracts(TestCase):
             )
             rows = cur.fetchall()
         self.assertEqual({tuple(row[1:]) for row in rows}, expected)
-        self.assertEqual(len(rows), 48)
+        self.assertEqual(len(rows), 74)
         from psycopg import sql
 
         for constraint, table, column, target in rows:

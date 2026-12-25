@@ -12,6 +12,7 @@ from django.test import TestCase, override_settings
 from activity.forms import WorkForm
 from activity.models import Work, WorkDocument, WorkEntry, WorkKind
 from activity.queries import work_search
+from catalogs.card_criteria import ACTIONS, SUBJECTS
 from catalogs.models import Direction, DocumentKind, OperationKind
 from documents.forms import DocumentFilter, DocumentForm
 from documents.models import ContextOrigin, Document
@@ -74,8 +75,19 @@ class PilotClassificationTests(TestCase):
                     "operation_kind": child.pk if child else "",
                 }
                 with self.subTest(root=root.code, child=child.code if child else None):
+                    leaf = child.code if child else root.code
+                    subjects = SUBJECTS.get(leaf, ())
+                    actions = ACTIONS.get(leaf, ())
                     form = WorkForm(
-                        data={**payload, "priority": "normal"}, user=self.user
+                        data={
+                            **payload,
+                            "priority": "normal",
+                            "card_subjects": [subjects[0][0]] if subjects else [],
+                            "card_action": actions[0] if actions else "",
+                            "due_date": "2026-12-26",
+                            "description": "Synthetic P2 classification",
+                        },
+                        user=self.user,
                     )
                     self.assertEqual(form.is_valid(), expected, form.errors)
                     doc = DocumentForm(

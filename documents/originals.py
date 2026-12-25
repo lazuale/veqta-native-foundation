@@ -3,10 +3,12 @@
 import logging
 from hashlib import sha256
 
+from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
 
 from catalogs.classification import validate_category
 
+from .criteria import replace_criteria
 from .history import record_registration
 from .models import ContextOrigin
 
@@ -79,6 +81,20 @@ def register_original(form, doc, *, context=None):
         if context is not None:
             for name in ("organizations", "departments"):
                 getattr(doc, name).set(context[name])
+        payload = (
+            context.get("card_context_v2")
+            if context is not None
+            else getattr(form, "card_payload", None)
+        )
+        if payload is not None:
+            if context is not None:
+                for key, permission in (
+                    ("employees", "catalogs.view_employee"),
+                    ("equipment", "catalogs.view_equipment"),
+                ):
+                    if payload[key] and not doc.registrar.has_perm(permission):
+                        raise PermissionDenied
+            replace_criteria(doc, payload)
         record_registration(doc)
     return doc
 

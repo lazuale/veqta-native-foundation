@@ -46,15 +46,22 @@ def classification_choices(form, *, filtering=False):
         catalog_choices(form, "operation_kind", OperationKind)
     operation = form.fields["operation_kind"]
     operation.required = False
+    operations = list(operation.queryset.values_list("pk", "code", "direction_id"))
+    directions = list(
+        form.fields["direction"].queryset.values_list("pk", "code", "allows_direct")
+    )
+    if not filtering:
+        operation.widget.attrs["data-card-codes"] = json.dumps(
+            {pk: code for pk, code, _ in operations}
+        )
+        form.fields["direction"].widget.attrs["data-card-codes"] = json.dumps(
+            {pk: code for pk, code, _ in directions}
+        )
     operation.widget.attrs["data-classification-parents"] = json.dumps(
-        dict(operation.queryset.values_list("pk", "direction_id"))
+        {pk: parent for pk, _, parent in operations}
     )
     form.fields["direction"].widget.attrs["data-direct-directions"] = json.dumps(
-        list(
-            form.fields["direction"]
-            .queryset.filter(allows_direct=True)
-            .values_list("pk", flat=True)
-        )
+        [pk for pk, _, direct in directions if direct]
     )
 
 

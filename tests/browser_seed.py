@@ -16,6 +16,7 @@ from catalogs.models import (
     Department,
     Direction,
     DocumentKind,
+    Employee,
     Equipment,
     OperationKind,
     Organization,
@@ -39,6 +40,8 @@ user.user_permissions.add(
             "add_document",
             "change_document",
             "read_control",
+            "view_employee",
+            "view_equipment",
         ],
     )
 )
@@ -168,6 +171,12 @@ for doc in docs:
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_bytes(fixture_pdf)
 WorkDocument.objects.create(work=work, document=docs[1], purpose="material")
+p2_employee = Employee.objects.create(
+    full_name="П2 Синтетический",
+    personnel_number="P2-001",
+    organization=Organization.objects.first(),
+)
+p2_operation = OperationKind.objects.get(code="timesheet_operations")
 Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(
     json.dumps(
         {
@@ -178,6 +187,9 @@ Path(os.environ["EVIDENCE"], "browser-fixture.json").write_text(
             "operation": op.pk,
             "old": docs[0].pk,
             "latest": docs[-1].pk,
+            "p2_employee": p2_employee.pk,
+            "p2_direction": p2_operation.direction_id,
+            "p2_operation": p2_operation.pk,
         }
     )
 )

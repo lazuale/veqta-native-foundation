@@ -3,6 +3,13 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from catalogs.card_criteria import SUBJECT_CHOICES
+from catalogs.card_forms import (
+    clean_card,
+    configure_card,
+    configure_card_filters,
+    validate_affiliation_filters,
+)
 from catalogs.forms import (
     FilterForm,
     catalog_choices,
@@ -130,6 +137,7 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
             catalog_choices(self, name, model)
         classification_choices(self)
         context_choices(self)
+        configure_card(self, user)
         # Назначение изменяет отдельное действие, а не произвольный POST реквизитов.
         if self.instance.pk:
             self.fields.pop("assignee")
@@ -160,6 +168,7 @@ class WorkForm(ArchiveAwareForm, forms.ModelForm):
         data = super().clean()
         validate_context(self, data)
         validate_classification(self, data)
+        clean_card(self, data, completed=isinstance(self, CompletedWorkForm))
         return data
 
 
@@ -183,6 +192,8 @@ class CompletedWorkForm(WorkForm):
         super().__init__(*args, user=user, **kwargs)
         # Фиксируется собственная завершённая работа, а не назначение другого сотрудника.
         self.fields.pop("assignee")
+        self.fields.pop("due_date")
+        self.fields.pop("priority")
         configure_archive_choice(
             self,
             "result_documents",
@@ -374,7 +385,13 @@ def configure_inline_uploads(form, user, slots):
             form.files.get(f"{prefix}-file") is not None
             or any(
                 form.data.get(f"{prefix}-{name}")
-                for name in ("document_kind", "number", "document_date", "context_note")
+                for name in (
+                    "document_kind",
+                    "number",
+                    "document_date",
+                    "context_note",
+                    "address_subset",
+                )
             )
         )
         form.inline_uploads[slot] = ContextOriginalForm(
@@ -433,6 +450,17 @@ class WorkFilter(FilterForm):
     """Фильтры списка работ, включая вычисляемые ожидание и контроль."""
 
     context_model = Work
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        configure_card_filters(self, user)
+
+    def clean(self):
+        data = super().clean()
+        if getattr(self, "card_forbidden_filter", False):
+            raise ValidationError("Нет доступа к выбранному фильтру.")
+        validate_affiliation_filters(self, data)
+        return data
 
     q = forms.CharField(
         label="Поиск",
@@ -501,7 +529,7 @@ class WorkFilter(FilterForm):
 
 
 class ControlFilter(StyledForm, forms.Form):
-    """Три общих фильтра для счётчиков работ и ожидающих запросов."""
+    """Единые фильтры для счётчиков работ и ожидающих запросов."""
 
     direction = forms.ModelChoiceField(
         label="Направление",
@@ -509,6 +537,37 @@ class ControlFilter(StyledForm, forms.Form):
         required=False,
         empty_label="Все направления",
     )
+    operation_kind = forms.ModelChoiceField(
+        label="Вид операции",
+        queryset=OperationKind.objects.order_by("name"),
+        empty_label="Все операции",
+        required=False,
+    )
+    subject_code = forms.ChoiceField(
+        label="Предмет",
+        choices=[("", "Все предметы"), *SUBJECT_CHOICES],
+        required=False,
+    )
+
+    completed_from = forms.DateField(
+        label="Завершения с", required=False, widget=date_widget()
+    )
+    completed_to = forms.DateField(
+        label="Завершения по", required=False, widget=date_widget()
+    )
+
+    def clean(self):
+        data = super().clean()
+        direction, operation = data.get("direction"), data.get("operation_kind")
+        if direction and operation and operation.direction_id != direction.pk:
+            self.add_error("operation_kind", "Вид операции не относится к направлению.")
+        first, last = data.get("completed_from"), data.get("completed_to")
+        if bool(first) != bool(last) or (first and last and first > last):
+            self.add_error(
+                "completed_to", "Укажите корректные границы периода завершения."
+            )
+        return data
+
     organization = forms.ModelChoiceField(
         label="Организация",
         queryset=Organization.objects.order_by("name"),

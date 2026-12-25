@@ -4,6 +4,20 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
+from catalogs.card_criteria import Discrepancy, Origin, System
+from catalogs.card_fields import (
+    CardAddress,
+    CardPeriod,
+    CardSubject,
+    address_constraints,
+    choice_constraint,
+    discrepancy_constraint,
+    discrepancy_field,
+    mapping_constraints,
+    origin_constraint,
+    origin_field,
+    subject_constraints,
+)
 from catalogs.classification import category_name
 from catalogs.models import (
     Department,
@@ -76,10 +90,59 @@ class Document(models.Model):
         Department, blank=True, verbose_name="Подразделения"
     )
 
+    systems = models.CharField(
+        "Система", max_length=12, choices=System, null=True, blank=True
+    )
+    discrepancies = discrepancy_field()
+    systems_origin = models.CharField(
+        max_length=12, choices=Origin, null=True, blank=True
+    )
+    discrepancies_origin = models.CharField(
+        max_length=12, choices=Origin, null=True, blank=True
+    )
+    employees = models.ManyToManyField(
+        "catalogs.Employee",
+        through="DocumentEmployee",
+        related_name="documents",
+        blank=True,
+    )
+    equipments = models.ManyToManyField(
+        "catalogs.Equipment",
+        through="DocumentEquipment",
+        related_name="documents",
+        blank=True,
+    )
+
     class Meta:
         permissions = [("correct_archive", "Корректировать чужие архивные регистрации")]
         constraints = [
             period_constraint("document_period_pair"),
+            choice_constraint(
+                "systems", System.values, "document_systems_choice", nullable=True
+            ),
+            discrepancy_constraint("document_discrepancies_choice"),
+            choice_constraint(
+                "systems_origin",
+                Origin.values,
+                "document_systems_origin_choice",
+                nullable=True,
+            ),
+            choice_constraint(
+                "discrepancies_origin",
+                Origin.values,
+                "document_discrepancies_origin_choice",
+                nullable=True,
+            ),
+            models.CheckConstraint(
+                name="document_systems_origin_pair",
+                condition=Q(systems__isnull=True, systems_origin__isnull=True)
+                | Q(systems__isnull=False, systems_origin__isnull=False),
+            ),
+            models.CheckConstraint(
+                name="document_discrepancies_origin_pair",
+                condition=Q(discrepancies=[], discrepancies_origin__isnull=True)
+                | (~Q(discrepancies=[]) & Q(discrepancies_origin__isnull=False)),
+            ),
             models.CheckConstraint(
                 condition=Q(context_origin__in=ContextOrigin.values),
                 name="document_context_origin_choice",
@@ -113,6 +176,10 @@ class Document(models.Model):
             self.period_end,
             self.original_name,
         )
+
+    @property
+    def discrepancy_labels(self):
+        return [Discrepancy(code).label for code in self.discrepancies]
 
     @property
     def record_label(self):
@@ -152,4 +219,95 @@ class DocumentEntry(models.Model):
                 condition=Q(kind__in=DocumentKindOfEntry.values),
                 name="document_entry_kind_choice",
             ),
+        ]
+
+
+class DocumentSubject(CardSubject):
+    document = models.ForeignKey(
+        Document, on_delete=models.PROTECT, related_name="subjects"
+    )
+    origin = origin_field()
+
+    class Meta:
+        constraints = subject_constraints("document_subject", "document") + [
+            origin_constraint("document_subject")
+        ]
+        indexes = [
+            models.Index(fields=["code", "document"], name="document_subject_lookup")
+        ]
+
+
+class DocumentEmployee(CardAddress):
+    document = models.ForeignKey(
+        Document, on_delete=models.PROTECT, related_name="employee_links"
+    )
+    employee = models.ForeignKey(
+        "catalogs.Employee", on_delete=models.PROTECT, related_name="+"
+    )
+    origin = origin_field()
+
+    class Meta:
+        constraints = address_constraints(
+            "document_employee", "document", "employee"
+        ) + [origin_constraint("document_employee")]
+        indexes = [
+            models.Index(
+                fields=["employee", "document"], name="document_employee_lookup"
+            )
+        ]
+
+
+class DocumentEmployeeSubject(CardPeriod):
+    link = models.ForeignKey(
+        DocumentEmployee, on_delete=models.CASCADE, related_name="subject_links"
+    )
+    subject = models.ForeignKey(
+        DocumentSubject, on_delete=models.CASCADE, related_name="employee_links"
+    )
+    origin = origin_field()
+
+    class Meta:
+        constraints = mapping_constraints("document_employee_subject") + [
+            origin_constraint("document_employee_subject")
+        ]
+        indexes = [
+            models.Index(fields=["subject", "link"], name="doc_emp_subject_lookup")
+        ]
+
+
+class DocumentEquipment(CardAddress):
+    document = models.ForeignKey(
+        Document, on_delete=models.PROTECT, related_name="equipment_links"
+    )
+    equipment = models.ForeignKey(
+        "catalogs.Equipment", on_delete=models.PROTECT, related_name="+"
+    )
+    origin = origin_field()
+
+    class Meta:
+        constraints = address_constraints(
+            "document_equipment", "document", "equipment"
+        ) + [origin_constraint("document_equipment")]
+        indexes = [
+            models.Index(
+                fields=["equipment", "document"], name="document_equipment_lookup"
+            )
+        ]
+
+
+class DocumentEquipmentSubject(CardPeriod):
+    link = models.ForeignKey(
+        DocumentEquipment, on_delete=models.CASCADE, related_name="subject_links"
+    )
+    subject = models.ForeignKey(
+        DocumentSubject, on_delete=models.CASCADE, related_name="equipment_links"
+    )
+    origin = origin_field()
+
+    class Meta:
+        constraints = mapping_constraints("document_equipment_subject") + [
+            origin_constraint("document_equipment_subject")
+        ]
+        indexes = [
+            models.Index(fields=["subject", "link"], name="doc_eq_subject_lookup")
         ]

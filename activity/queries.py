@@ -6,6 +6,7 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Value
 from django.db.models.functions import Coalesce, Concat, TruncDate
 from django.utils import timezone
 
+from catalogs.card_queries import address_match, historical_address, related_address
 from catalogs.scope import descendants
 from documents.access import can_read_document
 from documents.queries import document_match_ids
@@ -16,9 +17,12 @@ from .models import (
     RequestStatus,
     Work,
     WorkDocument,
+    WorkEmployee,
     WorkEntry,
+    WorkEquipment,
     WorkKind,
     WorkStatus,
+    WorkSubject,
 )
 
 
@@ -112,9 +116,49 @@ def work_filters(qs, data, user):
                 data["department"].pk, exact=data.get("department_exact", False)
             )
         )
-    if data.get("period_start"):
+    subject = data.get("subject_code")
+    addressed = False
+    for target, model in (("employee", WorkEmployee), ("equipment", WorkEquipment)):
+        if data.get(target + "_id"):
+            addressed = True
+            mode = data.get("address_mode")
+            kwargs = {
+                "object_id": data[target + "_id"],
+                "subject": subject,
+                "start": data.get("period_start"),
+                "end": data.get("period_end"),
+                "organization": getattr(data.get("address_organization"), "pk", None),
+                "department": getattr(data.get("address_department"), "pk", None),
+            }
+            if mode == "historical":
+                qs = qs.filter(historical_address(WorkEntry, "work", target, **kwargs))
+            else:
+                matcher = related_address if mode == "related" else address_match
+                qs = qs.filter(
+                    matcher(model, "work", target, confirmed=False, **kwargs)
+                )
+                if mode == "related" and subject:
+                    qs = qs.filter(
+                        Exists(
+                            WorkSubject.objects.filter(
+                                work_id=OuterRef("pk"), code=subject
+                            )
+                        )
+                    )
+    if subject and not addressed:
+        qs = qs.filter(
+            Exists(WorkSubject.objects.filter(work_id=OuterRef("pk"), code=subject))
+        )
+    if data.get("systems"):
+        values = [data["systems"], "both"] if data["systems"] != "both" else ["both"]
+        qs = qs.filter(systems__in=values)
+    if data.get("discrepancy"):
+        qs = qs.filter(discrepancies__contains=[data["discrepancy"]])
+    if data.get("action"):
+        qs = qs.filter(action=data["action"])
+    if not addressed and data.get("period_start"):
         qs = qs.filter(period_end__gte=data["period_start"])
-    if data.get("period_end"):
+    if not addressed and data.get("period_end"):
         qs = qs.filter(period_start__lte=data["period_end"])
     pending = Request.objects.filter(
         work_id=OuterRef("pk"), status=RequestStatus.PENDING
@@ -193,16 +237,29 @@ def control_data(filters, now, selected):
     base = Work.objects.all()
     params = {}
     if filters is not None:
-        for field in ("direction", "organization", "assignee"):
+        for field in ("direction", "operation_kind", "organization"):
             value = filters.get(field)
             if value:
                 base = base.filter(
                     **{"organizations" if field == "organization" else field: value}
                 )
                 params[field] = value.pk
+        if filters.get("subject_code"):
+            code = filters["subject_code"]
+            base = base.filter(
+                Exists(WorkSubject.objects.filter(work_id=OuterRef("pk"), code=code))
+            )
+            params["subject_code"] = code
     else:
         base = base.none()
     base = base.distinct()
+    completion_rows = []
+    if filters is not None:
+        if filters.get("completed_from") and filters.get("completed_to"):
+            completion_rows = completion_responsibility(base, filters)
+        if filters.get("assignee"):
+            base = base.filter(assignee=filters["assignee"])
+            params["assignee"] = filters["assignee"].pk
     opened = base.filter(status=WorkStatus.OPEN)
     pending = Request.objects.filter(status=RequestStatus.PENDING, work__in=opened)
 
@@ -249,6 +306,7 @@ def control_data(filters, now, selected):
     )
     return {
         "params": params,
+        "completion_rows": completion_rows,
         "work_counts": work_counts,
         "request_counts": request_counts,
         "control_date": today,
@@ -257,3 +315,56 @@ def control_data(filters, now, selected):
         "trend_rows": trend,
         "requests": request_qs.order_by("due_date", "pk"),
     }
+
+
+def completion_responsibility(base, filters):
+    """Unique work per historical responsible; unknown P1 is not the actor."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Case, CharField, When
+    from django.db.models.fields.json import KeyTextTransform
+
+    zone = timezone.get_current_timezone()
+    start = datetime.combine(filters["completed_from"], time.min, tzinfo=zone)
+    end = datetime.combine(
+        filters["completed_to"] + timedelta(days=1), time.min, tzinfo=zone
+    )
+    facts = WorkEntry.objects.filter(
+        work__in=base,
+        kind=WorkKind.COMPLETED,
+        recorded_at__gte=start,
+        recorded_at__lt=end,
+    ).annotate(
+        responsible=Case(
+            When(
+                changes__has_key="assignee_at",
+                then=Coalesce(
+                    KeyTextTransform.from_lookup("changes__assignee_at__after"),
+                    Value("unassigned"),
+                ),
+            ),
+            default=Value("unknown"),
+            output_field=CharField(),
+        )
+    )
+    if filters.get("assignee"):
+        facts = facts.filter(responsible=str(filters["assignee"].pk))
+    groups = list(
+        facts.order_by()
+        .values("responsible")
+        .annotate(
+            works=Count("work_id", distinct=True),
+            events=Count("pk"),
+        )
+    )
+    ids = {int(row["responsible"]) for row in groups if row["responsible"].isdigit()}
+    labels = {
+        str(pk): label
+        for pk, label in get_user_model()
+        .objects.filter(pk__in=ids)
+        .values_list("pk", "username")
+    }
+    labels["unassigned"] = "Не назначен при завершении"
+    return [
+        {**row, "name": labels.get(row["responsible"], "Неизвестный ответственный")}
+        for row in groups
+    ]

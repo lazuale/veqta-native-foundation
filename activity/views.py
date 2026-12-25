@@ -52,6 +52,23 @@ class WorkPaginator(Paginator):
         return self.object_list.order_by().values("pk").distinct().count()
 
 
+def prepare_card_detail(card, request, back):
+    from django.db.models import prefetch_related_objects
+
+    prefetch_related_objects([card], "subjects")
+    pages = {}
+    for name in ("employee", "equipment"):
+        if request.user.has_perm("catalogs.view_" + name):
+            rows = (
+                getattr(card, name + "_links")
+                .order_by(name + "_id")
+                .select_related(name, "organization_at", "department_at")
+                .prefetch_related("subject_links__subject")
+            )
+            pages[name + "_page"] = section_page(request, rows, name + "_page", back)
+    return pages
+
+
 @login_required
 @require_GET
 @vary_on_headers("HX-Request", "HX-History-Restore-Request")
@@ -67,7 +84,7 @@ def work_list(request):
         data["focus"] = ""
     if data.get("focus") == "unassigned":
         data["scope"] = "all"
-    form = WorkFilter(data)
+    form = WorkFilter(data, user=request.user)
     today = timezone.localdate()
     now = timezone.now()
     qs = work_queryset()
@@ -140,12 +157,13 @@ def work_detail(request, pk):
     )
     back = safe_list_return(request, "activity:work_list")
     history = section_page(request, entries, "page", back)
-    change_lines(history, show_docs=show_docs)
+    change_lines(history, show_docs=show_docs, user=request.user)
     if show_docs:
         fact_document_pages(request, history, back)
     attachments = attachment_page(request, work, back) if show_docs else None
     context = {
         "work": work,
+        **prepare_card_detail(work, request, back),
         "card_partial": hx_target(request) == "work-card",
         "result": result,
         "show_docs": show_docs,
@@ -211,7 +229,7 @@ def document_detail(request, pk):
         else ()
     )
     history = section_page(request, doc.entries.select_related("actor"), "page", back)
-    change_lines(history)
+    change_lines(history, user=request.user)
     return render(
         request,
         "activity/document_card.html"
@@ -219,6 +237,7 @@ def document_detail(request, pk):
         else "activity/document_detail.html",
         {
             "document": doc,
+            **prepare_card_detail(doc, request, back),
             "can_correct": can_correct_document(request.user, doc),
             "back": back,
             "works": works,

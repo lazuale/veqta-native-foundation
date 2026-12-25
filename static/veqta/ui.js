@@ -54,6 +54,7 @@
       if (select.hasAttribute(attr)) select.tomselect.focus_node.setAttribute(attr, select.getAttribute(attr));
     }
   }
+  document.addEventListener("veqta:enhance-select", event => enhanceSelect(event.detail));
   function destroySelects(root) {
     if (!root) return;
     // Освобождаем все экземпляры Tom Select, включая удалённый подбор.
