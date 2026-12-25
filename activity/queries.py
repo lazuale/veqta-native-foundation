@@ -3,7 +3,7 @@
 from datetime import datetime, time, timedelta
 
 from django.db.models import Count, Exists, F, OuterRef, Q, Value
-from django.db.models.functions import Concat, TruncDate
+from django.db.models.functions import Coalesce, Concat, TruncDate
 from django.utils import timezone
 
 from catalogs.scope import descendants
@@ -73,13 +73,16 @@ def work_search(qs, term, include_documents):
     history = WorkEntry.objects.filter(work_id=OuterRef("pk"), text__icontains=term)
     qs = qs.alias(heading=Concat("operation_kind__name", Value(" "), "direction__name"))
     qs = qs.annotate(
-        direct_match=number_match
-        | Q(heading__icontains=term)
-        | Q(direction__name__icontains=term)
-        | Q(operation_kind__name__icontains=term)
-        | Q(description__icontains=term)
-        | Q(Exists(organizations))
-        | Q(Exists(departments)),
+        direct_match=Coalesce(
+            number_match
+            | Q(heading__icontains=term)
+            | Q(direction__name__icontains=term)
+            | Q(operation_kind__name__icontains=term)
+            | Q(description__icontains=term)
+            | Q(Exists(organizations))
+            | Q(Exists(departments)),
+            Value(False),
+        ),
         history_match=Exists(history),
     )
     matches = Q(direct_match=True) | Q(history_match=True)
