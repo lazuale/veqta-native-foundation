@@ -31,9 +31,7 @@ def search_employees(qs, query):
         match = Q()
         for order in orders:
             match |= Q(lookup_name__regex=name_pattern(order))
-        ordered = Q(
-            lookup_name__regex=r"^\s*" + r"\S*\s+".join(map(re.escape, tokens))
-        )
+        ordered = Q(lookup_name__regex=r"^\s*" + r"\S*\s+".join(map(re.escape, tokens)))
         ranks = [When(ordered, then=Value(2))]
     number = query.strip()
     number_match = Q(personnel_number__icontains=number)
@@ -64,7 +62,9 @@ def search_equipment(qs, query):
     number = query.strip()
     return (
         qs.filter(
-            name_match | Q(gov_number__icontains=number) | Q(inv_number__icontains=number)
+            name_match
+            | Q(gov_number__icontains=number)
+            | Q(inv_number__icontains=number)
         )
         .alias(
             lookup_rank=Case(

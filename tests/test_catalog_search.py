@@ -64,7 +64,9 @@ class SharedCatalogSearchTests(TestCase):
                 ),
             ]
         )
-        cls.req = WorkwearRequest.objects.create(organization=cls.org, created_by=cls.user)
+        cls.req = WorkwearRequest.objects.create(
+            organization=cls.org, created_by=cls.user
+        )
 
     def test_surname_before_limit_and_cross_module_scope(self):
         expected = [person.pk for person in self.people[45:49]]
@@ -73,7 +75,9 @@ class SharedCatalogSearchTests(TestCase):
             list(search_employees(qs, "ИВАНОВ")[:40].values_list("pk", flat=True)),
             expected,
         )
-        self.assertEqual([person.pk for person in wear_search(self.req, "Иванов")], expected)
+        self.assertEqual(
+            [person.pk for person in wear_search(self.req, "Иванов")], expected
+        )
         request = RequestFactory().get("/")
         request.user = self.user
         result, duplicates = admin.site.get_model_admin(Employee).get_search_results(
@@ -92,7 +96,9 @@ class SharedCatalogSearchTests(TestCase):
         self.assertEqual([row["id"] for row in historical], [self.people[50].pk])
         self.assertIn("Неактивен", historical[0]["detail"])
         self.assertEqual(
-            self.client.get("/catalogs/card-options/employees/", {"q": "AV06"}).json()["results"],
+            self.client.get("/catalogs/card-options/employees/", {"q": "AV06"}).json()[
+                "results"
+            ],
             [],
         )
 
@@ -115,12 +121,16 @@ class SharedCatalogSearchTests(TestCase):
 
     def test_equipment_and_named_catalogs(self):
         first = Equipment.objects.create(
-            name="Погрузчик", gov_number="А123ВС",
-            organization=self.org, department=self.department,
+            name="Погрузчик",
+            gov_number="А123ВС",
+            organization=self.org,
+            department=self.department,
         )
         Equipment.objects.create(
-            name="Погрузчик А123ВС", gov_number="Б987",
-            organization=self.org, department=self.department,
+            name="Погрузчик А123ВС",
+            gov_number="Б987",
+            organization=self.org,
+            department=self.department,
         )
         qs = Equipment.objects.all()
         self.assertEqual(search_equipment(qs, "а123вс").first(), first)
@@ -130,5 +140,6 @@ class SharedCatalogSearchTests(TestCase):
             self.department,
         )
         self.assertEqual(
-            search_named(Department.objects.all(), "").count(), Department.objects.count()
+            search_named(Department.objects.all(), "").count(),
+            Department.objects.count(),
         )

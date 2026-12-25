@@ -56,7 +56,9 @@ class AccountAdmin(UserAdmin):
     def get_search_results(self, request, queryset, search_term):
         return (
             search_named(
-                queryset, search_term, ("username", "last_name", "first_name"),
+                queryset,
+                search_term,
+                ("username", "last_name", "first_name"),
                 order="username",
             ),
             False,
