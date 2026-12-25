@@ -12,10 +12,13 @@ async function choose(page, select, value, query) {
   const wrapper = page.locator(select + " + .ts-wrapper");
   // A populated multi-select can have a chip in the centre; the native
   // Tom Select dropdown arrow is the stable target for opening it again.
+  // Revealing an optional object field focuses Tom Select and may already open it.
   const control = wrapper.locator(".ts-control");
-  const bounds = await control.boundingBox();
-  assert.ok(bounds && bounds.width > 32);
-  await control.click({position:{x:bounds.width-16,y:bounds.height/2}});
+  if (!await wrapper.locator(".ts-dropdown").isVisible()) {
+    const bounds = await control.boundingBox();
+    assert.ok(bounds && bounds.width > 32);
+    await control.click({position:{x:bounds.width-16,y:bounds.height/2}});
+  }
   if (query) await wrapper.locator(".dropdown-input").fill(query);
   await wrapper.locator('.ts-dropdown [data-selectable][data-value="' + value + '"]').click();
   // Multi-select deliberately remains open; leave it before the next field.
