@@ -431,6 +431,10 @@
   }
   function registryFailed(ctx) {
     if (!registry(ctx?.target)) return false;
+    // HTMX 4 can update history even when the response has swap:none.
+    ctx.swap = "none";
+    ctx.push = "false";
+    ctx.replace = "false";
     const location = document.querySelector("#messages");
     if (!location) return false;
     location.querySelector("[data-registry-error]")?.remove();

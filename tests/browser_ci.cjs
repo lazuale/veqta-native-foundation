@@ -346,6 +346,7 @@ async function main() {
     // F05: failed registry GET leaves the previous list and typed query intact.
     await go("/documents/");
     const previousRows = await page.locator("#document-results tbody").innerText();
+    const previousUrl = page.url();
     const registryFailure = /\/documents\/\?[^#]*q=F05-transport-failure/;
     const rejectRegistry = route => route.fulfill({status:503, contentType:"text/html", body:"Unavailable"});
     await page.route(registryFailure, rejectRegistry);
@@ -353,6 +354,8 @@ async function main() {
     await page.locator("[data-registry-error]").waitFor();
     assert.equal(await page.locator("#document-results tbody").innerText(), previousRows);
     assert.equal(await page.locator("#id_q").inputValue(), "F05-transport-failure");
+    await page.waitForFunction(() => !document.querySelector("#document-results-loading")?.classList.contains("htmx-request"));
+    assert.equal(page.url(), previousUrl);
     await page.unroute(registryFailure, rejectRegistry);
     await page.locator("#id_q").fill("CI-000");
     await page.waitForFunction(() => !document.querySelector("[data-registry-error]") && document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody")?.textContent.includes("CI-000"));
