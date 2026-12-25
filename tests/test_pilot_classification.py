@@ -10,7 +10,8 @@ from django.db import connection
 from django.test import TestCase, override_settings
 
 from activity.forms import WorkForm
-from activity.models import Work, WorkDocument, WorkEntry
+from activity.models import Work, WorkDocument, WorkEntry, WorkKind
+from activity.queries import work_search
 from catalogs.models import Direction, DocumentKind, OperationKind
 from documents.forms import DocumentFilter, DocumentForm
 from documents.models import ContextOrigin, Document
@@ -186,3 +187,33 @@ class PilotClassificationTests(TestCase):
         self.assertEqual(list(archive_queryset(form.cleaned_data)), [independent])
         invalid = DocumentFilter({"direction": root.pk, "operation_kind": child.pk})
         self.assertFalse(invalid.is_valid())
+
+    def test_search_operation_snapshot_through_two_independent_link_paths(self):
+        root = Direction.objects.get(code="incidents")
+        other = Direction.objects.get(code="pl_fuel")
+        operation = OperationKind.objects.get(code="routes_norms")
+        work = Work.objects.create(direction=root, creator=self.user)
+        document = Document.objects.create(
+            direction=other,
+            operation_kind=operation,
+            document_kind=self.kind,
+            registrar=self.user,
+            original_name="snapshot.txt",
+            file="synthetic/snapshot.txt",
+            sha256="0" * 64,
+            size_bytes=1,
+        )
+        for purpose in ("basis", "material"):
+            WorkDocument.objects.create(work=work, document=document, purpose=purpose)
+        entry = WorkEntry.objects.create(work=work, actor=self.user, kind=WorkKind.NOTE)
+        entry.documents.add(document)
+        term = operation.name
+        self.assertEqual(
+            list(
+                work_search(Work.objects.all(), term, True).values_list(
+                    "pk", "direct_match", "history_match", "document_match"
+                )
+            ),
+            [(work.pk, False, False, True)],
+        )
+        self.assertFalse(work_search(Work.objects.all(), term, False).exists())
