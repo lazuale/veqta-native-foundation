@@ -19,6 +19,22 @@ def search_employees(qs, query):
     if not term:
         return qs
     tokens = term.split()
+    number = query.strip()
+    # A single token containing a digit is a personnel identifier, not a surname.
+    # Keep the number lookup independent of FIO regex evaluation and ranking.
+    if len(tokens) == 1 and any(char.isdigit() for char in number):
+        return (
+            qs.filter(personnel_number__icontains=number)
+            .alias(
+                lookup_rank=Case(
+                    When(personnel_number__iexact=number, then=Value(0)),
+                    When(personnel_number__istartswith=number, then=Value(1)),
+                    default=Value(2),
+                    output_field=IntegerField(),
+                )
+            )
+            .order_by("lookup_rank", "full_name", "pk")
+        )
     qs = qs.alias(lookup_name=normalized_field("full_name"))
     surname = r"^\s*" + re.escape(tokens[0])
     if len(tokens) == 1:
@@ -33,7 +49,6 @@ def search_employees(qs, query):
             match |= Q(lookup_name__regex=name_pattern(order))
         ordered = Q(lookup_name__regex=r"^\s*" + r"\S*\s+".join(map(re.escape, tokens)))
         ranks = [When(ordered, then=Value(2))]
-    number = query.strip()
     number_match = Q(personnel_number__icontains=number)
     return (
         qs.filter(match | number_match)

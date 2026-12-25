@@ -114,6 +114,10 @@ class SharedCatalogSearchTests(TestCase):
         ):
             with self.subTest(query=query):
                 self.assertEqual(list(search_employees(qs, query)), [person])
+        # Single-token numeric identifiers do not execute surname matching.
+        self.assertEqual(list(search_employees(qs, "D01")), [self.people[1]])
+        self.assertEqual(list(search_employees(qs, "Абатов01")), [])
+        self.assertNotIn("~", search_employees(qs, "AV0").query.sql_with_params()[0])
         for query in ("Иванович", ".*", "[", "неизвестно"):
             with self.subTest(query=query):
                 self.assertFalse(search_employees(qs, query).exists())
