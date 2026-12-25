@@ -166,8 +166,8 @@ def control_charts(base, opened, today):
         opened.order_by()
         .values("direction_id", name=F("direction__name"))
         .annotate(
-            opened=Count("pk", distinct=True),
-            overdue=Count("pk", filter=Q(due_date__lt=today), distinct=True),
+            opened=Count("pk"),
+            overdue=Count("pk", filter=Q(due_date__lt=today)),
         )
         .order_by("-opened", "direction_id")
     )
@@ -180,7 +180,7 @@ def control_charts(base, opened, today):
         .order_by()
         .annotate(day=TruncDate("created_at", tzinfo=zone))
         .values("day")
-        .annotate(total=Count("pk", distinct=True))
+        .annotate(total=Count("pk"))
         .values_list("day", "total")
     )
     # Завершения — записанные факты, включая повторные после возобновления.
@@ -249,12 +249,14 @@ def control_data(filters, now, selected):
 
     # Две независимые агрегации: запросы не умножают количество работ.
     is_open = Q(status=WorkStatus.OPEN)
-    waiting = Exists(
-        Request.objects.filter(work_id=OuterRef("pk"), status=RequestStatus.PENDING)
+    waiting_ids = (
+        Request.objects.filter(status=RequestStatus.PENDING)
+        .order_by()
+        .values("work_id")
     )
-    work_counts = base.annotate(awaiting=waiting).aggregate(
+    work_counts = base.aggregate(
         opened=Count("pk", filter=is_open),
-        waiting=Count("pk", filter=is_open & Q(awaiting=True)),
+        waiting=Count("pk", filter=is_open & Q(pk__in=waiting_ids)),
         unassigned=Count("pk", filter=is_open & Q(assignee__isnull=True)),
         overdue=Count("pk", filter=is_open & Q(due_date__lt=today)),
         today=Count("pk", filter=is_open & Q(due_date=today)),
