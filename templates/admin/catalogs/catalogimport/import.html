@@ -16,18 +16,19 @@
     {% endfor %}
   </fieldset>
   <div class="catalog-import-actions">
-    <input id="import-preview" type="submit" value="Проверить комплект">
+    <input id="import-preview" type="submit" formnovalidate value="Проверить комплект">
   </div>
   <div id="import-result" aria-live="polite">
     {{ form.non_field_errors }}
     {% for field in form %}{% if field.errors %}<p>{{ field.label }}: {{ field.errors }}</p>{% endif %}{% endfor %}
     {% if report %}
+      <h2>Результат проверки — данные не изменены</h2>
+      {% include "admin/catalogs/catalogimport/report.html" %}
+      <p>Отсутствующие записи 1С будут деактивированы без удаления. Подтверждение действует 15 минут.</p>
       <div class="catalog-import-actions catalog-import-confirm">
-        <h2>Результат проверки — данные не изменены</h2>
+        <label><input type="checkbox" name="complete_snapshot" value="yes" required> Подтверждаю, что это полная выгрузка 1С, а не выборка.</label>
         <button class="button default" type="submit" name="apply" value="{{ token }}">Принять комплект</button>
       </div>
-      {% include "admin/catalogs/catalogimport/report.html" %}
-      <p>Отсутствующие записи сохраняются. Подтверждение действует 15 минут.</p>
       <noscript><p>Для подтверждения повторно выберите те же четыре файла.</p></noscript>
     {% endif %}
   </div>

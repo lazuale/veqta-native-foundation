@@ -40,3 +40,10 @@
   .catalog-import-fields .form-row { grid-template-columns: 195px minmax(0, 1fr); }
   .catalog-import-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.catalog-delta summary { cursor: pointer; padding: 10px; font-weight: 600; }
+.catalog-delta-scroll { overflow: auto; max-height: 440px; }
+.catalog-delta table th, .catalog-delta table td { text-align: left; vertical-align: top; white-space: normal; }
+.catalog-delta th small, .catalog-delta td small { display: block; margin-top: 4px; color: var(--body-quiet-color); overflow-wrap: anywhere; }
+.catalog-delta thead th { position: sticky; top: 0; }
+.catalog-import-confirm label { white-space: normal; }

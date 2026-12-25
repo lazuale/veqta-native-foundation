@@ -12,7 +12,14 @@ from django.urls import path
 from django.utils import timezone
 
 from .admin_filters import ActiveFilter, RelatedFilter, SimpleFilter, ValueFilter
-from .imports import FILES, MAX_FILE_BYTES, accept, lock_catalogs, parse_files
+from .imports import (
+    FILES,
+    MAX_FILE_BYTES,
+    accept,
+    confirmation_digest,
+    lock_catalogs,
+    parse_files,
+)
 from .models import (
     CatalogImport,
     Department,
@@ -81,11 +88,12 @@ class OrganizationForm(forms.ModelForm):
 
 class SourceAdmin(CatalogAdmin):
     def get_readonly_fields(self, request, obj=None):
-        return (
-            ("last_seen_import", "external_id")
-            if obj and obj.external_id
-            else ("last_seen_import",)
-        )
+        fields = ["last_seen_import"]
+        if obj and obj.external_id:
+            fields.append("external_id")
+        if obj and obj.last_seen_import_id:
+            fields.append("is_active")
+        return fields
 
 
 class OrganizationScopeFilter(admin.SimpleListFilter):
@@ -242,7 +250,7 @@ class EquipmentAdmin(SourceAdmin):
     def get_readonly_fields(self, request, obj=None):
         fields = super().get_readonly_fields(request, obj)
         if obj and obj.last_seen_import_id:
-            return (*fields, "organization", "department", "is_active")
+            return (*fields, "organization", "department")
         return fields
 
 
@@ -295,6 +303,8 @@ class EmployeeAdmin(LockedCatalogAdmin):
             fields.append("organization")
             if obj.employee_guid:
                 fields.append("employee_guid")
+            if obj.last_seen_import_id:
+                fields.append("is_active")
         return fields
 
 
@@ -324,7 +334,15 @@ REPORT_LABELS = {
 }
 
 
-def report_rows(report):
+DETAIL_LABELS = {
+    "new": "Добавлены",
+    "missing": "Выпали / деактивируются по отсутствию",
+    "restored": "Возвращены / активированы",
+    "changed": "Изменены",
+}
+
+
+def report_rows(report, *, include_details=True):
     return [
         {
             "label": label,
@@ -335,8 +353,22 @@ def report_rows(report):
             ),
             "stats": {
                 field: report[key].get(field)
-                for field in ("new", "changed", "unchanged", "missing")
+                for field in (
+                    "new",
+                    "changed",
+                    "unchanged",
+                    "missing",
+                    "dropped",
+                    "activated",
+                    "deactivated",
+                )
             },
+            "groups": [
+                {"label": title, "rows": records}
+                for group, title in DETAIL_LABELS.items()
+                if include_details
+                and (records := report.get("details", {}).get(key, {}).get(group))
+            ],
         }
         for key, label in REPORT_LABELS.items()
         if key in report
@@ -374,7 +406,9 @@ class CatalogImportAdmin(admin.ModelAdmin):
             {
                 **(extra_context or {}),
                 "report": report,
-                "report_rows": report_rows(report),
+                "report_rows": report_rows(
+                    report, include_details=self.can_import(request)
+                ),
                 "hashes": obj.manifest.get("sha256", {}) if obj else {},
             },
         )
@@ -427,6 +461,8 @@ class CatalogImportAdmin(admin.ModelAdmin):
                     package["hashes"],
                 ]
                 if request.POST.get("apply"):
+                    if request.POST.get("complete_snapshot") != "yes":
+                        raise ValidationError("Подтвердите полноту выгрузки 1С.")
                     payload = signing.loads(
                         request.POST["apply"], salt="catalog-import", max_age=900
                     )
@@ -442,7 +478,10 @@ class CatalogImportAdmin(admin.ModelAdmin):
                     self.message_user(request, "Справочники приняты.", messages.SUCCESS)
                     return redirect("admin:catalogs_catalogimport_changelist")
                 report = accept(package, source_date)
-                token = signing.dumps([identity, report], salt="catalog-import")
+                token = signing.dumps(
+                    [identity, confirmation_digest(package, source_date, report)],
+                    salt="catalog-import",
+                )
             except (
                 ValidationError,
                 OSError,

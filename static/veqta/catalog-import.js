@@ -5,7 +5,8 @@
   const result = document.getElementById("import-result");
   if (!form || !preview || !result) return;
   let generation = 0;
-  form.addEventListener("change", () => {
+  form.addEventListener("change", event => {
+    if (!event.target.closest(".catalog-import-fields")) return;
     generation++;
     result.replaceChildren();
   });
