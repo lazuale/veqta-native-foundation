@@ -66,8 +66,9 @@ def main():
                     ]
                 )
         people = list(
-            Employee.objects.filter(personnel_number__startswith="LOAD")
-            .order_by("pk")[:100]
+            Employee.objects.filter(personnel_number__startswith="LOAD").order_by("pk")[
+                :100
+            ]
         )
         assert len(people) == 100
         operation = OperationKind.objects.get(code="timesheet_operations")
@@ -180,8 +181,9 @@ def main():
             ]
         )
     people = list(
-        Employee.objects.filter(personnel_number__startswith="LOAD")
-        .order_by("pk")[:100]
+        Employee.objects.filter(personnel_number__startswith="LOAD").order_by("pk")[
+            :100
+        ]
     )
     for person, count in ((people[0], 3), (people[-1], 1)):
         for mode in ("exact", "historical"):
