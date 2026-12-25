@@ -1,6 +1,6 @@
 {% if section.object_list %}
 <div class="mt-2" id="{{ section_id }}">
-  <div class="small">{{ label }}</div>
+  <div class="small text-body-secondary">{{ label }}</div>
   {% for link in section %}
     <div class="border-bottom py-1">
       {% if link.employee_id %}{{ link.employee }}{% else %}{{ link.equipment }}{% endif %}{% if link.origin == "context" %} · контекст{% endif %}

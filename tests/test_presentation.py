@@ -4,7 +4,10 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 
+from django.contrib import messages
+from django.contrib.messages.storage.base import Message
 from django.core.files.base import ContentFile
+from django.template.loader import render_to_string
 
 from activity.naming import work_name
 from shared.presentation import work_count_label
@@ -83,3 +86,45 @@ class PresentationTests(TestCase):
             asset = Path(storage.path(name))
             self.assertEqual(asset.stat().st_mode & 0o777, 0o644)
             self.assertEqual(asset.parent.stat().st_mode & 0o777, 0o755)
+
+
+class VisualPatternsTests(TestCase):
+    def test_work_status_palette_and_waiting_text(self):
+        for status, waiting, detailed, label, tone, expected in (
+            ("open", False, False, "Открыта", "primary", "Открыта"),
+            ("open", True, False, "Открыта", "warning", "Ожидает ответ"),
+            (
+                "open",
+                True,
+                True,
+                "Открыта",
+                "warning",
+                "Открыта · Ожидает ответ",
+            ),
+            ("completed", True, False, "Завершена", "success", "Завершена"),
+            ("cancelled", False, False, "Отменена", "secondary", "Отменена"),
+        ):
+            with self.subTest(status=status, waiting=waiting, detailed=detailed):
+                work = SimpleNamespace(status=status, get_status_display=label)
+                html = render_to_string(
+                    "activity/work_status.html",
+                    {"work": work, "waiting": waiting, "detailed": detailed},
+                )
+                self.assertIn(f"text-{tone}-emphasis bg-{tone}-subtle", html)
+                self.assertIn(f">{expected}</span>", html)
+
+    def test_message_severity_is_independent_of_extra_tags(self):
+        for level, tone, role in (
+            (messages.DEBUG, "info", "status"),
+            (messages.INFO, "info", "status"),
+            (messages.SUCCESS, "success", "status"),
+            (messages.WARNING, "warning", "alert"),
+            (messages.ERROR, "danger", "alert"),
+        ):
+            with self.subTest(level=level):
+                html = render_to_string(
+                    "components/messages.html",
+                    {"messages": [Message(level, "Проверка", extra_tags="ui")]},
+                )
+                self.assertIn(f"alert-{tone}", html)
+                self.assertIn(f'role="{role}"', html)

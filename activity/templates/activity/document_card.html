@@ -12,19 +12,19 @@
       <div class="card-body">
         <div class="text-break row g-3 mb-3">
           <div class="col-6">
-            <div class="small">
+            <div class="small text-body-secondary">
               Зарегистрировал
             </div>
             {{ document.registrar.get_full_name|default:document.registrar.username }} · {{ document.registered_at|date:"d.m.Y H:i" }}
           </div>
           <div class="col-6">
-            <div class="small">
+            <div class="small text-body-secondary">
               Направление
             </div>
             {{ document.category_label }}
           </div>
           <div class="col-6">
-            <div class="small">
+            <div class="small text-body-secondary">
               Организации
             </div>
             {% for x in document.organizations.all %}
@@ -36,7 +36,7 @@
             {% endfor %}
           </div>
           <div class="col-6">
-            <div class="small">
+            <div class="small text-body-secondary">
               Подразделения
             </div>
             {% for x in document.departments.all %}

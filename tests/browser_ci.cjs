@@ -97,6 +97,24 @@ async function main() {
       }
     };
 
+    const checkBadgeContrast = async (badge, tone) => {
+      assert.ok(await badge.count() > 0, "Missing status badge: " + tone);
+      const ratio = await badge.first().evaluate(element => {
+        const style = getComputedStyle(element);
+        const luminance = color => {
+          const rgb = color.match(/[\d.]+/g).slice(0, 3).map(Number);
+          const linear = rgb.map(value => {
+            const c = value / 255;
+            return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+          });
+          return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2];
+        };
+        const colors = [luminance(style.color), luminance(style.backgroundColor)];
+        return (Math.max(...colors) + .05) / (Math.min(...colors) + .05);
+      });
+      assert.ok(ratio >= 4.5, `Status contrast ${tone}: ${ratio}`);
+    };
+
     for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       for (const [name,url] of [["works","/works/?scope=all"],["documents","/documents/"],["card",`/works/${seed.work}/`],
@@ -112,12 +130,20 @@ async function main() {
         });
         assert.ok(chrome.mainTop >= chrome.navBottom - 1 && chrome.mainWidth >= width * .85, `${name} ${width}: ${JSON.stringify(chrome)}`);
         if (name === "control") await checkCharts();
-        if (name === "works") assert.equal(await page.evaluate(() => typeof window.Chart), "undefined");
+        if (name === "works") {
+          assert.equal(await page.evaluate(() => typeof window.Chart), "undefined");
+          const open = page.locator(".registry-table .badge.bg-primary-subtle").filter({hasText:/^Открыта$/});
+          const waiting = page.locator(".registry-table .badge.bg-warning-subtle").filter({hasText:/^Ожидает ответ$/});
+          await checkBadgeContrast(open, "open");
+          await checkBadgeContrast(waiting, "waiting");
+        }
         if (name === "card") {
           assert.ok(await page.getByText("Работа № "+seed.work,{exact:true}).isVisible());
           assert.ok(await page.getByRole("heading", {name: "Ожидаемые ответы"}).isVisible());
           assert.ok(await page.getByRole("heading", {name: "Хронология"}).isVisible());
           assert.ok(await page.getByRole("link", {name: "Записать действие"}).isVisible());
+          await checkBadgeContrast(page.locator("#work-card .page-heading .badge.bg-warning-subtle"), "card waiting");
+
         }
         if (name === "document-card") {
           assert.ok(await page.getByText("Документ № "+seed.latest,{exact:true}).isVisible());
@@ -158,6 +184,10 @@ async function main() {
         assert.ok(Math.abs(layout.edge-layout.card) <= 1, name + " card " + JSON.stringify(layout));
         if (name === "picker") assert.ok(layout.formWidth > 0 && layout.formWidth <= 901);
         if (["new-work", "new-document"].includes(name)) {
+          const actions = page.locator("form.card > .card-footer");
+          const lastAction = actions.locator("a, button").last();
+          assert.equal(await lastAction.getAttribute("type"), "submit");
+          assert.equal(await actions.locator("[data-save]").count(), 1);
           const fraction = width >= 1400 ? 9 / 12 : width >= 1200 ? 10 / 12 : 1;
           assert.ok(layout.cardFormWidth > 0 && Math.abs(layout.cardFormWidth - layout.cardOwnerWidth * fraction) <= 1,
             name + " responsive card grid " + JSON.stringify(layout));

@@ -123,11 +123,7 @@
                   {% endif %}
                 </td>
                 <td>
-                  {% if work.waiting %}
-                    <span class="badge text-wrap text-start text-warning-emphasis bg-warning-subtle">Ожидает ответ</span>
-                  {% else %}
-                    {% include "activity/work_status.html" %}
-                  {% endif %}
+                  {% include "activity/work_status.html" with work=work waiting=work.waiting only %}
                 </td>
                 <td>
                   {% if work.priority == "critical" %}
@@ -154,7 +150,7 @@
                     Без срока
                   {% endif %}
                   {% if work.next_check_at %}
-                    <div class="small{% if work.next_check_at <= now %} text-danger{% endif %}">
+                    <div class="small{% if work.next_check_at <= now %} text-danger-emphasis{% endif %}">
                       Контроль: {{ work.next_check_at|date:"d.m H:i" }}
                     </div>
                   {% endif %}

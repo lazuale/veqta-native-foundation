@@ -1,12 +1,12 @@
-<div class="text-break bg-body-tertiary rounded p-3 mb-2 text-break">
+<div class="text-break bg-body-tertiary rounded p-3 mb-2">
   <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
     <span class="fw-medium">{{ item.subject }}</span>
-    <span class="badge lh-sm text-wrap text-start {% if item.status == 'pending' %}text-warning-emphasis bg-warning-subtle{% elif item.status == 'fulfilled' %}text-success-emphasis bg-success-subtle{% else %}text-secondary-emphasis bg-secondary-subtle{% endif %}">{{ item.get_status_display }}</span>
+    <span class="badge text-wrap text-start {% if item.status == 'pending' %}text-warning-emphasis bg-warning-subtle{% elif item.status == 'fulfilled' %}text-success-emphasis bg-success-subtle{% else %}text-secondary-emphasis bg-secondary-subtle{% endif %}">{{ item.get_status_display }}</span>
   </div>
   <div class="small text-body-secondary mt-1">
     {{ item.recipient }} · Срок {{ item.due_date|date:"d.m.Y" }}
     {% if item.status == 'pending' and item.due_date < today %}
-      <span class="text-danger">Просрочено</span>
+      <span class="text-danger-emphasis">Просрочено</span>
     {% endif %}
     {% if item.next_check_at %}
       · Контроль: {{ item.next_check_at|date:"d.m H:i" }}

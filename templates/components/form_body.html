@@ -30,14 +30,6 @@
     </div>
   {% endif %}
   <div class="{% if shell %}position-sticky bottom-0 bg-white z-1 border-top pt-3 mt-3 pb-2{% else %}card-footer{% endif %} d-flex flex-wrap justify-content-end gap-2">
-    <button class="btn {% if danger %}btn-danger{% else %}btn-primary{% endif %}" type="submit" data-save>
-      {% if submit_label %}
-        {{ submit_label }}
-      {% else %}
-        {% include "components/icon.html" with name="check" only %}
-        Сохранить
-      {% endif %}
-    </button>
     {% if shell %}
       <button type="button"
               class="btn btn-outline-secondary"
@@ -47,5 +39,13 @@
     {% else %}
       <a class="btn btn-outline-secondary" href="{{ back }}">Отмена</a>
     {% endif %}
+    <button class="btn {% if danger %}btn-danger{% else %}btn-primary{% endif %}" type="submit" data-save>
+      {% if submit_label %}
+        {{ submit_label }}
+      {% else %}
+        {% include "components/icon.html" with name="check" only %}
+        Сохранить
+      {% endif %}
+    </button>
   </div>
 </form>

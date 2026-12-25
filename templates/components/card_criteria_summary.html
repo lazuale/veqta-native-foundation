@@ -1,9 +1,9 @@
 {% if card.subjects.all or card.systems or card.action or card.discrepancies %}
   <div class="row g-2 mt-2">
-    {% if card.action %}<div class="col-6"><div class="small">Действие</div>{{ card.get_action_display }}</div>{% endif %}
-    {% if card.subjects.all %}<div class="col-12"><div class="small">Предмет</div>{% for subject in card.subjects.all %}<span class="badge text-bg-light me-1">{{ subject.get_code_display }}{% if subject.origin == "context" %} · контекст{% endif %}</span>{% endfor %}</div>{% endif %}
-    {% if card.systems %}<div class="col-6"><div class="small">Система</div>{{ card.get_systems_display }}{% if card.systems_origin == "context" %} · контекст{% endif %}</div>{% endif %}
-    {% if card.discrepancies %}<div class="col-6"><div class="small">Расхождение</div>{% for label in card.discrepancy_labels %}<span class="badge text-bg-light me-1">{{ label }}</span>{% endfor %}</div>{% endif %}
+    {% if card.action %}<div class="col-6"><div class="small text-body-secondary">Действие</div>{{ card.get_action_display }}</div>{% endif %}
+    {% if card.subjects.all %}<div class="col-12"><div class="small text-body-secondary">Предмет</div>{% for subject in card.subjects.all %}<span class="badge bg-body-secondary text-body-secondary me-1">{{ subject.get_code_display }}{% if subject.origin == "context" %} · контекст{% endif %}</span>{% endfor %}</div>{% endif %}
+    {% if card.systems %}<div class="col-6"><div class="small text-body-secondary">Система</div>{{ card.get_systems_display }}{% if card.systems_origin == "context" %} · контекст{% endif %}</div>{% endif %}
+    {% if card.discrepancies %}<div class="col-6"><div class="small text-body-secondary">Расхождение</div>{% for label in card.discrepancy_labels %}<span class="badge bg-body-secondary text-body-secondary me-1">{{ label }}</span>{% endfor %}</div>{% endif %}
   </div>
 {% endif %}
 
