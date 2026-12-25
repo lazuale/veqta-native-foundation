@@ -336,10 +336,27 @@ async function main() {
       await page.locator("#id_q").fill("F01-empty-search-987654321");
       await page.getByText("Ничего не найдено", {exact:true}).waitFor();
       assert.ok(await page.getByText("Измените условия поиска.", {exact:true}).isVisible());
+      await page.waitForFunction(() => document.activeElement?.id === "id_q" && document.querySelector("[data-registry-filter-toggle]")?.getAttribute("aria-expanded") === "true");
+      assert.ok(await panel.isVisible());
       await Promise.all([page.waitForNavigation(), page.getByRole("link", {name:"Сбросить фильтры", exact:true}).click()]);
       assert.equal(new URL(page.url()).searchParams.has("q"), false);
     }
     console.log("PASS F01 shared filters, empty state and reset in both registries");
+
+    // F05: failed registry GET leaves the previous list and typed query intact.
+    await go("/documents/");
+    const previousRows = await page.locator("#document-results tbody").innerText();
+    const registryFailure = /\/documents\/\?[^#]*q=F05-transport-failure/;
+    const rejectRegistry = route => route.fulfill({status:503, contentType:"text/html", body:"Unavailable"});
+    await page.route(registryFailure, rejectRegistry);
+    await page.locator("#id_q").fill("F05-transport-failure");
+    await page.locator("[data-registry-error]").waitFor();
+    assert.equal(await page.locator("#document-results tbody").innerText(), previousRows);
+    assert.equal(await page.locator("#id_q").inputValue(), "F05-transport-failure");
+    await page.unroute(registryFailure, rejectRegistry);
+    await page.locator("#id_q").fill("CI-000");
+    await page.waitForFunction(() => !document.querySelector("[data-registry-error]") && document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody")?.textContent.includes("CI-000"));
+    console.log("PASS F05 registry error recovery, filter disclosure and focus");
 
     const picker = `/works/${seed.work}/attach/basis/existing/`;
     await go(picker);

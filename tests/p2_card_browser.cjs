@@ -56,6 +56,12 @@ async function main() {
       assert.equal(await addressDetails.locator('select[aria-label="Предметы объекта"]').count(), 0);
       await addressDetails.locator(":scope > summary").click();
       await addressDetails.locator('select[aria-label="Предметы объекта"] + .ts-wrapper').waitFor();
+      const history = addressDetails.locator("[data-address-history]");
+      await history.locator(":scope > summary").click();
+      assert.equal(await history.evaluate(el => el.open), true);
+      // The global period event redraws address fields without changing the saved value.
+      await page.locator("#id_period_end").dispatchEvent("change");
+      assert.equal(await history.evaluate(el => el.open), true);
       await addressDetails.locator(":scope > summary").click();
       await addressDetails.locator('select[aria-label="Предметы объекта"]').waitFor({state:"detached"});
       assert.equal(await page.locator("#id_card_equipment_search + .ts-wrapper").isVisible(), false);

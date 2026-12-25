@@ -28,7 +28,9 @@
           hx-push-url="true"
           hx-indicator="#work-results-loading"
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select[name], change from:#id_department_exact, change from:[data-card-filter]"
-          hx-sync="#work-results:replace">
+          hx-sync="#work-results:replace"
+          hx-status:4xx="swap:none"
+          hx-status:5xx="swap:none">
       <input type="hidden" name="scope" value="{{ form.scope.value|default:'mine' }}">
       <input type="hidden" name="focus" value="{{ form.focus.value|default:'' }}">
       {% url 'activity:work_list' as reset_url %}

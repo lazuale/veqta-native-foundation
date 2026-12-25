@@ -19,7 +19,7 @@
             data-bs-target="#{{ filter_id }}"
             aria-controls="{{ filter_id }}"
             aria-expanded="{% if expanded %}true{% else %}false{% endif %}"
-            data-js-only>
+            data-registry-filter-toggle data-js-only>
       Фильтры
       {% include "components/icon.html" with name="chevron-down" only %}
     </button>
@@ -32,7 +32,7 @@
     <button class="btn btn-outline-secondary" type="submit">Найти</button>
   </div>
 </div>
-<div data-collapse-fallback class="border-bottom{% if expanded %} show{% endif %}" id="{{ filter_id }}">
+<div data-registry-filters data-collapse-fallback class="border-bottom{% if expanded %} show{% endif %}" id="{{ filter_id }}">
   <div class="px-3 pt-3">
     <div class="row g-2">
       {% for field in form %}

@@ -9,6 +9,8 @@
           hx-indicator="#document-results-loading"
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select[name], change from:#id_department_exact, change from:[data-card-filter]"
           hx-sync="#document-results:replace"
+          hx-status:4xx="swap:none"
+          hx-status:5xx="swap:none"
           class="filter-panel flex-shrink-0">
       {% url 'documents:document_list' as reset_url %}
       {% if form.card_active_filter or form.cleaned_data.number or form.cleaned_data.operation_kind or form.cleaned_data.direction or form.cleaned_data.organization or form.cleaned_data.department or form.cleaned_data.department_exact or form.cleaned_data.document_date or form.cleaned_data.period_start or form.cleaned_data.period_end %}

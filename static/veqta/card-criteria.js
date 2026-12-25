@@ -1,5 +1,9 @@
 (() => {
   const parse = (value, fallback) => { try { return JSON.parse(value || "null") ?? fallback; } catch { return fallback; } };
+  const elements = (root, selector) => [
+    ...(root.matches?.(selector) ? [root] : []),
+    ...root.querySelectorAll(selector),
+  ];
   function enhance(select) {
     select.dataset.searchableSelect = "always";
     document.dispatchEvent(new CustomEvent("veqta:enhance-select", {detail: select}));
@@ -174,7 +178,15 @@
       panel.dataset.canApply = String(Boolean(globalSubjects().length && rows.some(row => !row.subjects.length && !!row.period_start === !!row.period_end) && !!start === !!end));
       if (apply) apply.hidden = !input.form.querySelector('[data-can-apply="true"]');
     }
+    const openHistory = new Set();
     function redraw() {
+      for (const history of selected.querySelectorAll("[data-address-history]")) {
+        if (history.open) openHistory.add(history.dataset.addressHistory);
+        else openHistory.delete(history.dataset.addressHistory);
+      }
+      for (const id of openHistory) {
+        if (!rows.some(row => String(row.object_id) === id)) openHistory.delete(id);
+      }
       selected.querySelectorAll("select").forEach(select => select.tomselect?.destroy());
       selected.replaceChildren();
       updateSummary();
@@ -189,7 +201,7 @@
           check.onchange = () => {
             row.origin = check.checked ? "confirmed" : "context";
             if (!check.checked) for (const item of row.subjects) item.origin = "context";
-            save(); redraw();
+            save(); drawMappings();
           };
           label.append(check, "Подтверждаю, что документ относится к объекту"); block.append(label);
         }
@@ -216,6 +228,8 @@
         }
         block.append(dates);
         const history = document.createElement("details");
+        history.dataset.addressHistory = String(row.object_id);
+        history.open = openHistory.has(history.dataset.addressHistory);
         const summary = document.createElement("summary"); summary.className = "small mt-2"; summary.textContent = "Историческая принадлежность";
         history.append(summary);
         if (row.affiliation_on) summary.textContent += " · " + row.affiliation_on;
@@ -296,6 +310,7 @@
         }
       }
       save(); redraw();
+      if (apply.hidden) summary.focus({preventScroll:true});
     });
     const expand = document.createElement("button");
     expand.type = "button";
@@ -411,12 +426,25 @@
     redraw();
   }
   function init(root) {
-    root.querySelectorAll("[data-card-address]").forEach(initialize);
-    root.querySelectorAll("[data-card-filter]").forEach(registryPicker);
-    root.querySelectorAll("[data-inline-subset]").forEach(inlineSubset);
-    root.querySelectorAll("form").forEach(form=>{groupedCategory(form);policy(form);});
+    const addresses = elements(root, "[data-card-address]");
+    const filters = elements(root, "[data-card-filter]");
+    const subsets = elements(root, "[data-inline-subset]");
+    addresses.forEach(initialize);
+    filters.forEach(registryPicker);
+    subsets.forEach(inlineSubset);
+    const forms = new Set(elements(root, "form"));
+    const related = elements(root, "[data-card-address],[data-card-filter],[data-inline-subset],[data-card-policy],[data-card-leaf],[data-classification-parents],[data-direct-directions]");
+    for (const control of related) if (control.form) forms.add(control.form);
+    for (const form of forms) {
+      groupedCategory(form);
+      policy(form);
+    }
   }
   document.addEventListener("DOMContentLoaded",()=>init(document));
-  document.addEventListener("htmx:after:swap",()=>init(document));
+  document.addEventListener("htmx:after:settle", event => {
+    for (const root of event.detail.newContent || []) {
+      if (root instanceof Element && root.isConnected) init(root);
+    }
+  });
   document.addEventListener("change",event=>{if(event.target.form && (["direction","operation_kind"].includes(event.target.name) || event.target.dataset.cardPolicy || event.target.dataset.cardLeaf))policy(event.target.form);});
 })();
