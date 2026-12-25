@@ -116,7 +116,7 @@
         ...(select.dataset.employeeSearch ? {} : {checkbox_options: {}}),
         remove_button: {title: "Убрать значение"},
         clear_button: {
-          html: () => '<button type="button" class="clear-button" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
+          html: () => '<button type="button" class="clear-button btn btn-sm p-0 border-0 lh-1" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
         },
       } : endpoint ? ["dropdown_input", "clear_button"] : ["dropdown_input"],
       render: {
