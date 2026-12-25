@@ -3,9 +3,15 @@ from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.html import format_html
+
+from catalogs.models import Employee, WorkwearItem
+from catalogs.search import search_employees
+from shared.record_numbers import parse_record_number
+from shared.search import search_named
 
 from .access import can_read_workwear
 from .forms import CorrectionForm, LineCorrectionForm
@@ -90,6 +96,19 @@ class WorkwearLineAdmin(admin.ModelAdmin):
     autocomplete_fields = ("employee", "item")
     # Массовое удаление не позволяет проверять непустой состав построчно.
     actions = None
+
+    def get_search_results(self, request, queryset, search_term):
+        if not search_term.strip():
+            return queryset, False
+        employees = search_employees(Employee.objects.all(), search_term).order_by()
+        items = search_named(WorkwearItem.objects.all(), search_term).order_by()
+        condition = Q(employee_id__in=employees.values("pk")) | Q(
+            item_id__in=items.values("pk")
+        )
+        parsed = parse_record_number(search_term)
+        if parsed is not None and parsed[0] in (None, "", "заявка"):
+            condition |= Q(request_id=parsed[1])
+        return queryset.filter(condition), False
 
     def get_queryset(self, request):
         return (

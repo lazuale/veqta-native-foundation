@@ -24,7 +24,9 @@
     const tokens = normalizeLabel(query).trim().split(/\s+/).filter(Boolean);
     return option => {
       const label = normalizeLabel(option.text);
-      return tokens.every(token => label.includes(token)) ? 1 : 0;
+      if (!tokens.every(token => label.includes(token))) return 0;
+      const term = tokens.join(" ");
+      return label === term ? 3 : label.startsWith(term) ? 2 : 1;
     };
   }
   // Только справочники; архив использует действующий серверный поиск.
@@ -32,14 +34,38 @@
     if (!window.TomSelect || select.tomselect || select.disabled ||
         (select.dataset.searchableSelect !== "always" && !select.multiple && select.options.length < 9)) return;
     const collection = select.dataset.remoteCatalog;
+    const endpoint = select.dataset.employeeSearch ||
+      (collection ? "/catalogs/card-options/" + collection + "/" : null);
+    const error = select.parentElement.querySelector("[data-search-error]");
     let lookupError = false;
-    const remote = collection ? {
+    let activeQuery = null;
+    let ranks = new Map();
+    const remote = endpoint ? {
       maxOptions: 40,
       shouldLoad: query => query.trim().length >= 2,
+      score: query => option => activeQuery === query ? (ranks.get(String(option.value)) || 0) : 0,
+      sortField: [{field: "$score", direction: "desc"}],
+      onType: function(query) {
+        if (query.trim().length < 2) {
+          activeQuery = null;
+          ranks = new Map();
+          this.clearOptions((option, key) => this.items.includes(key) || key === "");
+          this.refreshOptions(false);
+        }
+      },
+      onDropdownClose: function() {
+        activeQuery = null;
+        ranks = new Map();
+        this.clearOptions((option, key) => this.items.includes(key) || key === "");
+      },
       load: async function(query, callback) {
         lookupError = false;
+        if (error) error.textContent = "";
         try {
-          const response = await fetch("/catalogs/card-options/" + collection + "/?q=" + encodeURIComponent(query));
+          const url = new URL(endpoint, window.location.origin);
+          url.searchParams.set("q", query);
+          if (select.dataset.remoteHistory === "1") url.searchParams.set("history", "1");
+          const response = await fetch(url);
           if (!response.ok) throw new Error("Catalog unavailable");
           const result = await response.json();
           if (select.tomselect !== this || !select.isConnected) return;
@@ -48,10 +74,28 @@
             callback();
             return;
           }
-          callback(result.results.filter(item => !this.options[String(item.id)]).map(item => ({value: String(item.id), text: item.label})));
+          // The current response defines both membership and ordering; retain selected IDs only.
+          this.clearOptions((option, key) => this.items.includes(key) || key === "");
+          this.loadedSearches[query] = true;
+          activeQuery = query;
+          ranks = new Map();
+          const options = result.results.map((item, index) => {
+            const value = String(item.id ?? item.value);
+            ranks.set(value, 40 - index);
+            return {value, text: item.label ?? item.text, detail: item.detail ?? item.department ?? ""};
+          });
+          callback(options.filter(item => !this.options[item.value]));
         } catch {
           if (select.tomselect !== this || !select.isConnected) return;
-          lookupError = this.inputValue() === query;
+          if (this.inputValue() !== query) {
+            delete this.loadedSearches[query];
+            callback();
+            return;
+          }
+          lookupError = true;
+          activeQuery = null;
+          ranks = new Map();
+          if (error) error.textContent = "Поиск недоступен. Повторите запрос.";
           delete this.loadedSearches[query];
           callback();
         }
@@ -63,19 +107,23 @@
       diacritics: false,
       score: catalogScore,
       allowEmptyOption: true,
-      hideSelected: !select.multiple,
+      hideSelected: Boolean(select.dataset.employeeSearch) || !select.multiple,
       closeAfterSelect: !select.multiple,
-      placeholder: collection ? "Поиск по имени или номеру" : select.multiple ? "Выберите значения" : undefined,
+      placeholder: endpoint ? (collection === "equipment" ? "Госномер, инвентарный номер или название" : "Фамилия или табельный номер") : select.multiple ? "Выберите значения" : undefined,
       ...remote,
       plugins: select.multiple ? {
         dropdown_input: {},
-        checkbox_options: {},
+        ...(select.dataset.employeeSearch ? {} : {checkbox_options: {}}),
         remove_button: {title: "Убрать значение"},
         clear_button: {
           html: () => '<button type="button" class="clear-button" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
         },
-      } : collection ? ["dropdown_input", "clear_button"] : ["dropdown_input"],
+      } : endpoint ? ["dropdown_input", "clear_button"] : ["dropdown_input"],
       render: {
+        ...(endpoint ? {
+          option: (item, escape) => '<div>' + escape(item.text) +
+            (item.detail ? '<div class="small text-body-secondary">' + escape(item.detail) + '</div>' : "") + '</div>',
+        } : {}),
         no_results: () => lookupError ? '<div class="no-results">Поиск недоступен</div>' : '<div class="no-results">Ничего не найдено</div>',
         not_loading: () => '<div class="no-results">Введите не менее двух символов</div>',
       },

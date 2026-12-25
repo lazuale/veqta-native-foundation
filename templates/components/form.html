@@ -18,7 +18,7 @@
         </p>
       {% endif %}
     </header>
-    <div class="mw-form">
+    <div class="{% if form.card_present %}col-12 col-xl-10 col-xxl-9{% else %}mw-form{% endif %}">
       {% include "components/form_body.html" %}
     </div>
   </div>

@@ -3,10 +3,9 @@
 from collections import defaultdict
 
 from django.core.exceptions import ValidationError
-from django.db.models import Q, Value
-from django.db.models.functions import Lower, Replace
 
 from catalogs.scope import descendants
+from catalogs.search import search_employees
 
 from .queries import eligible
 
@@ -16,16 +15,8 @@ def normalized(value):
 
 
 def search(req, query):
-    """Поиск в БД, а не загрузка всего кадрового справочника в браузер."""
-    name_match = Q()
-    for token in normalized(query).split():
-        name_match &= Q(search_name__contains=token)
-    return (
-        eligible(req)
-        .annotate(search_name=Replace(Lower("full_name"), Value("ё"), Value("е")))
-        .filter(name_match | Q(personnel_number__icontains=query.strip()))
-        .order_by("full_name", "pk")[:40]
-    )
+    """Reuse catalog matching within the request's existing eligibility scope."""
+    return search_employees(eligible(req), query)[:40]
 
 
 def resolve(req, data):

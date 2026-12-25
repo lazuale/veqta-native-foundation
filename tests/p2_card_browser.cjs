@@ -39,7 +39,15 @@ async function main() {
       await choose(page, "#id_card_subjects", "ts_hours");
       await choose(page, "#id_card_systems", "one_c");
       await choose(page, "#id_card_employees_search", seed.p2_employee, "P2-001");
-      await choose(page, 'select[aria-label="Предметы объекта"]', "ts_hours");
+      await page.getByRole("button", {name:"Применить общие предметы и период к новым связям"}).click();
+      const addressDetails = page.locator('[data-address-panel="employees"] > [data-address-fields] > details');
+      assert.equal(await addressDetails.evaluate(el=>el.open), false);
+      assert.equal(await addressDetails.locator('select[aria-label="Предметы объекта"]').count(), 0);
+      await addressDetails.locator(":scope > summary").click();
+      await addressDetails.locator('select[aria-label="Предметы объекта"] + .ts-wrapper').waitFor();
+      await addressDetails.locator(":scope > summary").click();
+      await addressDetails.locator('select[aria-label="Предметы объекта"]').waitFor({state:"detached"});
+      assert.equal(await page.locator("#id_card_equipment_search + .ts-wrapper").isVisible(), false);
       assert.equal(await page.locator("#id_card_subjects + .ts-wrapper").count(), 1);
       assert.equal(await page.locator("#id_card_equipment_search + .ts-wrapper").count(), 1);
       assert.equal(await page.locator("#id_direction + .ts-wrapper, #id_operation_kind + .ts-wrapper").count(), 0);
@@ -76,10 +84,17 @@ async function main() {
       await choose(page, "#id_direction_leaf", seed.p2_direction + ":" + seed.p2_operation);
       await choose(page, "#id_card_subjects", "ts_hours");
       await choose(page, "#id_card_employees_search", seed.p2_employee, "P2-001");
+      await page.getByRole("button", {name:"Добавить технику"}).click();
       await choose(page, "#id_card_equipment_search", seed.p2_equipment, "Synthetic");
       assert.equal(JSON.parse(await page.locator("#id_card_equipment").inputValue())[0].object_id, seed.p2_equipment);
       await page.screenshot({path:path.join(evidence, route.includes("documents") ? "p2-standalone-document.png" : "p2-completed-work.png"),fullPage:true});
     }
+    await page.goto(root + "/works/new/");
+    await page.locator("#id_direction_leaf + .ts-wrapper .ts-control").click();
+    await page.locator("#id_direction_leaf + .ts-wrapper .ts-dropdown [data-selectable]").filter({hasText:"Допуски и отстранения"}).click();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator('[data-address-panel="employees"]').isVisible(), false);
+    assert.equal(await page.locator('[data-address-panel="equipment"]').isVisible(), false);
     // Registry filtering goes through the canonical integer field and HTMX.
     for (const [route, filters] of [["/works/", "#work-filters"], ["/documents/", "#document-filters"]]) {
       await page.goto(root + route);
