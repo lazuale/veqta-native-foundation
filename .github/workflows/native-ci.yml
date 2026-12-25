@@ -158,7 +158,7 @@ jobs:
               print(row)
           PY
           python -m pip list --format=json > "$EVIDENCE/python-packages.json"
-          npm install --prefix "$RUNNER_TEMP/nf-browser" --no-audit --no-fund --save-exact playwright@1.57.0
+          npm install --prefix "$RUNNER_TEMP/nf-browser" --no-audit --no-fund --save-exact playwright@1.57.0 axe-core@4.11.1
           export NODE_PATH="$RUNNER_TEMP/nf-browser/node_modules"
           export CHROME_BIN="$(command -v google-chrome || command -v chromium || true)"
           if [ -z "$CHROME_BIN" ]; then
@@ -178,6 +178,7 @@ jobs:
             return 1
           }
           start
+          node tests/wcag_audit.cjs | tee "$EVIDENCE/wcag-audit.log"
           node tests/browser_ci.cjs | tee "$EVIDENCE/browser.log"
           node tests/workwear_browser.cjs | tee "$EVIDENCE/workwear-browser.log"
           node tests/p2_card_browser.cjs | tee "$EVIDENCE/p2-card-browser.log"
