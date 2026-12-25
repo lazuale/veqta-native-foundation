@@ -278,10 +278,10 @@ jobs:
         if: github.ref == 'refs/heads/p2-final-refactor'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 034fc22ff2ff40a56c30611a64126d9d3ae47a20
+          ref: dd98c8dadbbe815528f8c4dd9891f2b834d91d60
           path: .p2f-baseline
           persist-credentials: false
-      - name: Парное сравнение Main и P2-F на одном runner
+      - name: Парное сравнение предыдущего и нового P2-F на одном runner
         if: github.ref == 'refs/heads/p2-final-refactor'
         env:
           VEQTA_NF_MODE: runtime
@@ -291,7 +291,7 @@ jobs:
           set -euo pipefail
           baseline="$GITHUB_WORKSPACE/.p2f-baseline"
           script="$GITHUB_WORKSPACE/tests/p2f_pair_probe.py"
-          test "$(git -C "$baseline" rev-parse HEAD)" = 034fc22ff2ff40a56c30611a64126d9d3ae47a20
+          test "$(git -C "$baseline" rev-parse HEAD)" = dd98c8dadbbe815528f8c4dd9891f2b834d91d60
           git -C "$baseline" rev-parse HEAD > "$EVIDENCE/p2f-baseline-revision"
           P2F_VARIANT=prepare python manage.py shell < "$script"
           for round in 1 2 3; do

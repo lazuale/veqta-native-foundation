@@ -11,8 +11,14 @@ from django.contrib.auth import get_user_model
 from django.db import connection, connections
 from django.test import Client
 
-from activity.models import Work
-from catalogs.models import Direction, Employee, Organization
+from activity.criteria import replace_criteria
+from activity.history import record
+from activity.models import Work, WorkKind
+from activity.originals import inherited_criteria
+from catalogs.card_snapshot import snapshot
+from catalogs.models import Direction, DocumentKind, Employee, OperationKind, Organization
+from documents.criteria import replace_criteria as replace_document_criteria
+from documents.history import record_registration
 from documents.models import Document
 from tests.test_workflows import route
 
@@ -30,6 +36,7 @@ def main():
 
     direction = Direction.objects.get(code="nf-load")
     org = Organization.objects.get(name="Нагрузочная организация")
+    user = get_user_model().objects.get(username="nf-browser")
     if os.environ.get("P2F_VARIANT") == "prepare":
         for count in (100, 1000):
             scope = Organization.objects.create(name=f"P2F synthetic scope {count}")
@@ -52,9 +59,58 @@ def main():
                         for pk in ids
                     ]
                 )
+        people = list(
+            Employee.objects.filter(personnel_number__startswith="LOAD")
+            .order_by("pk")[:100]
+        )
+        assert len(people) == 100
+        operation = OperationKind.objects.get(code="timesheet_operations")
+        kind = DocumentKind.objects.get(code="memo")
+        for count in (0, 1, 15, 100):
+            work = Work.objects.create(
+                creator=user,
+                assignee=user,
+                direction=operation.direction,
+                operation_kind=operation,
+                description=f"P2F-BACKEND-{count}",
+            )
+            payload = {
+                "action": "correct",
+                "systems": "one_c",
+                "discrepancies": [],
+                "personnel_effective_on": None,
+                "subjects": [{"code": "ts_hours"}],
+                "employees": [
+                    {
+                        "object_id": person.pk,
+                        "subjects": [{"code": "ts_hours"}],
+                    }
+                    for person in people[:count]
+                ],
+                "equipment": [],
+            }
+            replace_criteria(work, payload)
+            current = snapshot(work)
+            record(
+                work,
+                user,
+                WorkKind.CREATED,
+                changes={"card_context_v2": {"before": None, "after": current}},
+            )
+            document = Document.objects.create(
+                registrar=user,
+                direction=operation.direction,
+                operation_kind=operation,
+                document_kind=kind,
+                original_name=f"P2F-BACKEND-{count}.txt",
+                file=f"synthetic-p2f/{count}",
+                sha256="a" * 64,
+                size_bytes=1,
+            )
+            replace_document_criteria(document, inherited_criteria(current))
+            record_registration(document)
         return
 
-    user = get_user_model().objects.get(username="nf-browser")
     clients = [Client() for _ in range(4)]
     for client in clients:
         client.force_login(user)
@@ -108,6 +164,34 @@ def main():
             ),
         ]
     )
+    for count in (0, 1, 15, 100):
+        work = Work.objects.get(description=f"P2F-BACKEND-{count}")
+        document = Document.objects.get(original_name=f"P2F-BACKEND-{count}.txt")
+        cases.extend(
+            [
+                ("work_edit", count, route("work_edit", work.pk), {}),
+                ("document_edit", count, route("document_edit", document.pk), {}),
+            ]
+        )
+    people = list(
+        Employee.objects.filter(personnel_number__startswith="LOAD")
+        .order_by("pk")[:100]
+    )
+    for person, count in ((people[0], 3), (people[-1], 1)):
+        for mode in ("exact", "historical"):
+            cases.append(
+                (
+                    f"address_{mode}_synthetic",
+                    count,
+                    route("work_list"),
+                    {
+                        "scope": "all",
+                        "employee_id": person.pk,
+                        "subject_code": "ts_hours",
+                        "address_mode": "" if mode == "exact" else mode,
+                    },
+                )
+            )
     for name, size, url, params in cases:
 
         def measure(index, url=url, params=params, name=name, size=size):
@@ -130,6 +214,8 @@ def main():
                         name,
                         expected,
                     )
+                if name.endswith("_synthetic"):
+                    assert f"Найдено: {size} ·".encode() in response.content
                 if name == "employee_picker":
                     assert len(response.json()["results"]) == 40
                 return [round(elapsed, 2), queries, len(response.content)]
