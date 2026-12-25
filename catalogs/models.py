@@ -107,7 +107,7 @@ class WorkwearItem(models.Model):
 
 
 class CatalogImport(models.Model):
-    """Принятый пакет 1С; исходные персональные данные в журнале не хранятся."""
+    """Принятый пакет 1С; хранится результат сравнения, а не исходные CSV."""
 
     source_date = models.DateField("Дата выгрузки")
     accepted_at = models.DateTimeField("Время приёма", auto_now_add=True)
@@ -271,7 +271,7 @@ class Employee(models.Model):
 
 
 def current_employees():
-    """Доступность независима от присутствия в последней выгрузке."""
+    """Активные сотрудники; импортированные следуют последней выгрузке."""
     return Employee.objects.filter(is_active=True)
 
 

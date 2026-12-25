@@ -1,23 +1,46 @@
 {% if report_rows %}
-<div class="module">
+<div class="module catalog-summary">
   <table>
-    <thead><tr><th>Справочник</th><th>В выгрузке</th><th>Новые</th><th>Изменено</th><th>Без изменений</th><th>Нет в выгрузке</th></tr></thead>
+    <thead><tr><th>Справочник</th><th>Обрабатывается</th><th>Новые</th><th>Изменено</th><th>Без изменений</th><th>Нет в выгрузке</th><th>Выпали</th><th>Активировать</th><th>Деактивировать</th></tr></thead>
     <tbody>
     {% for row in report_rows %}
-      <tr><th scope="row">{{ row.label }}</th><td>{{ row.total|default_if_none:"—" }}</td><td>{{ row.stats.new|default_if_none:"—" }}</td><td>{{ row.stats.changed|default_if_none:"—" }}</td><td>{{ row.stats.unchanged|default_if_none:"—" }}</td><td>{{ row.stats.missing|default_if_none:"—" }}</td></tr>
+      <tr><th scope="row">{{ row.label }}</th><td>{{ row.total|default_if_none:"—" }}</td><td>{{ row.stats.new|default_if_none:"—" }}</td><td>{{ row.stats.changed|default_if_none:"—" }}</td><td>{{ row.stats.unchanged|default_if_none:"—" }}</td><td>{{ row.stats.missing|default_if_none:"—" }}</td><td>{{ row.stats.dropped|default_if_none:"—" }}</td><td>{{ row.stats.activated|default_if_none:"—" }}</td><td>{{ row.stats.deactivated|default_if_none:"—" }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
+{% if report.details %}
+<p>«Нет в выгрузке» — все ранее принятые отсутствующие записи; «Выпали» — отсутствующие после предыдущего пакета. Изменения активности входят в число изменений.</p>
+{% for row in report_rows %}
+  {% for group in row.groups %}
+    <details class="module catalog-delta">
+      <summary>{{ row.label }} — {{ group.label }} ({{ group.rows|length }})</summary>
+      <div class="catalog-delta-scroll">
+        <table>
+          <thead><tr><th>Запись 1С</th><th>Номер</th><th>Организация / контекст</th><th>Активность после импорта</th><th>Изменения</th></tr></thead>
+          <tbody>
+          {% for item in group.rows %}
+            <tr>
+              <th scope="row">{{ item.label }}<small>{{ item.guid }}</small></th>
+              <td>{{ item.number|default:"—" }}</td>
+              <td>{{ item.organization|default:"—" }}{% if item.context %}<small>{{ item.context }}</small>{% endif %}</td>
+              <td>{{ item.active|yesno:"Активна,Неактивна" }}</td>
+              <td>{% for change in item.changes %}<div><strong>{{ change.field }}:</strong> {{ change.before }} → {{ change.after }}</div>{% empty %}—{% endfor %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endfor %}
+{% endfor %}
+{% endif %}
 {% else %}
 <p>Детализация итогов для этого импорта не сохранена.</p>
 {% endif %}
 {% if report.projection %}
-<p>Подразделения: {{ report.projection.direct_departments }} с закреплением, {{ report.projection.parent_only }} родительских, {{ report.projection.excluded_departments }} не включены.</p>
+<p>Подразделения: {{ report.projection.direct_departments }} с закреплением, {{ report.projection.parent_only }} родительских, {{ report.projection.excluded_departments }} вне используемого дерева.</p>
 {% endif %}
 {% if report.departments.outside_scope %}
-<p>Ранее загруженные подразделения вне текущей структуры: {{ report.departments.outside_scope }}. Записи сохранены.</p>
-{% endif %}
-{% if report.equipment.activated != None and report.equipment.deactivated != None %}
-<p>Изменения активности техники: активировано — {{ report.equipment.activated }}, деактивировано — {{ report.equipment.deactivated }}.</p>
+<p>Ранее загруженные подразделения вне текущего дерева, присутствующие в выгрузке: {{ report.departments.outside_scope }}.</p>
 {% endif %}

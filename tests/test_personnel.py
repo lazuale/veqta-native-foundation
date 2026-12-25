@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
@@ -38,7 +39,8 @@ class CatalogTests(TestCase):
             self.person,
             self.person2,
             self.machine,
-        ) = [uuid4() for _ in range(8)]
+            self.machine2,
+        ) = [uuid4() for _ in range(9)]
         self.today = timezone.localdate()
 
     def files(self, *, second=True, name="Тестовый сотрудник", number="001", org=None):
@@ -56,7 +58,7 @@ class CatalogTests(TestCase):
             ],
             "Equipment.csv": [
                 f"{self.machine};Машина;Самосвал;А001;42;{self.root};{self.org};Организация",
-                f"{uuid4()};Другая;Самосвал;А001;42;NULL;NULL;NULL",
+                f"{self.machine2};Другая;Самосвал;А001;42;NULL;NULL;NULL",
             ],
         }
         if second:
@@ -71,8 +73,21 @@ class CatalogTests(TestCase):
         }
 
     def accept(self, *, apply=True, **kwargs):
+        package = imports.parse_files(self.files(**kwargs))
+        return (
+            self.apply_package(package)
+            if apply
+            else imports.accept(package, self.today)
+        )
+
+    def apply_package(self, package, **kwargs):
+        preview = imports.accept(package, self.today)
         return imports.accept(
-            imports.parse_files(self.files(**kwargs)), self.today, apply=apply
+            package,
+            self.today,
+            apply=True,
+            expected=imports.confirmation_digest(package, self.today, preview),
+            **kwargs,
         )
 
     def test_preview_apply_and_absence(self):
@@ -85,7 +100,12 @@ class CatalogTests(TestCase):
         report = imports.accept(package, self.today)
         self.assertEqual(report["employees"]["new"], 2)
         self.assertFalse(Employee.objects.exists())
-        imports.accept(package, self.today, apply=True, expected=report)
+        imports.accept(
+            package,
+            self.today,
+            apply=True,
+            expected=imports.confirmation_digest(package, self.today, report),
+        )
         employee = Employee.objects.get(employee_guid=self.person)
         self.assertEqual(employee.position_name, "Водитель")
         self.assertEqual(employee.department_name, "Участок")
@@ -108,8 +128,19 @@ class CatalogTests(TestCase):
         employee.refresh_from_db()
         self.assertEqual(employee.full_name, "Новое ФИО")
         self.assertEqual(employee.personnel_number, "003")
-        self.assertFalse(employee.is_active)
-        self.assertEqual(current_employees().get().employee_guid, self.person2)
+        self.assertTrue(employee.is_active)
+        self.assertEqual(current_employees().get().employee_guid, self.person)
+        self.assertFalse(Employee.objects.get(employee_guid=self.person2).is_active)
+        self.assertEqual(second["employees"]["activated"], 1)
+        self.assertEqual(second["employees"]["deactivated"], 1)
+        self.assertEqual(second["details"]["employees"]["missing"][0]["number"], "002")
+        self.assertEqual(
+            second["details"]["employees"]["restored"][0]["label"], "Новое ФИО"
+        )
+        self.assertEqual(
+            CatalogImport.objects.first().manifest["report"]["details"],
+            second["details"],
+        )
         self.assertEqual(second["employees"]["missing"], 1)
         self.assertEqual(second["employees"]["changed"], 1)
         self.assertEqual(str(CatalogImport.objects.first()), str(self.today))
@@ -126,12 +157,12 @@ class CatalogTests(TestCase):
         )
         package = imports.parse_files(files)
         self.assertEqual(set(package["organizations"]), {str(self.org), str(self.org2)})
-        imports.accept(package, self.today, apply=True)
+        self.apply_package(package)
         self.assertEqual(Organization.objects.count(), 2)
 
     def test_equipment_activity_from_source(self):
         package = imports.parse_files(self.files())
-        imports.accept(package, self.today, apply=True)
+        self.apply_package(package)
         machine = Equipment.objects.get(external_id=self.machine)
         initial_pk = machine.pk
         files = self.files()
@@ -143,7 +174,12 @@ class CatalogTests(TestCase):
         self.assertTrue(Equipment.objects.get(pk=initial_pk).is_active)
         self.assertEqual(report["equipment"]["changed"], 1)
         self.assertEqual(report["equipment"]["deactivated"], 1)
-        imports.accept(package, self.today, apply=True, expected=report)
+        imports.accept(
+            package,
+            self.today,
+            apply=True,
+            expected=imports.confirmation_digest(package, self.today, report),
+        )
         machine.refresh_from_db()
         self.assertFalse(machine.is_active)
         self.assertIsNone(machine.organization_id)
@@ -164,9 +200,94 @@ class CatalogTests(TestCase):
             for line in files["Equipment.csv"].splitlines()
             if not line.startswith(str(self.machine).encode())
         )
-        imports.accept(imports.parse_files(files), self.today, apply=True)
+        self.apply_package(imports.parse_files(files))
+        machine.refresh_from_db()
+        self.assertFalse(machine.is_active)
+        self.assertEqual(machine.pk, initial_pk)
+        self.accept()
         machine.refresh_from_db()
         self.assertTrue(machine.is_active)
+
+    def test_all_catalogs_missing_returned_and_manual_records(self):
+        files = self.files()
+        self.apply_package(imports.parse_files(files))
+        initial = {
+            "organizations": Organization.objects.get(external_id=str(self.org)),
+            "positions": Position.objects.get(external_id=self.pos),
+            "departments": Department.objects.get(external_id=self.unit),
+            "employees": Employee.objects.get(employee_guid=self.person),
+            "equipment": Equipment.objects.get(external_id=self.machine),
+        }
+        manual = Position.objects.create(name="Ручная должность")
+        # Новый самостоятельный комплект не содержит прежних GUID.
+        new_org, new_pos, new_unit, new_employee, new_machine = [
+            uuid4() for _ in range(5)
+        ]
+        data = {
+            "Positions.csv": [f"{new_pos};Другая должность"],
+            "Units.csv": [f"{new_unit};99;Другой участок;NULL;NULL;NULL"],
+            "Employees.csv": [
+                f"{new_employee};NEW;Новый;Вахта;{new_pos};{new_unit};{new_org};Новое юрлицо"
+            ],
+            "Equipment.csv": [
+                f"{new_machine};Новая машина;Самосвал;А002;43;{new_unit};{new_org};Новое юрлицо"
+            ],
+        }
+        replacement = imports.parse_files(
+            {
+                key: (
+                    ";".join(imports.FILES[key]) + "\n" + "\n".join(lines) + "\n"
+                ).encode()
+                for key, lines in data.items()
+            }
+        )
+        preview = imports.accept(replacement, self.today)
+        for name, obj in initial.items():
+            self.assertTrue(obj.is_active)
+            self.assertGreaterEqual(preview[name]["deactivated"], 1)
+            self.assertIn(
+                str(getattr(obj, "employee_guid", None) or obj.external_id),
+                {row["guid"] for row in preview["details"][name]["missing"]},
+            )
+        self.assertEqual(CatalogImport.objects.count(), 1)
+        self.apply_package(replacement)
+        for obj in initial.values():
+            obj.refresh_from_db()
+            self.assertFalse(obj.is_active)
+        manual.refresh_from_db()
+        self.assertTrue(manual.is_active)
+        returned = self.apply_package(imports.parse_files(files))
+        for name, obj in initial.items():
+            obj.refresh_from_db()
+            self.assertTrue(obj.is_active)
+            self.assertGreaterEqual(returned[name]["activated"], 1)
+            self.assertTrue(returned["details"][name]["restored"])
+
+    def test_missing_record_change_invalidates_confirmation(self):
+        self.accept()
+        package = imports.parse_files(self.files(second=False))
+        preview = imports.accept(package, self.today)
+        digest = imports.confirmation_digest(package, self.today, preview)
+        Employee.objects.filter(employee_guid=self.person2).update(full_name="Изменён")
+        with self.assertRaises(ValidationError):
+            imports.accept(package, self.today, apply=True, expected=digest)
+        self.assertEqual(CatalogImport.objects.count(), 1)
+        self.assertTrue(Employee.objects.get(employee_guid=self.person2).is_active)
+
+    def test_department_outside_projection_is_not_missing(self):
+        self.accept()
+        files = self.files()
+        files["Employees.csv"] = files["Employees.csv"].replace(
+            str(self.unit).encode(), b"NULL"
+        )
+        package = imports.parse_files(files)
+        self.assertNotIn(self.unit, package["departments"])
+        report = self.apply_package(package)
+        unit = Department.objects.get(external_id=self.unit)
+        self.assertTrue(unit.is_active)
+        self.assertEqual(unit.last_seen_import, CatalogImport.objects.first())
+        self.assertEqual(report["departments"]["missing"], 0)
+        self.assertEqual(report["departments"]["outside_scope"], 1)
 
     def test_identity_and_date_conflicts(self):
         self.accept()
@@ -247,13 +368,20 @@ class CatalogTests(TestCase):
             call_command("import_catalogs", root, source_date=self.today, stdout=output)
             self.assertIn("ПРОВЕРКА БЕЗ ЗАПИСИ", output.getvalue())
             self.assertFalse(Employee.objects.exists())
+            confirmation = output.getvalue().split("CONFIRM=")[1].strip()
+            with self.assertRaises(CommandError):
+                call_command(
+                    "import_catalogs", root, source_date=self.today, apply=True
+                )
             call_command(
                 "import_catalogs",
                 root,
                 source_date=self.today,
                 apply=True,
+                confirm=confirmation,
                 stdout=output,
             )
+            self.assertNotIn("Тестовый сотрудник", output.getvalue())
             self.assertEqual(Employee.objects.count(), 2)
             Path(root, "Units.csv").unlink()
             with self.assertRaises(CommandError):
@@ -265,13 +393,14 @@ class CatalogTests(TestCase):
         user = get_user_model().objects.create_superuser("history-admin")
         self.client.force_login(user)
         package = imports.parse_files(self.files())
-        imports.accept(package, self.today, apply=True, actor=user)
+        self.apply_package(package, actor=user)
         batch = CatalogImport.objects.get()
         detail = reverse("admin:catalogs_catalogimport_change", args=[batch.pk])
         response = self.client.get(detail)
         self.assertContains(response, "Протокол импорта")
         self.assertContains(response, "Контрольные суммы файлов")
         self.assertContains(response, "Сотрудники")
+        self.assertContains(response, "Тестовый сотрудник")
         self.assertContains(response, package["hashes"]["Employees.csv"])
         self.assertNotContains(response, batch.manifest["report"]["state"])
         self.assertRedirects(
@@ -290,6 +419,14 @@ class CatalogTests(TestCase):
             "Техника в выгрузке",
         )
         self.assertEqual(CatalogImport.objects.count(), 2)
+        viewer = get_user_model().objects.create_user("history-viewer", is_staff=True)
+        viewer.user_permissions.add(
+            Permission.objects.get(codename="view_catalogimport")
+        )
+        self.client.force_login(viewer)
+        response = self.client.get(detail)
+        self.assertContains(response, "Сотрудники")
+        self.assertNotContains(response, "Тестовый сотрудник")
 
     def test_admin_import_and_manual_creation(self):
         user = get_user_model().objects.create_superuser(
@@ -322,9 +459,29 @@ class CatalogTests(TestCase):
         self.assertFalse(Employee.objects.exists())
         token = preview.context["token"]
         self.assertTrue(token)
-        self.assertContains(post(apply="invalid"), "Ошибка")
-        self.assertEqual(post(apply=token).status_code, 302)
+        self.assertContains(preview, "Тестовый сотрудник")
+        self.assertContains(preview, "001")
+        self.assertContains(post(apply=token), "Подтвердите полноту")
+        self.assertContains(post(apply="invalid", complete_snapshot="yes"), "Ошибка")
+        self.assertFalse(Employee.objects.exists())
+        self.assertEqual(post(apply=token, complete_snapshot="yes").status_code, 302)
+        self.assertContains(
+            post(apply=token, complete_snapshot="yes"), "Нет актуального"
+        )
+        self.assertEqual(CatalogImport.objects.count(), 1)
         self.assertEqual(CatalogImport.objects.get().accepted_by, user)
+        files = self.files(second=False, name="Изменённое ФИО")
+        preview = post()
+        self.assertContains(preview, "Выпали / деактивируются")
+        self.assertContains(preview, "Второй")
+        self.assertContains(preview, "Изменённое ФИО")
+        self.assertContains(preview, "Тестовый сотрудник")
+        self.assertTrue(Employee.objects.get(employee_guid=self.person2).is_active)
+        self.assertEqual(
+            Employee.objects.get(employee_guid=self.person).full_name,
+            "Тестовый сотрудник",
+        )
+        self.assertEqual(CatalogImport.objects.count(), 1)
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
         self.assertEqual(
             self.client.get(reverse("admin:catalogs_employee_add")).status_code, 200

@@ -384,6 +384,8 @@ async function main() {
     }
     await adminPage.locator("#import-preview").click();
     await adminPage.getByRole("button",{name:"Принять комплект",exact:true}).waitFor();
+    await adminPage.getByText("Сотрудники — Добавлены (1)",{exact:true}).click();
+    assert.ok(await adminPage.locator(".catalog-delta th[scope=row]").filter({hasText:/^Синтетический сотрудник/}).isVisible());
     assert.equal(await adminPage.locator("input[type=file]").evaluateAll(
       inputs => inputs.filter(input => input.files.length===1).length
     ),4);
@@ -393,14 +395,44 @@ async function main() {
     });
     assert.equal(await adminPage.getByRole("button",{name:"Принять комплект",exact:true}).count(),0);
     await adminPage.locator("#import-preview").click();
-    await adminPage.getByRole("button",{name:"Принять комплект",exact:true}).click();
-    await adminPage.waitForURL("**/admin/catalogs/catalogimport/");
+    const acceptButton = adminPage.getByRole("button",{name:"Принять комплект",exact:true});
+    await acceptButton.waitFor();
+    const complete = adminPage.locator('input[name="complete_snapshot"]');
+    await acceptButton.click();
+    assert.equal(adminPage.url(), importUrl);
+    assert.equal(await complete.evaluate(el => el.validity.valueMissing), true);
+    await complete.check();
+    assert.equal(await acceptButton.count(), 1);
+    await Promise.all([adminPage.waitForURL("**/admin/catalogs/catalogimport/"), acceptButton.click()]);
     await adminPage.locator("#result_list tbody tr").first().locator("th a").click();
     await adminPage.getByRole("heading",{name:"Итоги импорта",exact:true}).waitFor();
     assert.equal(await adminPage.getByRole("link",{name:"История",exact:true}).count(),0);
     await adminPage.screenshot({path:path.join(evidence,"catalog-import-protocol-1366.png"),fullPage:true});
+    await adminPage.goto(importUrl);
+    csv.employees = csv.employees.replace(id(4),id(6)).replace("CI-001;Синтетический сотрудник","CI-002;Новый синтетический сотрудник");
+    for (const [key, content] of Object.entries(csv)) {
+      await adminPage.locator("#id_" + key).setInputFiles({
+        name:key + ".csv",mimeType:"text/csv",buffer:Buffer.from(content)
+      });
+    }
+    await adminPage.locator("#import-preview").click();
+    await adminPage.getByText("Сотрудники — Добавлены (1)",{exact:true}).click();
+    await adminPage.getByText("Сотрудники — Выпали / деактивируются по отсутствию (1)",{exact:true}).click();
+    assert.ok(await adminPage.locator(".catalog-delta th[scope=row]").filter({hasText:/^Новый синтетический сотрудник/}).isVisible());
+    assert.ok(await adminPage.locator(".catalog-delta th[scope=row]").filter({hasText:/^Синтетический сотрудник/}).isVisible());
+    assert.ok(await adminPage.locator(".catalog-delta[open] td").filter({hasText:/^Неактивна$/}).first().isVisible());
+    for (const [width,height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
+      await adminPage.setViewportSize({width,height});
+      await adminPage.screenshot({path:path.join(evidence,`a10-catalog-delta-${width}.png`),fullPage:true});
+    }
+    await complete.check();
+    await Promise.all([adminPage.waitForURL("**/admin/catalogs/catalogimport/"), acceptButton.click()]);
+    await adminPage.locator("#result_list tbody tr").first().locator("th a").click();
+    await adminPage.getByText("Сотрудники — Выпали / деактивируются по отсутствию (1)",{exact:true}).click();
+    assert.ok(await adminPage.locator(".catalog-delta th[scope=row]").filter({hasText:/^Синтетический сотрудник/}).isVisible());
+    assert.ok(await adminPage.locator(".catalog-delta[open] td").filter({hasText:/^Неактивна$/}).first().isVisible());
     await adminPage.close();
-    console.log("PASS: импорт CSV, проверка без сброса файлов, аннулирование подтверждения, приём и протокол");
+    console.log("PASS A10: импорт CSV, подтверждение полноты, новый и выпавший сотрудник, приём и протокол");
     assert.equal(designResults.length, 16);
     fs.writeFileSync(path.join(evidence, "workwear-design-geometry.json"), JSON.stringify(designResults, null, 2));
     assert.deepEqual(errors,[]);

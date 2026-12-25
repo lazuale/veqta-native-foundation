@@ -125,10 +125,13 @@ def probe_directory(n, directory, shared, today, org, user, client, items):
     def check_import(result):
         assert result["employees"]["new"] + result["employees"]["existing"] == n, result
 
+    package = imports.parse_files(files)
+    preview = imports.accept(package, today)
+    digest = imports.confirmation_digest(package, today, preview)
     record(
         "import",
         n,
-        lambda: imports.accept(imports.parse_files(files), today, apply=True),
+        lambda: imports.accept(package, today, apply=True, expected=digest),
         check_import,
     )
     req = WorkwearRequest.objects.create(organization=org, created_by=user)

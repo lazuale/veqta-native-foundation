@@ -147,12 +147,14 @@ def parse_files(files):
                 raise ValidationError("Организация указана без GUID.")
             return None
         key = str(identifier)
-        remember(organizations, key, {"name": name})
+        remember(organizations, key, {"name": name, "is_active": True})
         return key
 
     for row in rows(files["Positions.csv"], "Positions.csv", FILES["Positions.csv"]):
         remember(
-            positions, guid(row["extId"]), {"name": value(row["name"], required=True)}
+            positions,
+            guid(row["extId"]),
+            {"name": value(row["name"], required=True), "is_active": True},
         )
     for row in rows(files["Units.csv"], "Units.csv", FILES["Units.csv"]):
         identifier = guid(row["extId"])
@@ -163,6 +165,7 @@ def parse_files(files):
                 "name": value(row["name"], required=True),
                 "code": value(row["code"], 64),
                 "parent": guid(row["parentExtId"], optional=True),
+                "is_active": True,
             },
         )
     validate_hierarchy(units)
@@ -193,6 +196,7 @@ def parse_files(files):
                 "department": department,
                 "position": position,
                 "schedule": value(row["schedule"]),
+                "is_active": True,
             },
         )
     for row in rows(files["Equipment.csv"], "Equipment.csv", FILES["Equipment.csv"]):
@@ -232,7 +236,7 @@ def parse_files(files):
         "organizations": organizations,
         "positions": positions,
         "departments": {key: row for key, row in units.items() if key in required},
-        "source_units": set(units),
+        "source_units": units,
         "projection": {
             "source_departments": len(units),
             "direct_departments": len(used),
@@ -247,7 +251,7 @@ def parse_files(files):
 
 
 def plan(model, source, key_field, *, name_field="name"):
-    """Один план сопоставления для предпросмотра и принятия."""
+    """Сопоставление по стабильным GUID, включая выпавшие записи."""
     query = model.objects.all()
     if model is Employee:
         query = query.select_related("organization", "department", "position")
@@ -273,14 +277,198 @@ def plan(model, source, key_field, *, name_field="name"):
                 )
             existing = model(**{key_field: identifier})
         targets[identifier] = existing
-    return targets, {
-        "new": sum(obj.pk is None for obj in targets.values()),
-        "existing": sum(obj.pk is not None for obj in targets.values()),
-        "missing": sum(
-            obj.last_seen_import_id is not None and key not in source
-            for key, obj in linked.items()
-        ),
+    absent = {
+        key: obj
+        for key, obj in linked.items()
+        if obj.last_seen_import_id is not None and key not in source
     }
+    return targets, absent
+
+
+RELATIONS = {
+    "organization": "organizations",
+    "department": "departments",
+    "position": "positions",
+    "parent": "departments",
+}
+
+FIELD_LABELS = {
+    "name": "Наименование",
+    "full_name": "ФИО",
+    "personnel_number": "Табельный номер",
+    "organization": "Организация",
+    "department": "Подразделение",
+    "position": "Должность",
+    "parent": "Родитель",
+    "schedule": "График",
+    "code": "Код",
+    "type_name": "Вид техники",
+    "gov_number": "Госномер",
+    "inv_number": "Инвентарный номер",
+    "is_active": "Активность",
+}
+
+
+def current_values(obj, fields):
+    result = {}
+    for field in fields:
+        item = getattr(obj, field)
+        if field in RELATIONS:
+            item = item.external_id if item else None
+        result[field] = item
+    return result
+
+
+def display_value(value):
+    if isinstance(value, bool):
+        return "Активна" if value else "Неактивна"
+    return str(value) if value not in (None, "") else "—"
+
+
+def detail_row(package, identifier, before, after, obj=None):
+    values = after or before
+    changes = []
+    if before and after:
+        for field, value in after.items():
+            if before[field] == value:
+                continue
+            old, new = before[field], value
+            if field in RELATIONS:
+                relation = getattr(obj, field)
+                old = f"{relation.name} ({old})" if relation else None
+                if new is not None:
+                    new = f"{package[RELATIONS[field]][new]['name']} ({new})"
+            changes.append(
+                {
+                    "field": FIELD_LABELS[field],
+                    "before": display_value(old),
+                    "after": display_value(new),
+                }
+            )
+    number = values.get("personnel_number") or " / ".join(
+        v for v in (values.get("gov_number"), values.get("inv_number")) if v
+    )
+    org = values.get("organization")
+    organization = ""
+    if org is not None:
+        organization = (
+            package["organizations"][org]["name"] if after else obj.organization.name
+        )
+    context = []
+    for field in ("department", "position"):
+        key = values.get(field)
+        if key is not None:
+            context.append(
+                package[RELATIONS[field]][key]["name"]
+                if after
+                else getattr(obj, field).name
+            )
+    return {
+        "guid": str(identifier),
+        "label": values.get("full_name") or values["name"],
+        "number": number,
+        "organization": organization,
+        "context": " / ".join(context),
+        "active": values["is_active"],
+        "changes": changes,
+    }
+
+
+def compare(package, name, targets, absent, previous, state):
+    source = package[name]
+    stats = {
+        "new": 0,
+        "existing": 0,
+        "changed": 0,
+        "unchanged": 0,
+        "missing": len(absent),
+        "dropped": 0,
+        "activated": 0,
+        "deactivated": 0,
+    }
+    details = {key: [] for key in ("new", "missing", "restored", "changed")}
+    schema = package["source_units"] if name == "departments" else source
+    fields = tuple(next(iter(schema.values())))
+
+    def fingerprint(identifier, obj, current):
+        state.update(
+            json.dumps(
+                [name, str(identifier), obj.pk, current, obj.last_seen_import_id],
+                default=str,
+                sort_keys=True,
+            ).encode()
+        )
+
+    for identifier, obj in sorted(targets.items(), key=lambda pair: str(pair[0])):
+        after = source[identifier]
+        if obj.pk is None:
+            stats["new"] += 1
+            details["new"].append(detail_row(package, identifier, {}, after))
+            continue
+        before = current_values(obj, fields)
+        fingerprint(identifier, obj, before)
+        stats["existing"] += 1
+        changed = before != after
+        stats["changed" if changed else "unchanged"] += 1
+        activated = not before["is_active"] and after["is_active"]
+        deactivated = before["is_active"] and not after["is_active"]
+        stats["activated"] += activated
+        stats["deactivated"] += deactivated
+        returned = (
+            previous is not None
+            and obj.last_seen_import_id is not None
+            and obj.last_seen_import_id != previous.pk
+        )
+        if activated or returned or changed:
+            kind = "restored" if activated or returned else "changed"
+            details[kind].append(detail_row(package, identifier, before, after, obj))
+    for identifier, obj in sorted(absent.items(), key=lambda pair: str(pair[0])):
+        before = current_values(obj, fields)
+        fingerprint(identifier, obj, before)
+        dropped = previous is not None and obj.last_seen_import_id == previous.pk
+        stats["dropped"] += dropped
+        stats["deactivated"] += obj.is_active
+        if dropped or obj.is_active:
+            row = detail_row(package, identifier, before, {}, obj)
+            row["active"] = False
+            if obj.is_active:
+                row["changes"] = [
+                    {"field": "Активность", "before": "Активна", "after": "Неактивна"}
+                ]
+            details["missing"].append(row)
+    return stats, details
+
+
+def department_source(package):
+    """Обновляем используемое дерево и уже известные узлы, если они есть в Units."""
+    source = package["source_units"]
+    needed = set(package["departments"])
+    retained = (
+        set(
+            Department.objects.filter(last_seen_import__isnull=False)
+            .exclude(external_id__isnull=True)
+            .values_list("external_id", flat=True)
+        )
+        & source.keys()
+    )
+    outside = len(retained - needed)
+    for identifier in retained:
+        current = identifier
+        while current is not None and current not in needed:
+            needed.add(current)
+            current = source[current]["parent"]
+    return {key: source[key] for key in needed}, outside
+
+
+def confirmation_digest(package, source_date, report):
+    """Короткое подтверждение без персональных данных в токене или консоли."""
+    return sha256(
+        json.dumps(
+            [package["hashes"], source_date.isoformat(), report],
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode()
+    ).hexdigest()
 
 
 def write(model, targets, source, batch, fields):
@@ -304,8 +492,10 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
     ):
         raise ValidationError("Дата выгрузки недопустима.")
 
-    report = {"projection": package["projection"]}
-    sources = {}
+    departments, outside = department_source(package)
+    package = {**package, "departments": departments}
+    report = {"projection": package["projection"], "details": {}}
+    sources, absent = {}, {}
     specs = (
         ("organizations", Organization, "external_id", "name"),
         ("positions", Position, "external_id", "name"),
@@ -316,14 +506,7 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
     # Employee: ключ организации + табельный — дополнительный конфликтный ключ.
     # Сопоставление вручную производится присвоением проверенного GUID в Admin.
     for name, model, key, label in specs:
-        sources[name], report[name] = plan(model, package[name], key, name_field=label)
-        if name == "departments":
-            outside = model.objects.filter(
-                external_id__in=package["source_units"] - package["departments"].keys(),
-                last_seen_import__isnull=False,
-            ).count()
-            report[name]["outside_scope"] = outside
-            report[name]["missing"] -= outside
+        sources[name], absent[name] = plan(model, package[name], key, name_field=label)
     organizations = sources["organizations"]
     existing_keys = {
         (obj.organization_id, normalized(obj.personnel_number)): obj
@@ -342,58 +525,22 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
                 "Табельный номер связан с другой записью. Проверьте идентичность."
             )
 
-    # Сравнение по исходным идентификаторам, а не переводам названий.
-    state = sha256()
+    # Последний принятый пакет и состояние всех затронутых записей,
+    # включая выпавшие, входят в проверяемое подтверждение.
+    state = sha256(str(previous.pk if previous else None).encode())
     for name, _model, _key, _label in specs:
-        changed = 0
-        for identifier, obj in sources[name].items():
-            if not obj.pk:
-                continue
-            fields = package[name][identifier]
-            current = {}
-            for field in fields:
-                item = getattr(obj, field)
-                if field in ("organization", "department", "position", "parent"):
-                    item = item.external_id if item else None
-                current[field] = item
-            changed += current != fields
-            state.update(
-                json.dumps(
-                    [
-                        name,
-                        str(identifier),
-                        obj.pk,
-                        current,
-                        obj.is_active,
-                        obj.last_seen_import_id,
-                    ],
-                    default=str,
-                    sort_keys=True,
-                ).encode()
-            )
-        report[name]["changed"] = changed
-        report[name]["unchanged"] = report[name]["existing"] - changed
-    report["equipment"]["activated"] = sum(
-        obj.pk is not None
-        and not obj.is_active
-        and package["equipment"][key]["is_active"]
-        for key, obj in sources["equipment"].items()
-    )
-    report["equipment"]["deactivated"] = sum(
-        obj.pk is not None
-        and obj.is_active
-        and not package["equipment"][key]["is_active"]
-        for key, obj in sources["equipment"].items()
-    )
+        report[name], report["details"][name] = compare(
+            package, name, sources[name], absent[name], previous, state
+        )
+    report["departments"]["outside_scope"] = outside
     report["state"] = state.hexdigest()
 
-    # Подтверждение привязано к проверенному пакету и итогам.
-    if expected is not None and expected != report:
-        raise ValidationError(
-            "Справочники изменились. Повторите предварительную проверку."
-        )
     if not apply:
         return report
+    if not expected or expected != confirmation_digest(package, source_date, report):
+        raise ValidationError(
+            "Нет актуального подтверждения. Повторите предварительную проверку."
+        )
 
     batch = CatalogImport.objects.create(
         source_date=source_date,
@@ -401,10 +548,28 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
         employee_count=len(package["employees"]),
         manifest={"sha256": package["hashes"], "report": report},
     )
-    write(Organization, organizations, package["organizations"], batch, ["name"])
-    write(Position, sources["positions"], package["positions"], batch, ["name"])
+    write(
+        Organization,
+        organizations,
+        package["organizations"],
+        batch,
+        ["name", "is_active"],
+    )
+    write(
+        Position,
+        sources["positions"],
+        package["positions"],
+        batch,
+        ["name", "is_active"],
+    )
     departments = sources["departments"]
-    write(Department, departments, package["departments"], batch, ["name", "code"])
+    write(
+        Department,
+        departments,
+        package["departments"],
+        batch,
+        ["name", "code", "is_active"],
+    )
     for identifier, obj in departments.items():
         obj.parent = departments.get(package["departments"][identifier]["parent"])
     Department.objects.bulk_update(
@@ -421,4 +586,8 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
             values[identifier] = row
         fields = list(next(iter(values.values())))
         write(model, sources[name], values, batch, fields)
+    for name, model, _key, _label in specs:
+        inactive = [obj.pk for obj in absent[name].values() if obj.is_active]
+        if inactive:
+            model.objects.filter(pk__in=inactive).update(is_active=False)
     return report
