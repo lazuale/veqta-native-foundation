@@ -45,3 +45,12 @@ h1, h2, h3, h4 { letter-spacing: -.025em; }
 .metric-link:has(.stretched-link):hover,
 .metric-link:has(.stretched-link):focus-within { border-color: var(--bs-primary); }
 .control-grid .table tbody tr:last-child td { border-bottom: 0; }
+
+// WCAG 2.2: preserve navigation and available form width under desktop zoom.
+.ts-dropdown .optgroup-header { color: var(--bs-secondary-color); }
+@media (max-width: 991.98px) {
+  .app-navbar nav { flex-basis: 100%; }
+  .registry-page { height: auto; min-height: 0; }
+  .registry-page > section > .card { max-height: none; }
+  .period-shortcuts .btn-group { max-width: 100%; flex-wrap: wrap; }
+}

@@ -142,6 +142,12 @@
         not_loading: () => '<div class="no-results">Введите не менее двух символов</div>',
       },
     });
+    // Tom Select redirects the explicit label to the visible combobox.
+    // The clipped native select still needs a name for assistive technology and validation.
+    if (label?.id && !select.hasAttribute("aria-label") && !select.hasAttribute("aria-labelledby")) {
+      select.setAttribute("aria-labelledby", label.id);
+      select.tomselect.on("destroy", () => select.removeAttribute("aria-labelledby"));
+    }
     for (const attr of ["aria-invalid", "aria-describedby", "aria-label", "aria-required"]) {
       if (select.hasAttribute(attr)) select.tomselect.focus_node.setAttribute(attr, select.getAttribute(attr));
     }

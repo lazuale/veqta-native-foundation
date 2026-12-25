@@ -23,11 +23,11 @@
     <div class="d-flex flex-column min-vh-100{% block shell_class %}{% endblock %}">
       {% if user.is_authenticated %}
         <header class="navbar app-navbar min-h-56px bg-white border-bottom flex-shrink-0">
-          <div class="container-fluid mw-shell px-shell min-w-0 gap-3 flex-nowrap">
+          <div class="container-fluid mw-shell px-shell min-w-0 gap-3 flex-wrap flex-lg-nowrap">
             <a class="navbar-brand brand d-flex align-items-center gap-2 m-0 me-2" href="{% url 'home' %}">
               <span class="brand-mark" aria-hidden="true">V</span>VEQTA
             </a>
-            <nav aria-label="Основные разделы" class="nav nav-pills flex-nowrap gap-1 me-auto text-nowrap">
+            <nav aria-label="Основные разделы" class="nav nav-pills flex-wrap flex-lg-nowrap min-w-0 gap-1 me-lg-auto text-nowrap order-3 order-lg-0">
               {% if perms.activity.view_work or perms.activity.change_work %}
                 <a class="nav-link{% if request.path|slice:":7" == "/works/" %} active{% endif %}"
                    {% if request.path|slice:":7" == "/works/" %} aria-current="location"{% endif %}

@@ -154,8 +154,8 @@ async function main(){
     const actions=await page.locator("a[href]").evaluateAll(nodes=>[...new Set(nodes.map(a=>new URL(a.href).pathname).filter(p=>/\/works\/\d+\/(requests\/\d+\/(answer|contact|control|cancel|correct)|history\/\d+\/correct|attachment\/\d+\/correct)\/$/.test(p)))]);
     await pages(page,actions.map((p,i)=>["work-related-action-"+i,p]));
     await safe("expanded-filter",async()=>{await go(page,"/works/?scope=all");await page.getByRole("button",{name:"Фильтры"}).click();await page.locator("#work-filters.show").waitFor();await scan(page,"expanded-filter");});
-    await safe("action-overlay",async()=>{await go(page,w);await page.getByRole("link",{name:"Записать действие"}).click();await page.locator("#action-panel.show").waitFor();await scan(page,"action-overlay",{noReflow:true});await focusWalk(page,"action-overlay");});
-    await safe("confirm-overlay",async()=>{await go(page,w);await page.getByRole("button",{name:"Дополнительные действия",exact:true}).first().click();await page.getByRole("link",{name:"Отменить работу",exact:true}).click();await page.locator("#action-modal.show").waitFor();await scan(page,"confirm-overlay",{noReflow:true});});
+    await safe("action-overlay",async()=>{await go(page,w);await page.getByRole("link",{name:"Записать действие"}).click();await page.locator("#action-panel.show").waitFor();await scan(page,"action-overlay");await focusWalk(page,"action-overlay");});
+    await safe("confirm-overlay",async()=>{await go(page,w);await page.getByRole("button",{name:"Дополнительные действия",exact:true}).first().click();await page.getByRole("link",{name:"Отменить работу",exact:true}).click();await page.locator("#action-modal.show").waitFor();await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector("#action-modal")).opacity)>=.999);await scan(page,"confirm-overlay");});
     await safe("category-dropdown",async()=>{await go(page,"/works/new/");await page.locator("#id_direction_leaf + .ts-wrapper .ts-control").click();await page.locator("#id_direction_leaf + .ts-wrapper .ts-dropdown").waitFor();await scan(page,"category-dropdown",{noReflow:true});});
     for(const [name,url] of [["work-form","/works/new/"],["document-form","/documents/new/"],["registry","/works/?scope=all"]]) {
       await safe("keyboard-"+name,async()=>{await go(page,url);await focusWalk(page,name);});
@@ -165,7 +165,7 @@ async function main(){
     ww.setDefaultTimeout(10000);
     await login(ww,"nf-workwear-browser","NF-ci-workwear-only-2026!");
     const req="/workwear/"+ppe.request_id+"/";
-    await pages(ww,[["workwear","/workwear/"],["workwear-new","/workwear/new/"],["workwear-card",req],["workwear-add",req+"add/"],["workwear-history","/workwear/employees/"+ppe.history_employee+"/history/"]]);
+    await pages(ww,[["workwear","/workwear/"],["workwear-new","/workwear/new/"],["workwear-card",req],["workwear-selection",req+"preview/"],["workwear-history","/workwear/employees/"+ppe.history_employee+"/history/"]]);
     const admin=await browser.newPage({viewport,locale:"ru-RU"});
     admin.setDefaultTimeout(10000);
     await login(admin,"nf-catalog-browser","NF-ci-catalog-only-2026!",true);
