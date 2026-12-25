@@ -143,11 +143,17 @@ async function main() {
           assert.ok(await page.getByRole("heading", {name: "Хронология"}).isVisible());
           assert.ok(await page.getByRole("link", {name: "Записать действие"}).isVisible());
           await checkBadgeContrast(page.locator("#work-card .page-heading .badge.bg-warning-subtle"), "card waiting");
+          assert.ok(await page.locator("#work-actions").isVisible());
+          assert.equal(await page.locator("#work-actions .btn-primary").count(), 1);
+          assert.equal(await page.locator("#work-actions").evaluate(el => el.nextElementSibling.id), "work-summary");
 
         }
         if (name === "document-card") {
           assert.ok(await page.getByText("Документ № "+seed.latest,{exact:true}).isVisible());
           assert.ok(await page.getByRole("link",{name:"Скачать файл",exact:true}).isVisible());
+          assert.ok(await page.locator("#document-actions").isVisible());
+          assert.equal(await page.locator("#document-actions .btn-primary").count(), 1);
+          assert.equal(await page.locator("#document-actions").evaluate(el => el.nextElementSibling.id), "document-summary");
         }
         if (name === "new-document") {
           assert.ok(await page.getByRole("heading",{name:"Зарегистрировать документ",exact:true}).isVisible());

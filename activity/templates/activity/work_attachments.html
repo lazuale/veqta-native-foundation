@@ -1,0 +1,79 @@
+{% if show_docs %}
+  <section class="card">
+    <header class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <h2 class="mb-0">
+        Документы
+      </h2>
+      {% if perms.activity.change_work %}
+        <div class="d-flex flex-wrap gap-1">
+          {% if perms.documents.add_document %}
+            <a class="btn btn-outline-secondary btn-sm"
+               href="{% url 'activity:attachment_upload' work.pk 'material' %}?return={{ back|urlencode }}"
+               hx-get="{% url 'activity:attachment_upload' work.pk 'material' %}?return={{ back|urlencode }}"
+               hx-target="#action-panel-content"
+               {% include "activity/action_attrs.html" %}>
+                 {% include "components/icon.html" with name="plus" only %}
+             Загрузить файл</a>
+          {% endif %}
+          <a class="btn btn-link btn-sm"
+             href="{% url 'activity:attachment_create' work.pk 'material' %}?return={{ back|urlencode }}"
+             hx-get="{% url 'activity:attachment_create' work.pk 'material' %}?return={{ back|urlencode }}"
+             hx-target="#action-panel-content"
+             {% include "activity/action_attrs.html" %}>
+               {% include "components/icon.html" with name="files" only %}
+           Из архива</a>
+        </div>
+      {% endif %}
+    </header>
+    <div class="card-body" id="work-attachments">
+      {% for row in attachments %}
+        <div class="d-flex align-items-start gap-2 py-2 text-break">
+          <span class="text-body-secondary mt-1">
+            {% include "components/icon.html" with name="file-text" only %}
+          </span>
+          <div class="flex-grow-1 min-w-0 text-break">
+            <a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-100-hover fw-medium" href="{% url 'documents:document_detail' row.document.pk %}?return={{ back|urlencode }}">{{ row.document.numbered_name }}</a>
+            <div class="small text-body-secondary mt-1">
+              {% for link in row.links %}
+                {{ link.get_purpose_display }}
+                {% if not forloop.last %}
+                  /
+                {% endif %}
+              {% endfor %}
+              {% if row.document.document_date %}
+                · {{ row.document.document_date|date:"d.m.Y" }}
+              {% endif %}
+              · {{ row.document.size_bytes|filesizeformat }}
+            </div>
+            {% if manage %}
+              <details class="small mt-1">
+                <summary class="text-body-secondary">
+                  Исправить связь
+                </summary>
+                {% for link in row.links %}
+                  <div>
+                    <a href="{% url 'activity:attachment_correct' work.pk link.pk %}?return={{ back|urlencode }}"
+                       hx-get="{% url 'activity:attachment_correct' work.pk link.pk %}?return={{ back|urlencode }}"
+                       hx-target="#action-modal-content"
+                       {% include "activity/action_attrs.html" %}>{{ link.get_purpose_display }}</a>
+                  </div>
+                {% endfor %}
+              </details>
+            {% endif %}
+          </div>
+          {% include "documents/preview_link.html" with original=row.document compact=True %}
+          <a class="btn btn-link btn-sm flex-shrink-0"
+             aria-label="Скачать {{ row.document.numbered_name }}"
+             href="{% url 'documents:document_download' row.document.pk %}">
+               {% include "components/icon.html" with name="download" only %}
+          </a>
+        </div>
+      {% empty %}
+        <p class="mb-0 text-body-secondary small">
+          Документы не добавлены.
+        </p>
+      {% endfor %}
+      {% include "activity/card_pagination.html" with section=attachment_paging label="Документы" section_id="work-attachments" card_id="work-card" %}
+    </div>
+  </section>
+{% endif %}

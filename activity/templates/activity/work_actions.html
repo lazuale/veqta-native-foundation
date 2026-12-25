@@ -1,0 +1,84 @@
+{% if perms.activity.change_work %}
+  <div class="card-header d-flex flex-wrap align-items-center gap-2" role="group" aria-label="Действия с работой" id="work-actions">
+    {% if work.status == 'open' and not work.assignee %}
+      <form method="post" action="{% url 'activity:work_claim' work.pk %}?return={{ back|urlencode }}">
+        {% csrf_token %}
+        <input type="hidden" name="anchor" value="{{ anchor }}">
+        <button class="btn btn-primary" type="submit">
+          {% include "components/icon.html" with name="user-round" only %}
+          Принять
+        </button>
+      </form>
+    {% endif %}
+    <a class="btn {% if work.status == 'open' and not work.assignee %}btn-outline-secondary{% else %}btn-primary{% endif %}"
+       href="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}"
+       hx-get="{% url 'activity:work_note' work.pk %}?return={{ back|urlencode }}"
+       hx-target="#action-panel-content"
+       {% include "activity/action_attrs.html" %}>
+         {% include "components/icon.html" with name="message-square-plus" only %}
+     Записать действие</a>
+    {% if manage %}
+      {% if work.status == 'open' %}
+        <a class="btn btn-outline-secondary"
+           href="{% url 'activity:work_assign' work.pk %}?return={{ back|urlencode }}"
+           hx-get="{% url 'activity:work_assign' work.pk %}?return={{ back|urlencode }}"
+           hx-target="#action-panel-content"
+           {% include "activity/action_attrs.html" %}>Передать / назначить</a>
+        {% if pending.paginator.count %}
+          <button type="button" class="btn btn-outline-secondary" disabled>
+            {% include "components/icon.html" with name="circle-check" only %}
+            Завершить
+          </button>
+          <span class="small text-body-secondary">Сначала закройте ожидаемые запросы</span>
+        {% else %}
+          <a class="btn btn-outline-secondary"
+             href="{% url 'activity:work_complete' work.pk %}?return={{ back|urlencode }}"
+             hx-get="{% url 'activity:work_complete' work.pk %}?return={{ back|urlencode }}"
+             hx-target="#action-panel-content"
+             {% include "activity/action_attrs.html" %}>
+               {% include "components/icon.html" with name="circle-check" only %}
+           Завершить</a>
+        {% endif %}
+        <div class="dropdown">
+          <button type="button" data-bs-toggle="dropdown" aria-expanded="false" class="d-none btn btn-link" aria-label="Дополнительные действия" data-js-only>
+            {% include "components/icon.html" with name="ellipsis" only %}
+          </button>
+          <div data-dropdown-fallback class="dropdown-menu show position-static shadow-sm">
+            <a class="dropdown-item"
+               href="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}"
+               hx-get="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}"
+               hx-target="#action-panel-content"
+               {% include "activity/action_attrs.html" %}>
+                 {% include "components/icon.html" with name="pencil" only %}
+             Изменить сведения</a>
+            <a class="dropdown-item"
+               href="{% url 'activity:work_attention' work.pk %}?return={{ back|urlencode }}"
+               hx-get="{% url 'activity:work_attention' work.pk %}?return={{ back|urlencode }}"
+               hx-target="#action-panel-content"
+               {% include "activity/action_attrs.html" %}>
+                 {% include "components/icon.html" with name="calendar-clock" only %}
+             Следующий контроль</a>
+            <div class="dropdown-divider">
+            </div>
+            <a class="dropdown-item text-danger"
+               href="{% url 'activity:work_cancel' work.pk %}?return={{ back|urlencode }}"
+               hx-get="{% url 'activity:work_cancel' work.pk %}?return={{ back|urlencode }}"
+               hx-target="#action-modal-content"
+               {% include "activity/action_attrs.html" %}>Отменить работу</a>
+          </div>
+        </div>
+      {% else %}
+        <a class="btn btn-outline-secondary"
+           href="{% url 'activity:work_reopen' work.pk %}?return={{ back|urlencode }}"
+           hx-get="{% url 'activity:work_reopen' work.pk %}?return={{ back|urlencode }}"
+           hx-target="#action-modal-content"
+           {% include "activity/action_attrs.html" %}>Возобновить</a>
+        <a class="btn btn-outline-secondary"
+           href="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}"
+           hx-get="{% url 'activity:work_edit' work.pk %}?return={{ back|urlencode }}"
+           hx-target="#action-panel-content"
+           {% include "activity/action_attrs.html" %}>Изменить сведения</a>
+      {% endif %}
+    {% endif %}
+  </div>
+{% endif %}

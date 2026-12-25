@@ -1,11 +1,38 @@
 {% if card.subjects.all or card.systems or card.action or card.discrepancies %}
   <div class="row g-2 mt-2">
-    {% if card.action %}<div class="col-6"><div class="small text-body-secondary">Действие</div>{{ card.get_action_display }}</div>{% endif %}
-    {% if card.subjects.all %}<div class="col-12"><div class="small text-body-secondary">Предмет</div>{% for subject in card.subjects.all %}<span class="badge bg-body-secondary text-body-secondary me-1">{{ subject.get_code_display }}{% if subject.origin == "context" %} · контекст{% endif %}</span>{% endfor %}</div>{% endif %}
-    {% if card.systems %}<div class="col-6"><div class="small text-body-secondary">Система</div>{{ card.get_systems_display }}{% if card.systems_origin == "context" %} · контекст{% endif %}</div>{% endif %}
-    {% if card.discrepancies %}<div class="col-6"><div class="small text-body-secondary">Расхождение</div>{% for label in card.discrepancy_labels %}<span class="badge bg-body-secondary text-body-secondary me-1">{{ label }}</span>{% endfor %}</div>{% endif %}
+    {% if card.action %}
+      <div class="col-md-6">
+        <div class="small text-body-secondary">Действие</div>
+        {{ card.get_action_display }}
+      </div>
+    {% endif %}
+    {% if card.systems %}
+      <div class="col-md-6">
+        <div class="small text-body-secondary">Система</div>
+        {{ card.get_systems_display }}{% if card.systems_origin == "context" %} · контекст{% endif %}
+      </div>
+    {% endif %}
+    {% if card.subjects.all %}
+      <div class="col-12">
+        <div class="small text-body-secondary">Предмет</div>
+        <div class="d-flex flex-wrap gap-1">
+          {% for subject in card.subjects.all %}
+            <span class="badge text-wrap text-start bg-body-secondary text-body-secondary">{{ subject.get_code_display }}{% if subject.origin == "context" %} · контекст{% endif %}</span>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+    {% if card.discrepancies %}
+      <div class="col-12">
+        <div class="small text-body-secondary">Расхождение</div>
+        <div class="d-flex flex-wrap gap-1">
+          {% for label in card.discrepancy_labels %}
+            <span class="badge text-wrap text-start bg-body-secondary text-body-secondary">{{ label }}</span>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
   </div>
 {% endif %}
-
 {% include "components/card_address_page.html" with section=employee_page label="Сотрудники" section_id="card-employees" %}
 {% include "components/card_address_page.html" with section=equipment_page label="Техника" section_id="card-equipment" %}

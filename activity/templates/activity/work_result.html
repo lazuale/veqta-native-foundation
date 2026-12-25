@@ -1,0 +1,34 @@
+{% if result %}
+  <section class="card bg-success-subtle p-3 mb-3">
+    <h2 class="mb-2">
+      Результат завершения
+    </h2>
+    {% if result.text %}
+      <p class="mb-2">
+        {{ result.text|linebreaksbr }}
+      </p>
+    {% endif %}
+    {% if show_docs %}
+      <div id="work-result-docs">
+      {% for doc in result_documents %}
+        <div>
+          <a href="{% url 'documents:document_detail' doc.pk %}?return={{ back|urlencode }}">{{ doc.numbered_name }}</a>
+            {% include "documents/preview_link.html" with original=doc compact=True %}
+        </div>
+      {% endfor %}
+      {% include "activity/card_pagination.html" with section=result_documents label="Документы результата" section_id="work-result-docs" card_id="work-card" %}
+      </div>
+    {% endif %}
+    <div id="work-corrections">
+    {% for correction in result_corrections %}
+      <div class="border-top mt-2 pt-2">
+        <strong>Уточнение результата</strong> · {{ correction.actor.username }} · {{ correction.recorded_at|date:"d.m.Y H:i" }}
+        <div>
+          {{ correction.text|linebreaksbr }}
+        </div>
+      </div>
+    {% endfor %}
+    {% include "activity/card_pagination.html" with section=result_corrections label="Уточнения результата" section_id="work-corrections" card_id="work-card" %}
+    </div>
+  </section>
+{% endif %}
