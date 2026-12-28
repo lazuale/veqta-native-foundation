@@ -6,6 +6,7 @@ from django.db.models import Count, Max, Q
 from django.utils import timezone
 
 from catalogs.models import Employee, current_employees
+from catalogs.search import search_employees
 from shared.record_numbers import parse_record_number
 
 from .models import WorkwearLine, WorkwearRequest
@@ -117,8 +118,9 @@ def registry_queryset(data):
         if data["q"]:
             q = data["q"]
             matching_lines = WorkwearLine.objects.filter(
-                Q(employee__full_name__icontains=q)
-                | Q(employee__personnel_number__icontains=q)
+                employee_id__in=search_employees(Employee.objects.all(), q)
+                .order_by()
+                .values("pk")
             ).values("request_id")
             condition = Q(pk__in=matching_lines)
             parsed = parse_record_number(q)

@@ -11,6 +11,7 @@ from catalogs.card_snapshot import snapshot
 from shared.access import require
 from shared.changes import changed_values, current_values
 from shared.forms import bind_edit_token, initial_values
+from shared.http import atomic_post
 
 from .access import can_manage
 from .criteria import replace_criteria
@@ -29,7 +30,7 @@ from .history import lifecycle_anchor, record
 from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
 from .originals import (
     bind_context_token,
-    context_matches,
+    checked_document_context,
     link_originals,
     prepared_context_originals,
     register_context_originals,
@@ -139,7 +140,7 @@ def work_create(request, completed=False):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_edit(request, pk):
     """Исправляет поля формы, не меняя состояние или назначение через этот путь."""
     work = work_for_change(request, pk)
@@ -158,10 +159,12 @@ def work_edit(request, pk):
         )
     if request.method == "POST" and form.is_valid():
         saved = form.save()
-        if form.card_payload != form.card_before:
+        context = form.card_before
+        if form.card_payload != context:
             replace_criteria(saved, form.card_payload)
+            context = snapshot(saved, document=False)
         after = current_values(saved, names)
-        after["card_context_v2"] = snapshot(saved, document=False)
+        after["card_context_v2"] = context
         changes = changed_values(before, after)
         if changes:
             record(
@@ -195,7 +198,7 @@ def work_claim(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_assign(request, pk):
     """Передача открытой работы; снять ответственного вправе руководитель."""
     work = work_for_change(request, pk)
@@ -242,13 +245,16 @@ def work_note(request, pk):
             if prepared is not None:
                 with transaction.atomic():
                     work = work_for_change(request, pk)
-                    if prepared and not context_matches(form, work):
+                    context = checked_document_context(form, work) if prepared else None
+                    if prepared and context is None:
                         return conflict(
                             request,
                             work,
                             "Контекст работы изменился. Откройте актуальную карточку.",
                         )
-                    resolved = register_context_originals(form, prepared, work)
+                    resolved = register_context_originals(
+                        form, prepared, work, checked_context=context
+                    )
                     if resolved is not None:
                         docs = resolved["documents"]
                         link_originals(work, docs, Purpose.MATERIAL)
@@ -307,13 +313,20 @@ def work_complete(request, pk):
                                 "Есть запросы, ожидающие ответа. Сначала обработайте их.",
                             )
                         else:
-                            if prepared and not context_matches(form, work):
+                            context = (
+                                checked_document_context(form, work)
+                                if prepared
+                                else None
+                            )
+                            if prepared and context is None:
                                 return conflict(
                                     request,
                                     work,
                                     "Контекст работы изменился. Откройте актуальную карточку.",
                                 )
-                            resolved = register_context_originals(form, prepared, work)
+                            resolved = register_context_originals(
+                                form, prepared, work, checked_context=context
+                            )
                             if resolved is not None:
                                 complete_work(
                                     work,
@@ -329,7 +342,7 @@ def work_complete(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_cancel(request, pk):
     """Отменяет работу и ожидающие запросы одной транзакцией с фактами истории."""
     work = work_for_change(request, pk)
@@ -358,7 +371,7 @@ def work_cancel(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_reopen(request, pk):
     """Возобновляет саму работу, не открывая отменённые или исполненные запросы."""
     work = work_for_change(request, pk)
@@ -386,7 +399,7 @@ def work_reopen(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_attention(request, pk):
     """Изменяет следующий контроль открытой работы с фактом только при разнице."""
     work = work_for_change(request, pk)
@@ -413,7 +426,7 @@ def work_attention(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def history_correct(request, pk, entry_pk):
     """Уточняет прежний факт без изменения текущего состояния работы."""
     work = work_for_change(request, pk)

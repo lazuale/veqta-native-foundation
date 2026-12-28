@@ -1,11 +1,26 @@
+from functools import wraps
 from urllib.parse import urlencode
 
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 
 from .access import can_view_or_change
+
+
+def atomic_post(view):
+    """Keep the complete POST action atomic; GET only reads and renders."""
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if request.method == "POST":
+            with transaction.atomic():
+                return view(request, *args, **kwargs)
+        return view(request, *args, **kwargs)
+
+    return wrapped
 
 
 def page_context(request, qs, size=25):

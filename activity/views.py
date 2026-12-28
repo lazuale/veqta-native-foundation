@@ -32,6 +32,7 @@ from .card_pages import (
 )
 from .forms import ControlFilter, WorkFilter
 from .history import lifecycle_anchor
+from .history_display import change_lines
 from .models import (
     Priority,
     RequestStatus,
@@ -39,7 +40,6 @@ from .models import (
     WorkStatus,
 )
 from .queries import control_data, related_works, work_filters, work_queryset
-from .view_helpers import change_lines
 
 
 def prepare_card_detail(card, request, back):

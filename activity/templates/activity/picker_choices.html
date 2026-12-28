@@ -1,6 +1,6 @@
 {# При GET HTMX обновляются только варианты. Без JS _document_picker возвращает форму без записи. #}
 <div class="picker-options{% if field.field.widget.allow_multiple_selected %} mh-16rem overflow-y-auto{% endif %}"
-     {% if field.field.widget.allow_multiple_selected %}role="group" aria-labelledby="{{ field.auto_id }}_label"{% endif %}>
+     {% if field.field.widget.allow_multiple_selected %}role="group" aria-labelledby="{{ field.auto_id }}_label"{% if field.help_text or field.errors and not picker_navigation %} aria-describedby="{% if field.help_text %}{{ field.auto_id }}_helptext{% endif %}{% if field.help_text and field.errors and not picker_navigation %} {% endif %}{% if field.errors and not picker_navigation %}{{ field.auto_id }}_error{% endif %}"{% endif %}{% endif %}>
   {% if field.field.widget.allow_multiple_selected %}
     {% include "activity/checkboxes.html" %}
   {% else %}
@@ -15,6 +15,7 @@
               type="submit"
               name="_document_picker"
               value="{{ field.name }}:{{ picker.page.previous_page_number }}"
+              aria-label="Предыдущая страница документов"
               formnovalidate
               hx-get="{{ request.path }}?_picker={{ field.name }}&amp;{{ field.name }}_page={{ picker.page.previous_page_number }}"
               hx-include="[name='{{ field.name }}_q'], #{{ field.auto_id }}_choices .picker-options"
@@ -30,6 +31,7 @@
               type="submit"
               name="_document_picker"
               value="{{ field.name }}:{{ picker.page.next_page_number }}"
+              aria-label="Следующая страница документов"
               formnovalidate
               hx-get="{{ request.path }}?_picker={{ field.name }}&amp;{{ field.name }}_page={{ picker.page.next_page_number }}"
               hx-include="[name='{{ field.name }}_q'], #{{ field.auto_id }}_choices .picker-options"

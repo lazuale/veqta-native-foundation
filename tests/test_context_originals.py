@@ -349,6 +349,36 @@ class ContextOriginals(TestCase):
                 item.refresh_from_db()
                 self.assertEqual(item.status, RequestStatus.PENDING)
 
+    def test_second_publication_failure_rolls_back_both_documents(self):
+        from django.conf import settings
+
+        from documents.originals import record_registration
+
+        def register(document):
+            if document.context_note == "result":
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1 / 0")
+            return record_registration(document)
+
+        with patch("documents.originals.record_registration", side_effect=register):
+            response = self.client.post(
+                route("work_done"),
+                {
+                    **self.work_data(),
+                    **self.upload("basis", "basis"),
+                    **self.upload("result_documents", "result"),
+                },
+            )
+        self.assertContains(response, "Регистрация не подтверждена")
+        self.assertFalse(Work.objects.exists())
+        self.assertFalse(Document.objects.exists())
+        self.assertFalse(DocumentEntry.objects.exists())
+        self.assertFalse(WorkEntry.objects.exists())
+        self.assertEqual(
+            sum(p.is_file() for p in Path(settings.MEDIA_ROOT).rglob("*")),
+            2,
+        )
+
     def test_read_error_in_protected_preview_closes_stream(self):
         from unittest.mock import Mock
 

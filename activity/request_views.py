@@ -7,6 +7,7 @@ from django.views.decorators.http import require_http_methods
 
 from shared.access import require
 from shared.forms import bind_edit_token, initial_values
+from shared.http import atomic_post
 
 from .access import can_manage
 from .forms import (
@@ -21,7 +22,7 @@ from .history import record, request_anchor
 from .models import Purpose, RequestStatus, WorkKind
 from .originals import (
     bind_context_token,
-    context_matches,
+    checked_document_context,
     link_originals,
     prepared_context_originals,
     register_context_originals,
@@ -39,7 +40,7 @@ from .view_helpers import (
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def request_create(request, pk):
     """Создаёт запрос и событие отправки под общей блокировкой его работы."""
     work = work_for_change(request, pk)
@@ -108,13 +109,16 @@ def request_answer(request, pk, request_pk):
                         item.status != RequestStatus.PENDING or not work.is_open
                     ):
                         return conflict(request, work)
-                    if prepared and not context_matches(form, work):
+                    context = checked_document_context(form, work) if prepared else None
+                    if prepared and context is None:
                         return conflict(
                             request,
                             work,
                             "Контекст работы изменился. Откройте актуальную карточку.",
                         )
-                    resolved = register_context_originals(form, prepared, work)
+                    resolved = register_context_originals(
+                        form, prepared, work, checked_context=context
+                    )
                     if resolved is not None:
                         answer_request(
                             work,
@@ -153,13 +157,16 @@ def request_contact(request, pk, request_pk):
             if prepared is not None:
                 with transaction.atomic():
                     work, item = get_work_request(request, pk, request_pk)
-                    if prepared and not context_matches(form, work):
+                    context = checked_document_context(form, work) if prepared else None
+                    if prepared and context is None:
                         return conflict(
                             request,
                             work,
                             "Контекст работы изменился. Откройте актуальную карточку.",
                         )
-                    resolved = register_context_originals(form, prepared, work)
+                    resolved = register_context_originals(
+                        form, prepared, work, checked_context=context
+                    )
                     if resolved is not None:
                         docs = resolved["documents"]
                         if item.status == RequestStatus.PENDING:
@@ -186,7 +193,7 @@ def request_contact(request, pk, request_pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def request_control(request, pk, request_pk):
     """Меняет плановый срок и контроль ожидающего запроса открытой работы."""
     work, item = get_work_request(request, pk, request_pk)
@@ -221,7 +228,7 @@ def request_control(request, pk, request_pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def request_cancel(request, pk, request_pk):
     """Отменяет ожидающий запрос только в открытой работе."""
     work, item = get_work_request(request, pk, request_pk)
@@ -251,7 +258,7 @@ def request_cancel(request, pk, request_pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def request_correct(request, pk, request_pk):
     """Исправляет достаточность ответа путём нового факта, не удаляя прежний."""
     work, item = get_work_request(request, pk, request_pk)

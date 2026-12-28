@@ -13,7 +13,7 @@ from documents.access import can_read_document
 from documents.forms import ContextOriginalForm
 from documents.originals import log_original_failure
 from shared.access import require
-from shared.http import action_shell, detail_back
+from shared.http import action_shell, atomic_post, detail_back
 
 from .access import can_manage
 from .forms import AttachmentForm, CorrectEntryForm
@@ -21,7 +21,7 @@ from .history import record
 from .models import Purpose, Work, WorkDocument, WorkKind
 from .originals import (
     bind_context_token,
-    context_matches,
+    checked_document_context,
     document_context,
     link_originals,
     subset_context,
@@ -50,7 +50,7 @@ def attachment_upload(request, work_pk, purpose):
         raise Http404
     work = get_object_or_404(work_queryset(), pk=work_pk)
 
-    def context_for(row):
+    def context_for(row, *, payload=None):
         return {
             "direction": row.direction,
             "operation_kind": row.operation_kind,
@@ -58,7 +58,7 @@ def attachment_upload(request, work_pk, purpose):
             "departments": list(row.departments.all()),
             "period_start": row.period_start,
             "period_end": row.period_end,
-            "card_context_v2": document_context(row),
+            "card_context_v2": document_context(row) if payload is None else payload,
         }
 
     form = ContextOriginalForm(
@@ -76,20 +76,23 @@ def attachment_upload(request, work_pk, purpose):
             prepared = originals.prepare_original(form, request.user)
             with transaction.atomic():
                 work = get_object_or_404(Work.objects.select_for_update(), pk=work_pk)
-                if not context_matches(form, work):
+                payload = checked_document_context(form, work)
+                if payload is None:
                     return conflict(
                         request,
                         work,
                         "Контекст работы изменился. Откройте актуальную карточку.",
                     )
-                context = context_for(work)
+                context = context_for(work, payload=payload)
                 context["card_context_v2"] = subset_context(
                     context["card_context_v2"],
                     form.cleaned_data.get("address_subset"),
                     request.user,
                 )
                 publishing = True
-                doc = originals.register_original(form, prepared, context=context)
+                doc = originals.register_original(
+                    form, prepared, context=context, savepoint=False
+                )
         except ValidationError as error:
             form.add_error(None, error)
             doc = None
@@ -154,7 +157,7 @@ def attachment_upload(request, work_pk, purpose):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def attachment_create(request, pk, purpose):
     """Задаёт назначение оригинала; для закрытой работы пишет только факт."""
     require(can_read_document(request.user))
@@ -193,7 +196,7 @@ def attachment_create(request, pk, purpose):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def attachment_correct(request, pk, link_pk):
     """Удаляет ошибочную текущую связь и сохраняет доказательство исправления в истории."""
     require(can_read_document(request.user))

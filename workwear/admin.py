@@ -1,11 +1,19 @@
+from contextlib import nullcontext
+
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.html import format_html
+
+from catalogs.models import Employee, WorkwearItem
+from catalogs.search import search_employees
+from shared.record_numbers import parse_record_number
+from shared.search import search_named
 
 from .access import can_read_workwear
 from .forms import CorrectionForm, LineCorrectionForm
@@ -55,7 +63,7 @@ class WorkwearRequestAdmin(admin.ModelAdmin):
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         # Дату и состав зарегистрированной заявки изменяем под одной блокировкой.
-        with transaction.atomic():
+        with nullcontext() if request.method == "GET" else transaction.atomic():
             if request.method == "POST" and object_id:
                 obj = self.get_object(request, unquote(object_id))
                 if obj and self.has_change_permission(request, obj):
@@ -91,6 +99,19 @@ class WorkwearLineAdmin(admin.ModelAdmin):
     # Массовое удаление не позволяет проверять непустой состав построчно.
     actions = None
 
+    def get_search_results(self, request, queryset, search_term):
+        if not search_term.strip():
+            return queryset, False
+        employees = search_employees(Employee.objects.all(), search_term).order_by()
+        items = search_named(WorkwearItem.objects.all(), search_term).order_by()
+        condition = Q(employee_id__in=employees.values("pk")) | Q(
+            item_id__in=items.values("pk")
+        )
+        parsed = parse_record_number(search_term)
+        if parsed is not None and parsed[0] in (None, "", "заявка"):
+            condition |= Q(request_id=parsed[1])
+        return queryset.filter(condition), False
+
     def get_queryset(self, request):
         return (
             super().get_queryset(request).filter(request__registered_at__isnull=False)
@@ -120,7 +141,7 @@ class WorkwearLineAdmin(admin.ModelAdmin):
         )
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
-        with transaction.atomic():
+        with nullcontext() if request.method == "GET" else transaction.atomic():
             if request.method == "POST":
                 if object_id:
                     obj = self.get_object(request, unquote(object_id))
@@ -139,7 +160,7 @@ class WorkwearLineAdmin(admin.ModelAdmin):
             return super().changeform_view(request, object_id, form_url, extra_context)
 
     def delete_view(self, request, object_id, extra_context=None):
-        with transaction.atomic():
+        with nullcontext() if request.method == "GET" else transaction.atomic():
             if request.method == "POST":
                 obj = self.get_object(request, unquote(object_id))
                 if obj and self.has_delete_permission(request, obj):

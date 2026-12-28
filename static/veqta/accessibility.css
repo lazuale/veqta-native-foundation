@@ -1,0 +1,46 @@
+/* WCAG 2.2 AA: contrast correction for grouped catalog options. */
+.ts-dropdown .optgroup-header {
+  color: #626b73;
+}
+
+/* WCAG 1.4.3: keep action-dialog headings at a readable contrast ratio. */
+#action-modal .modal-header h2 {
+  color: #212529;
+}
+
+/* WCAG 1.4.10: allow the shared header to reflow at narrow CSS viewports.
+   Desktop layouts remain unchanged above this breakpoint. */
+@media (max-width: 700px) {
+  .app-navbar > .container-fluid {
+    flex-wrap: wrap !important;
+    row-gap: 0.5rem;
+  }
+
+  .app-navbar nav[aria-label="Основные разделы"] {
+    flex: 1 1 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    white-space: normal;
+    margin-inline: 0 !important;
+  }
+
+  .app-navbar nav[aria-label="Основные разделы"] .nav-link {
+    white-space: normal;
+  }
+
+  .app-navbar .dropdown {
+    margin-inline-start: auto !important;
+  }
+}
+
+/* WCAG 1.4.10: keep the responsive chart canvas within its grid column. */
+#control-dynamics .control-chart {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#control-dynamics .control-chart canvas {
+  display: block;
+  max-width: 100%;
+}

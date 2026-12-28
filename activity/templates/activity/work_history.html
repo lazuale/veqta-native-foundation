@@ -1,0 +1,71 @@
+<section class="card">
+  <header class="card-header">
+    <h2 class="mb-0">
+      Хронология
+    </h2>
+  </header>
+  <div class="card-body" id="work-history">
+    {% for entry in page %}
+      <article class="text-break border-start ps-3{% if not forloop.last %} pb-3{% endif %}">
+        <div class="fw-medium">
+          {{ entry.recorded_at|date:"d.m.Y H:i" }} — {{ entry.get_kind_display }}
+        </div>
+        <div class="small text-body-secondary mt-1">
+          {{ entry.actor.get_full_name|default:entry.actor.username }}
+          {% if entry.occurred_on %}
+            · Факт: {{ entry.occurred_on|date:"d.m.Y" }}
+          {% elif entry.occurred_at %}
+            · Факт: {{ entry.occurred_at|date:"d.m.Y H:i" }}
+          {% endif %}
+        </div>
+        {% if entry.request %}
+          <div class="small">
+            {{ entry.request.recipient }} — {{ entry.request.subject }}
+          </div>
+        {% endif %}
+        {% if entry.corrects %}
+          <div class="small">
+            Исправляет: {{ entry.corrects.get_kind_display }} от {{ entry.corrects.recorded_at|date:"d.m.Y H:i" }}
+          </div>
+        {% endif %}
+        {% if entry.text %}
+          <div class="mt-1">
+            {{ entry.text|linebreaksbr }}
+          </div>
+        {% endif %}
+        {% for line in entry.change_lines %}
+          <div class="small">
+            {{ line }}
+          </div>
+        {% endfor %}
+        {% if show_docs %}
+          <div id="fact-docs-{{ entry.pk }}">
+          {% for doc in entry.document_page %}
+            <div>
+              <a href="{% url 'documents:document_detail' doc.pk %}?return={{ back|urlencode }}">{{ doc.numbered_name }}</a>
+                {% include "documents/preview_link.html" with original=doc compact=True %}
+            </div>
+          {% endfor %}
+          {% with fact_id=entry.pk|stringformat:"s" %}
+            {% with section_id="fact-docs-"|add:fact_id %}
+              {% include "activity/card_pagination.html" with section=entry.document_page label="Документы факта" section_id=section_id card_id="work-card" %}
+            {% endwith %}
+          {% endwith %}
+          </div>
+        {% endif %}
+        {% if manage %}
+          <a class="small link-secondary"
+             href="{% url 'activity:history_correct' work.pk entry.pk %}?return={{ back|urlencode }}"
+             hx-get="{% url 'activity:history_correct' work.pk entry.pk %}?return={{ back|urlencode }}"
+             hx-target="#action-panel-content"
+             {% include "activity/action_attrs.html" %}>Уточнить факт</a>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="text-body-secondary">
+        Нет записей.
+      </p>
+    {% endfor %}
+    {% include "activity/card_pagination.html" with section=page label="Хронология" section_id="work-history" card_id="work-card" %}
+  </div>
+</section>

@@ -1,0 +1,71 @@
+<div class="card-body" id="work-summary">
+  <div class="text-break row g-3">
+    <div class="col-4">
+      <div class="small text-body-secondary">
+        Ответственный
+      </div>
+      {% if work.assignee %}
+        {{ work.assignee.get_full_name|default:work.assignee.username }}
+      {% else %}
+        Не назначен
+      {% endif %}
+    </div>
+    <div class="col-4">
+      <div class="small text-body-secondary">
+        Срок
+      </div>
+      {{ work.due_date|date:"d.m.Y"|default:"Без срока" }}
+      {% if work.status == 'open' and work.due_date and work.due_date < today %}
+        <div class="small text-danger-emphasis">
+          Просрочено
+        </div>
+      {% endif %}
+    </div>
+    <div class="col-4">
+      <div class="small text-body-secondary">
+        Приоритет
+      </div>
+      {{ work.get_priority_display }}
+    </div>
+    {% if work.next_check_at %}
+      <div class="col-12">
+        <div class="small text-body-secondary">
+          Следующий контроль
+        </div>
+        <span {% if work.next_check_at <= now %} class="text-danger-emphasis"{% endif %}>{{ work.next_check_at|date:"d.m.Y H:i" }}</span>
+      </div>
+    {% endif %}
+    {% if work.organizations.all|length > 1 %}
+      <div class="col-12">
+        <div class="small text-body-secondary">
+          Организации
+        </div>
+        {% for x in work.organizations.all %}
+          {{ x.name }}
+          {% if not forloop.last %}
+            ,
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if work.departments.all|length > 1 %}
+      <div class="col-12">
+        <div class="small text-body-secondary">
+          Подразделения
+        </div>
+        {% for x in work.departments.all %}
+          {{ x.name }}
+          {% if not forloop.last %}
+            ,
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+  {% include "components/card_criteria_summary.html" with card=work card_id="work-card" %}
+  {% if work.description %}
+    <p class="text-body-secondary mw-readable mt-3 mb-0 text-break">
+      {{ work.description|linebreaksbr }}
+    </p>
+  {% endif %}
+</div>

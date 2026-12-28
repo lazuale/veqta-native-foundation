@@ -2,6 +2,7 @@ import json
 from copy import deepcopy
 from tempfile import TemporaryDirectory
 
+from django import forms
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
@@ -11,21 +12,27 @@ from django.test.utils import CaptureQueriesContext
 from activity.criteria import replace_criteria
 from activity.forms import WorkFilter, WorkForm
 from activity.models import Work, WorkDocument, WorkEmployee, WorkSubject
-from activity.originals import context_token, inherited_criteria
+from activity.originals import (
+    bind_context_token,
+    checked_document_context,
+    context_token,
+    inherited_criteria,
+)
 from activity.queries import work_filters
 from catalogs.card_criteria import ACTIONS, SUBJECT_CODES, validate_criteria
 from catalogs.card_payload import validate_payload
 from catalogs.card_queries import address_match
-from catalogs.card_snapshot import snapshot
+from catalogs.card_snapshot import normalize_payload, snapshot
 from catalogs.models import (
     Department,
     DocumentKind,
     Employee,
+    Equipment,
     OperationKind,
     Organization,
 )
 from documents.criteria import replace_criteria as replace_document_criteria
-from documents.forms import DocumentFilter, DocumentForm
+from documents.forms import ContextOriginalForm, DocumentFilter, DocumentForm
 from documents.models import Document
 from documents.queries import archive_queryset
 
@@ -77,6 +84,52 @@ class P2CriteriaTests(TestCase):
             "equipment": [],
         }
 
+    def test_bound_labels_preserve_selection_without_exposing_inactive_objects(self):
+        other = Organization.objects.create(name="Other synthetic")
+        same = Employee.objects.create(
+            organization=other, full_name=self.a.full_name, personnel_number="A"
+        )
+        self.b.is_active = False
+        self.b.save(update_fields=["is_active"])
+        user = actor("p2-bound-label", "add_work", "view_employee")
+        rows = [
+            {"object_id": person.pk, "subjects": []}
+            for person in (self.a, same, self.b)
+        ]
+        for form_type in (WorkForm, DocumentForm):
+            with self.subTest(form=form_type.__name__):
+                form = form_type({"card_employees": json.dumps(rows)}, user=user)
+                labels = json.loads(
+                    form.fields["card_employees"].widget.attrs["data-card-labels"]
+                )
+                self.assertEqual(labels[str(self.a.pk)], "Synthetic A · A · Synthetic")
+                self.assertEqual(
+                    labels[str(same.pk)], "Synthetic A · A · Other synthetic"
+                )
+                self.assertNotIn(str(self.b.pk), labels)
+                self.assertFalse(form.is_valid())
+        malformed = WorkForm({"card_employees": "{"}, user=user)
+        self.assertEqual(
+            json.loads(
+                malformed.fields["card_employees"].widget.attrs["data-card-labels"]
+            ),
+            {},
+        )
+        for bad_rows in (
+            {},
+            [None, {"object_id": True}, {"object_id": 2**63}, {"object_id": 0}],
+            rows * 334,
+        ):
+            form = WorkForm({"card_employees": json.dumps(bad_rows)}, user=user)
+            self.assertEqual(
+                json.loads(
+                    form.fields["card_employees"].widget.attrs["data-card-labels"]
+                ),
+                {},
+            )
+        denied = WorkForm({"card_employees": json.dumps(rows)}, user=self.user)
+        self.assertNotIn("card_employees", denied.fields)
+
     def test_bulk_address_validation_and_writes_do_not_scale_per_row(self):
         people = Employee.objects.bulk_create(
             [
@@ -113,6 +166,98 @@ class P2CriteriaTests(TestCase):
         self.assertEqual(measurements[0], measurements[1])
         self.assertLessEqual(measurements[1][0], 4)
         self.assertLess(measurements[1][1], 30)
+
+    def test_snapshot_projection_keeps_exact_payload_in_three_queries(self):
+        people = Employee.objects.bulk_create(
+            [
+                Employee(
+                    organization=self.organization,
+                    personnel_number=f"SNAP-{i}",
+                    full_name=f"Snapshot {i}",
+                )
+                for i in range(100)
+            ]
+        )
+        department = Department.objects.create(name="Snapshot department")
+        equipment = Equipment.objects.create(
+            name="Snapshot equipment",
+            organization=self.organization,
+            department=department,
+            inv_number="SNAP-E",
+        )
+        for count in (0, 1, 15, 100):
+            with self.subTest(count=count):
+                work = self.work()
+                payload = self.payload(
+                    [
+                        (person, "ts_hours" if i % 2 else None)
+                        for i, person in enumerate(people[:count])
+                    ]
+                )
+                if count:
+                    payload["equipment"] = [
+                        {
+                            "object_id": equipment.pk,
+                            "organization_at_id": self.organization.pk,
+                            "department_at_id": department.pk,
+                            "affiliation_on": "2026-12-01",
+                            "subjects": [
+                                {"code": "ts_unpaid_leave"},
+                                {"code": "ts_hours"},
+                            ],
+                        }
+                    ]
+                replace_criteria(work, payload)
+                with self.assertNumQueries(3):
+                    actual = snapshot(work)
+                self.assertEqual(actual, normalize_payload(payload))
+                document = Document.objects.create(
+                    direction=self.operation.direction,
+                    operation_kind=self.operation,
+                    document_kind=DocumentKind.objects.get(code="memo"),
+                    registrar=self.user,
+                    original_name=f"snapshot-{count}.txt",
+                    file=f"synthetic/snapshot-{count}",
+                    sha256="a" * 64,
+                    size_bytes=1,
+                )
+                inherited = inherited_criteria(actual)
+                if count:
+                    inherited["subjects"][0]["origin"] = "confirmed"
+                    inherited["equipment"][0]["origin"] = "confirmed"
+                    next(
+                        item
+                        for item in inherited["equipment"][0]["subjects"]
+                        if item["code"] == inherited["subjects"][0]["code"]
+                    )["origin"] = "confirmed"
+                replace_document_criteria(document, inherited)
+                with self.assertNumQueries(3):
+                    actual_document = snapshot(document, document=True)
+                self.assertEqual(actual_document, normalize_payload(inherited))
+
+    def test_verified_context_and_child_projection_are_reused(self):
+        work = self.work()
+        replace_criteria(work, self.payload([(self.a, "ts_hours")]))
+        payload = inherited_criteria(snapshot(work))
+        user = actor("p2-context-reuse", *REGULAR, "view_employee")
+        user.has_perm("catalogs.view_employee")
+        form = forms.Form()
+        form.inline_uploads = {
+            "basis": ContextOriginalForm(),
+            "result": ContextOriginalForm(),
+        }
+        with self.assertNumQueries(3):
+            bind_context_token(form, work, user, payload=payload)
+        for child in form.inline_uploads.values():
+            choices = json.loads(
+                child.fields["address_subset"].widget.attrs["data-inline-context"]
+            )
+            self.assertEqual(choices["employees"][0]["object_id"], self.a.pk)
+        bound = forms.Form({"context_token": form.initial["context_token"]})
+        with self.assertNumQueries(5):
+            self.assertEqual(checked_document_context(bound, work), payload)
+        replace_criteria(work, self.payload([(self.b, "ts_hours")]))
+        self.assertIsNone(checked_document_context(bound, work))
 
     def test_dictionary(self):
         self.assertEqual(len(SUBJECT_CODES), 57)

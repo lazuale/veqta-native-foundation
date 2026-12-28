@@ -1,0 +1,30 @@
+<section class="card">
+  <header class="card-header">
+    <h2 class="mb-0">
+      История документа
+    </h2>
+  </header>
+  <div class="card-body" id="document-history">
+    {% for entry in page %}
+      <article class="text-break border-start ps-3{% if not forloop.last %} pb-3{% endif %}">
+        <div class="fw-medium">
+          {{ entry.recorded_at|date:"d.m.Y H:i" }} — {{ entry.get_kind_display }}
+        </div>
+        <div class="text-body-secondary small mt-1">
+          {{ entry.actor.get_full_name|default:entry.actor.username }}
+        </div>
+        {{ entry.text|linebreaksbr }}
+        {% for line in entry.change_lines %}
+          <div class="small">
+            {{ line }}
+          </div>
+        {% endfor %}
+      </article>
+    {% empty %}
+      <p class="small text-body-secondary mb-0">
+        Нет записей.
+      </p>
+    {% endfor %}
+    {% include "activity/card_pagination.html" with section=page label="История документа" section_id="document-history" card_id="document-card" %}
+  </div>
+</section>

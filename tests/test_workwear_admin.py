@@ -6,8 +6,9 @@ from threading import Barrier
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.db import close_old_connections, connections
+from django.db import close_old_connections, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -50,6 +51,22 @@ class WorkwearAdminTests(TestCase):
 
     def setUp(self):
         self.client.force_login(self.admin)
+
+    def test_read_only_admin_forms_do_not_create_savepoints(self):
+        for endpoint in (
+            reverse("admin:workwear_workwearrequest_change", args=[self.req.pk]),
+            admin_url("add"),
+            admin_url("change", self.line),
+            admin_url("delete", self.line),
+        ):
+            with (
+                self.subTest(endpoint=endpoint),
+                CaptureQueriesContext(connection) as queries,
+            ):
+                self.assertEqual(self.client.get(endpoint).status_code, 200)
+            self.assertFalse(
+                any("SAVEPOINT" in query["sql"] for query in queries.captured_queries)
+            )
 
     def test_add_and_duplicate_and_foreign_draft(self):
         endpoint = admin_url("add")

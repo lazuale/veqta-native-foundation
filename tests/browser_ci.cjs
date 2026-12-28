@@ -59,6 +59,12 @@ async function main() {
 
     await login();
     console.log("PASS Django session login");
+    await go("/works/?scope=all");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), "К содержимому");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.activeElement?.id === "main");
+    console.log("PASS F06 keyboard skip to main");
     const checkCharts = async () => {
       await page.waitForFunction(() => !!window.Chart?.getChart("control-trend"));
       await page.evaluate(() => document.fonts.ready);
@@ -97,6 +103,26 @@ async function main() {
       }
     };
 
+    const checkBadgeContrast = async (badge, tone) => {
+      assert.ok(await badge.count() > 0, "Missing status badge: " + tone);
+      const ratio = await badge.first().evaluate(element => {
+        const style = getComputedStyle(element);
+        const luminance = color => {
+          const rgb = color.match(/[\d.]+/g).slice(0, 3).map(Number);
+          const linear = rgb.map(value => {
+            const c = value / 255;
+            return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+          });
+          return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2];
+        };
+        let surface = element;
+        while (surface.parentElement && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+        const colors = [luminance(style.color), luminance(getComputedStyle(surface).backgroundColor)];
+        return (Math.max(...colors) + .05) / (Math.min(...colors) + .05);
+      });
+      assert.ok(ratio >= 4.5, `Text contrast ${tone}: ${ratio}`);
+    };
+
     for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       for (const [name,url] of [["works","/works/?scope=all"],["documents","/documents/"],["card",`/works/${seed.work}/`],
@@ -112,16 +138,30 @@ async function main() {
         });
         assert.ok(chrome.mainTop >= chrome.navBottom - 1 && chrome.mainWidth >= width * .85, `${name} ${width}: ${JSON.stringify(chrome)}`);
         if (name === "control") await checkCharts();
-        if (name === "works") assert.equal(await page.evaluate(() => typeof window.Chart), "undefined");
+        if (name === "works") {
+          assert.equal(await page.evaluate(() => typeof window.Chart), "undefined");
+          const open = page.locator(".registry-table .badge.bg-primary-subtle").filter({hasText:/^Открыта$/});
+          const waiting = page.locator(".registry-table .badge.bg-warning-subtle").filter({hasText:/^Ожидает ответ$/});
+          await checkBadgeContrast(open, "open");
+          await checkBadgeContrast(waiting, "waiting");
+        }
         if (name === "card") {
           assert.ok(await page.getByText("Работа № "+seed.work,{exact:true}).isVisible());
           assert.ok(await page.getByRole("heading", {name: "Ожидаемые ответы"}).isVisible());
           assert.ok(await page.getByRole("heading", {name: "Хронология"}).isVisible());
           assert.ok(await page.getByRole("link", {name: "Записать действие"}).isVisible());
+          await checkBadgeContrast(page.locator("#work-card .page-heading .badge.bg-warning-subtle"), "card waiting");
+          assert.ok(await page.locator("#work-actions").isVisible());
+          assert.equal(await page.locator("#work-actions .btn-primary").count(), 1);
+          assert.equal(await page.locator("#work-actions").evaluate(el => el.nextElementSibling.id), "work-summary");
+
         }
         if (name === "document-card") {
           assert.ok(await page.getByText("Документ № "+seed.latest,{exact:true}).isVisible());
           assert.ok(await page.getByRole("link",{name:"Скачать файл",exact:true}).isVisible());
+          assert.ok(await page.locator("#document-actions").isVisible());
+          assert.equal(await page.locator("#document-actions .btn-primary").count(), 1);
+          assert.equal(await page.locator("#document-actions").evaluate(el => el.nextElementSibling.id), "document-summary");
         }
         if (name === "new-document") {
           assert.ok(await page.getByRole("heading",{name:"Зарегистрировать документ",exact:true}).isVisible());
@@ -132,11 +172,20 @@ async function main() {
         if (name === "documents") {
           assert.ok(await page.getByRole("columnheader",{name:"Дата документа",exact:true}).isVisible());
           assert.ok(await page.getByRole("columnheader",{name:"Файл",exact:true}).isVisible());
+          const fileButtons = await page.locator("#document-results tbody a[title='Скачать файл'], #document-results tbody a[title^='Просмотреть файл']").evaluateAll(nodes => nodes.map(node => {
+            const rect = node.getBoundingClientRect();
+            return [node.classList.contains("btn-text"), rect.width, rect.height, !!node.getAttribute("aria-label")];
+          }));
+          assert.ok(fileButtons.length > 0 && fileButtons.every(([consistent,w,h,named]) => consistent && w >= 24 && h >= 24 && named));
         }
         if (name === "picker") {
           assert.ok(await page.getByRole("heading",{name:"Выбрать документ",exact:true}).isVisible());
         }
         if (name === "works" || name === "documents") {
+          const list = page.getByRole("region", {name: name === "works" ? "Список работ" : "Список документов"});
+          assert.equal(await list.getAttribute("tabindex"), "0");
+          assert.ok(await list.isVisible());
+          await checkBadgeContrast(page.locator(".registry-table tbody tr .text-body-secondary").first(), name + " metadata");
           const label = name === "works" ? "Работа № " : "Документ № ";
           const rows = await page.locator(".registry-table tbody tr").allTextContents();
           assert.ok(rows.length > 0 && rows.every(row => row.includes(label)));
@@ -149,12 +198,51 @@ async function main() {
           return {
             edge, title: heading.getBoundingClientRect().left,
             card: card.getBoundingClientRect().left, cardWidth: card.getBoundingClientRect().width,
-            formWidth: main.querySelector(".mw-form")?.getBoundingClientRect().width
+            formWidth: main.querySelector(".mw-form")?.getBoundingClientRect().width,
+            cardFormWidth: main.querySelector("[data-card-layout]")?.getBoundingClientRect().width,
+            cardOwnerWidth: main.querySelector("[data-card-layout]")?.parentElement.getBoundingClientRect().width
           };
         });
         assert.ok(Math.abs(layout.edge-layout.title) <= 1, name + " header " + JSON.stringify(layout));
         assert.ok(Math.abs(layout.edge-layout.card) <= 1, name + " card " + JSON.stringify(layout));
-        if (["picker", "new-work", "new-document"].includes(name)) assert.ok(layout.formWidth > 0 && layout.formWidth <= 901);
+        if (name === "picker") assert.ok(layout.formWidth > 0 && layout.formWidth <= 901);
+        if (["new-work", "new-document"].includes(name)) {
+          const category = await page.locator("#id_direction_leaf").evaluate(element => ({
+            required: element.tomselect.focus_node.getAttribute("aria-required"),
+            name: document.getElementById(element.tomselect.focus_node.getAttribute("aria-labelledby"))?.textContent,
+            query: element.tomselect.control_input.getAttribute("aria-label")
+          }));
+          assert.equal(category.required, "true");
+          assert.match(category.name, /Категория/);
+          assert.match(category.query, /Категория/);
+          const actions = page.locator("form.card > .card-footer");
+          const lastAction = actions.locator("a, button").last();
+          assert.equal(await lastAction.getAttribute("type"), "submit");
+          assert.equal(await actions.locator("[data-save]").count(), 1);
+          await checkBadgeContrast(actions.locator("[data-save]"), name + " primary action");
+          const groups = page.locator("form.card fieldset[data-card-group]");
+          const names = await groups.evaluateAll(nodes => nodes.map(node => node.dataset.cardGroup));
+          assert.deepEqual(names, name === "new-work"
+            ? ["classification", "scope", "period", "objects", "execution", "details"].filter(group => group !== "objects" || names.includes("objects"))
+            : ["document", "classification", "scope", "period", "objects", "details"].filter(group => group !== "objects" || names.includes("objects")));
+          assert.equal(await page.locator('fieldset[data-card-group="classification"] #id_direction').count(), 1);
+          assert.equal(await page.locator('fieldset[data-card-group="period"] #id_period_start').count(), 1);
+          if (name === "new-work") {
+            assert.equal(await page.locator('fieldset[data-card-group="execution"] [name="due_date"]').count(), 1);
+            assert.equal(await page.locator('fieldset[data-card-group="details"] [name="description"]').count(), 1);
+          }
+          const footer = await actions.evaluate(element => ({
+            position: getComputedStyle(element).position,
+            bottom: element.getBoundingClientRect().bottom,
+            height: innerHeight
+          }));
+          assert.equal(footer.position, "sticky");
+          assert.ok(footer.bottom <= footer.height + 1, `Form actions outside viewport: ${name} ${width}`);
+          const fraction = width >= 1400 ? 9 / 12 : width >= 1200 ? 10 / 12 : 1;
+          assert.ok(layout.cardFormWidth > 0 && Math.abs(layout.cardFormWidth - layout.cardOwnerWidth * fraction) <= 1,
+            name + " responsive card grid " + JSON.stringify(layout));
+          assert.ok(Math.abs(layout.cardWidth-layout.cardFormWidth) <= 1, name + " card fills grid");
+        }
         const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         assert.ok(dimensions[0] <= dimensions[1] + 1, `${name} ${width}: ${dimensions}`);
         if (["works", "documents", "card", "control", "new-work", "new-document"].includes(name)) {
@@ -198,10 +286,12 @@ async function main() {
     await go("/works/?scope=mine&status=open&q=Путевые");
     const allLink = page.getByRole("navigation", {name:"Область работ"}).getByRole("link", {name:"Все работы", exact:true});
     const scopeResponse = page.waitForResponse(r => r.url().includes("scope=all") && r.request().headers()["hx-request"] === "true");
-    await allLink.click();
+    await allLink.focus();
+    await page.keyboard.press("Enter");
     assert.equal((await scopeResponse).status(), 200);
     await page.waitForFunction(() => new URL(location.href).searchParams.get("scope")==="all");
     assert.equal(new URL(page.url()).searchParams.get("q"), "Путевые");
+    await page.waitForFunction(() => document.activeElement?.dataset.registryNav === "scope-all");
     assert.equal(await page.locator(".app-navbar").count(), 1);
     await page.getByRole("navigation",{name:"Быстрые фильтры"}).getByRole("link",{name:"Ожидают ответа",exact:true}).click();
     await page.waitForFunction(() => new URL(location.href).searchParams.get("focus")==="waiting");
@@ -220,11 +310,13 @@ async function main() {
     await go("/documents/");
     const firstPageName = await page.locator("#document-results tbody tr").first().textContent();
     const nextResponse = page.waitForResponse(r => r.url().includes("/documents/?page=2") && r.request().headers()["hx-request"] === "true");
-    await page.getByRole("link",{name:"Далее", exact:true}).click();
+    await page.getByRole("link",{name:"Далее", exact:true}).focus();
+    await page.keyboard.press("Enter");
     assert.equal((await nextResponse).status(),200);
     await page.waitForFunction(first => document.querySelector("#document-results tbody tr").textContent !== first, firstPageName);
     assert.equal(await page.locator(".app-navbar").count(),1);
     assert.match(page.url(), /page=2/);
+    await page.waitForFunction(() => document.activeElement?.matches("#document-results .registry-table"));
     await page.goBack();
     await page.waitForFunction(first => document.querySelector("#document-results tbody tr")?.textContent === first, firstPageName);
     assert.equal(await page.locator(".app-navbar").count(),1);
@@ -252,6 +344,52 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody").textContent.includes("CI-000"));
     assert.equal(await page.locator(".app-navbar").count(),1);
     console.log("PASS native HTMX registry filtering");
+
+    // F01: Work and Document share the registry controls, without duplicating fields.
+    for (const [url, panelId, primaryName] of [
+      ["/works/?scope=all", "work-filters", "status"],
+      ["/documents/", "document-filters", "document_kind"],
+    ]) {
+      await go(url);
+      const filterForm = page.locator("form.filter-panel");
+      assert.equal(await filterForm.locator('[name="q"]').count(), 1);
+      assert.equal(await filterForm.locator('[name="sort"]').count(), 1);
+      assert.equal(await filterForm.locator(`[name="${primaryName}"]`).count(), 1);
+      const toggle = filterForm.getByRole("button", {name:"Фильтры"});
+      assert.equal(await toggle.getAttribute("aria-controls"), panelId);
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      await toggle.click();
+      const panel = page.locator("#" + panelId);
+      await panel.waitFor({state:"visible"});
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      assert.ok(await panel.getByRole("button", {name:"Применить"}).isVisible());
+      await page.locator("#id_q").fill("F01-empty-search-987654321");
+      await page.getByText("Ничего не найдено", {exact:true}).waitFor();
+      assert.ok(await page.getByText("Измените условия поиска.", {exact:true}).isVisible());
+      await page.waitForFunction(() => document.activeElement?.id === "id_q" && document.querySelector("[data-registry-filter-toggle]")?.getAttribute("aria-expanded") === "true");
+      assert.ok(await panel.isVisible());
+      await Promise.all([page.waitForNavigation(), page.getByRole("link", {name:"Сбросить фильтры", exact:true}).click()]);
+      assert.equal(new URL(page.url()).searchParams.has("q"), false);
+    }
+    console.log("PASS F01 shared filters, empty state and reset in both registries");
+
+    // F05: failed registry GET leaves the previous list and typed query intact.
+    await go("/documents/");
+    const previousRows = await page.locator("#document-results tbody").innerText();
+    const previousUrl = page.url();
+    const registryFailure = /\/documents\/\?[^#]*q=F05-transport-failure/;
+    const rejectRegistry = route => route.fulfill({status:503, contentType:"text/html", body:"Unavailable"});
+    await page.route(registryFailure, rejectRegistry);
+    await page.locator("#id_q").fill("F05-transport-failure");
+    await page.locator("[data-registry-error]").waitFor();
+    assert.equal(await page.locator("#document-results tbody").innerText(), previousRows);
+    assert.equal(await page.locator("#id_q").inputValue(), "F05-transport-failure");
+    await page.waitForFunction(() => !document.querySelector("#document-results-loading")?.classList.contains("htmx-request"));
+    assert.equal(page.url(), previousUrl);
+    await page.unroute(registryFailure, rejectRegistry);
+    await page.locator("#id_q").fill("CI-000");
+    await page.waitForFunction(() => !document.querySelector("[data-registry-error]") && document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody")?.textContent.includes("CI-000"));
+    console.log("PASS F05 registry error recovery, filter disclosure and focus");
 
     const picker = `/works/${seed.work}/attach/basis/existing/`;
     await go(picker);
@@ -391,6 +529,13 @@ async function main() {
     };
     await page.getByRole("link",{name:"Записать действие"}).click();
     await opened();
+    const actionTitle = (await panel.locator("h2").innerText()).trim();
+    assert.ok(await page.getByRole("dialog",{name:actionTitle,exact:true}).isVisible());
+    await page.keyboard.press("Escape");
+    await panel.waitFor({state:"hidden"});
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Записать действие");
+    await page.getByRole("link",{name:"Записать действие"}).click();
+    await opened();
     // Нативный Offcanvas обеспечивает прокрутку обеих осей без переопределения темы.
     assert.deepEqual(await panel.locator(".offcanvas-body").evaluate(element => {
       const style = getComputedStyle(element);
@@ -476,8 +621,12 @@ async function main() {
     await page.screenshot({path:path.join(evidence,"confirm-modal-1440.png"),animations:"disabled"});
     await modal.getByRole("button",{name:"Отменить работу",exact:true}).click();
     await modal.getByText("Действие не выполнено",{exact:true}).waitFor();
+    assert.ok(await page.getByRole("dialog",{name:"Действие не выполнено",exact:true}).isVisible());
+    await page.waitForFunction(() => document.activeElement?.id === "action-modal-title");
     await modal.getByRole("button",{name:"Закрыть"}).click();
     await modal.waitFor({state:"hidden"});
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Дополнительные действия");
+    console.log("PASS F06 dialog titles and focus return including dropdown actions");
     assert.equal(page.url(),urlBefore);
     assert.ok(await page.getByText("Открыта · Ожидает ответ",{exact:true}).isVisible());
 

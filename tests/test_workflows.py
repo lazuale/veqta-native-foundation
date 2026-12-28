@@ -6,8 +6,9 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
 from django.test import Client, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -610,6 +611,16 @@ class Workflows(TestCase):
         )
         self.assertContains(fragment, 'id="work-results"')
         self.assertNotContains(fragment, "<!doctype html>")
+
+    def test_read_only_work_form_does_not_create_savepoint(self):
+        work = self.make_work(assignee=self.a)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(
+                self.client.get(route("work_edit", work.pk)).status_code, 200
+            )
+        self.assertFalse(
+            any("SAVEPOINT" in query["sql"] for query in queries.captured_queries)
+        )
 
     def test_work_history_failure_rolls_back_state(self):
         work = self.make_work(self.a)

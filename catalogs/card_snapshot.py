@@ -18,29 +18,40 @@ def scalar_values(row, keys):
 
 def address_snapshot(rows, target, *, document=False):
     """Preserve explicit mappings, never infer them from a card subject set."""
-    result = []
-    for link in rows.order_by(target + "_id").prefetch_related(
-        "subject_links__subject"
-    ):
-        entry = {
-            "object_id": getattr(link, target + "_id"),
-            **scalar_values(link, ADDRESS_FIELDS),
-        }
-        if document:
-            entry["origin"] = link.origin
-        entry["subjects"] = []
-        for mapping in sorted(
-            link.subject_links.all(), key=lambda item: item.subject.code
-        ):
-            item = {
-                "code": mapping.subject.code,
-                **scalar_values(mapping, PERIOD_FIELDS),
+    object_field = target + "_id"
+    address_fields = (*ADDRESS_FIELDS, "origin") if document else ADDRESS_FIELDS
+    mapping_fields = (*PERIOD_FIELDS, "origin") if document else PERIOD_FIELDS
+    mapping_code = "subject_links__subject__code"
+    fields = (
+        object_field,
+        *address_fields,
+        mapping_code,
+        *(f"subject_links__{field}" for field in mapping_fields),
+    )
+    # A left join keeps addresses without a mapping. Only the canonical snapshot
+    # columns are transferred; no intermediate ORM model graphs are hydrated.
+    result = {}
+    for row in rows.order_by(object_field).values(*fields):
+        object_id = row[object_field]
+        if object_id not in result:
+            result[object_id] = {
+                "object_id": object_id,
+                **{field: canonical_value(row[field]) for field in address_fields},
+                "subjects": [],
             }
-            if document:
-                item["origin"] = mapping.origin
-            entry["subjects"].append(item)
-        result.append(entry)
-    return result
+        if row[mapping_code] is not None:
+            result[object_id]["subjects"].append(
+                {
+                    "code": row[mapping_code],
+                    **{
+                        field: canonical_value(row[f"subject_links__{field}"])
+                        for field in mapping_fields
+                    },
+                }
+            )
+    for entry in result.values():
+        entry["subjects"].sort(key=lambda item: item["code"])
+    return list(result.values())
 
 
 def snapshot(owner, *, document=False):

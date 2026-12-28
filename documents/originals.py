@@ -64,9 +64,9 @@ def discard_unpublished_original(doc):
         log_original_failure("Discard unpublished original", error)
 
 
-def register_original(form, doc, *, context=None):
-    """Публикует документ, связи формы и факт регистрации одной SQL-транзакцией."""
-    with transaction.atomic():
+def register_original(form, doc, *, context=None, savepoint=True):
+    """Публикует документ атомарно; без savepoint только при внешнем откате."""
+    with transaction.atomic(savepoint=savepoint):
         if context is not None:
             for name in ("direction", "operation_kind", "period_start", "period_end"):
                 setattr(doc, name, context[name])

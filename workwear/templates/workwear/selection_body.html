@@ -34,6 +34,7 @@
             <select id="workwear-employees"
                     class="form-select"
                     multiple
+                    data-searchable-select="always"
                     data-employee-search="{% url 'workwear:employee_options' req.pk %}">
               {% for person in selected_objects %}
                 <option selected value="{{ person.pk }}">
@@ -44,7 +45,7 @@
             <div data-search-error class="small text-danger" aria-live="polite">
             </div>
             <div class="form-text">
-              ФИО или табельный номер
+              Фамилия или табельный номер
             </div>
           </div>
           <div class="border-top">

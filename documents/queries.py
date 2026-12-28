@@ -68,11 +68,7 @@ def document_match_ids(term):
 
 def documents_for_choice():
     """Полный набор допустимых ID для проверки форм; не страница выбора."""
-    return (
-        Document.objects.select_related("direction", "document_kind", "operation_kind")
-        .prefetch_related("organizations", "departments")
-        .order_by("-pk")
-    )
+    return Document.objects.order_by("-pk")
 
 
 def document_choice_labels(qs):
@@ -80,6 +76,7 @@ def document_choice_labels(qs):
     return (
         qs.select_related(None)
         .select_related("document_kind")
+        .prefetch_related("organizations", "departments")
         .only(
             "pk",
             "document_kind__name",

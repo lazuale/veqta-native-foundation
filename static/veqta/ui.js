@@ -3,6 +3,15 @@
 (() => {
   if (!window.bootstrap) return;
 
+  const elements = (root, selector) => [
+    ...(root.matches?.(selector) ? [root] : []),
+    ...root.querySelectorAll(selector),
+  ];
+  const sections = (root, selector) => new Set([
+    ...elements(root, selector),
+    ...(root.closest?.(selector) ? [root.closest(selector)] : []),
+  ]);
+
   function updateArchive(section) {
     const counter = section.parentElement.querySelector("[data-picker-count]");
     if (!counter) return;
@@ -24,7 +33,9 @@
     const tokens = normalizeLabel(query).trim().split(/\s+/).filter(Boolean);
     return option => {
       const label = normalizeLabel(option.text);
-      return tokens.every(token => label.includes(token)) ? 1 : 0;
+      if (!tokens.every(token => label.includes(token))) return 0;
+      const term = tokens.join(" ");
+      return label === term ? 3 : label.startsWith(term) ? 2 : 1;
     };
   }
   // Только справочники; архив использует действующий серверный поиск.
@@ -32,14 +43,38 @@
     if (!window.TomSelect || select.tomselect || select.disabled ||
         (select.dataset.searchableSelect !== "always" && !select.multiple && select.options.length < 9)) return;
     const collection = select.dataset.remoteCatalog;
+    const endpoint = select.dataset.employeeSearch ||
+      (collection ? "/catalogs/card-options/" + collection + "/" : null);
+    const error = select.parentElement.querySelector("[data-search-error]");
     let lookupError = false;
-    const remote = collection ? {
+    let activeQuery = null;
+    let ranks = new Map();
+    const remote = endpoint ? {
       maxOptions: 40,
       shouldLoad: query => query.trim().length >= 2,
+      score: query => option => activeQuery === query ? (ranks.get(String(option.value)) || 0) : 0,
+      sortField: [{field: "$score", direction: "desc"}],
+      onType: function(query) {
+        if (query.trim().length < 2) {
+          activeQuery = null;
+          ranks = new Map();
+          this.clearOptions((option, key) => this.items.includes(key) || key === "");
+          this.refreshOptions(false);
+        }
+      },
+      onDropdownClose: function() {
+        activeQuery = null;
+        ranks = new Map();
+        this.clearOptions((option, key) => this.items.includes(key) || key === "");
+      },
       load: async function(query, callback) {
         lookupError = false;
+        if (error) error.textContent = "";
         try {
-          const response = await fetch("/catalogs/card-options/" + collection + "/?q=" + encodeURIComponent(query));
+          const url = new URL(endpoint, window.location.origin);
+          url.searchParams.set("q", query);
+          if (select.dataset.remoteHistory === "1") url.searchParams.set("history", "1");
+          const response = await fetch(url);
           if (!response.ok) throw new Error("Catalog unavailable");
           const result = await response.json();
           if (select.tomselect !== this || !select.isConnected) return;
@@ -48,51 +83,199 @@
             callback();
             return;
           }
-          callback(result.results.filter(item => !this.options[String(item.id)]).map(item => ({value: String(item.id), text: item.label})));
+          // The current response defines both membership and ordering; retain selected IDs only.
+          this.clearOptions((option, key) => this.items.includes(key) || key === "");
+          this.loadedSearches[query] = true;
+          activeQuery = query;
+          ranks = new Map();
+          const options = result.results.map((item, index) => {
+            const value = String(item.id ?? item.value);
+            ranks.set(value, 40 - index);
+            return {value, text: item.label ?? item.text, detail: item.detail ?? item.department ?? ""};
+          });
+          callback(options.filter(item => !this.options[item.value]));
         } catch {
           if (select.tomselect !== this || !select.isConnected) return;
-          lookupError = this.inputValue() === query;
+          if (this.inputValue() !== query) {
+            delete this.loadedSearches[query];
+            callback();
+            return;
+          }
+          lookupError = true;
+          activeQuery = null;
+          ranks = new Map();
+          if (error) error.textContent = "Поиск недоступен. Повторите запрос.";
           delete this.loadedSearches[query];
           callback();
         }
       },
     } : {};
+    const label = select.labels?.[0] ||
+      (select.id && select.ownerDocument.querySelector(
+        'label[for="' + CSS.escape(select.id) + '"]'
+      ));
+    if (label && !label.id) label.id = select.id + "_label";
+    const labelId = label?.id || null;
+    const labelText = select.getAttribute("aria-label") ||
+      (label && Array.from(label.childNodes)
+        .filter(node => node.nodeType === Node.TEXT_NODE)
+        .map(node => node.textContent)
+        .join("")
+        .trim());
+    // Real buttons remain operable by Enter/Space in both selection modes.
+    const clearButton = {
+      html: () => '<button type="button" class="clear-button btn btn-sm p-0 border-0 lh-1" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
+    };
     new TomSelect(select, {
       create: false,
       maxOptions: null,
       diacritics: false,
       score: catalogScore,
       allowEmptyOption: true,
-      hideSelected: !select.multiple,
+      hideSelected: Boolean(select.dataset.employeeSearch) || !select.multiple,
       closeAfterSelect: !select.multiple,
-      placeholder: collection ? "Поиск по имени или номеру" : select.multiple ? "Выберите значения" : undefined,
+      placeholder: endpoint ? (collection === "equipment" ? "Госномер, инвентарный номер или название" : "Фамилия или табельный номер") : select.multiple ? "Выберите значения" : undefined,
       ...remote,
       plugins: select.multiple ? {
         dropdown_input: {},
-        checkbox_options: {},
+        ...(select.dataset.employeeSearch ? {} : {checkbox_options: {}}),
         remove_button: {title: "Убрать значение"},
-        clear_button: {
-          html: () => '<button type="button" class="clear-button" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
-        },
-      } : collection ? ["dropdown_input", "clear_button"] : ["dropdown_input"],
+        clear_button: clearButton,
+      } : endpoint ? {dropdown_input: {}, clear_button: clearButton} : ["dropdown_input"],
       render: {
+        ...(endpoint ? {
+          option: (item, escape) => '<div>' + escape(item.text) +
+            (item.detail ? '<div class="small text-body-secondary">' + escape(item.detail) + '</div>' : "") + '</div>',
+        } : {}),
         no_results: () => lookupError ? '<div class="no-results">Поиск недоступен</div>' : '<div class="no-results">Ничего не найдено</div>',
         not_loading: () => '<div class="no-results">Введите не менее двух символов</div>',
       },
     });
-    for (const attr of ["aria-invalid", "aria-describedby", "aria-label"]) {
-      if (select.hasAttribute(attr)) select.tomselect.focus_node.setAttribute(attr, select.getAttribute(attr));
+    const widget = select.tomselect;
+    // Keep Tom Select's internal active option (needed on reopening), but expose
+    // aria-activedescendant only while its controlled listbox is open.
+    const syncActiveDescendant = () => {
+      const active = widget.activeOption;
+      if (widget.isOpen && active?.id && widget.dropdown_content.contains(active)) {
+        widget.focus_node.setAttribute("aria-activedescendant", active.id);
+      } else {
+        widget.focus_node.removeAttribute("aria-activedescendant");
+      }
+    };
+    widget.hook("after", "setActiveOption", syncActiveDescendant);
+    widget.hook("after", "close", syncActiveDescendant);
+    widget.on("dropdown_open", syncActiveDescendant);
+    syncActiveDescendant();
+    // Remote lists start without options. Tom Select's default ArrowDown
+    // handler only opens a closed list when it already has selectable options.
+    // Open the existing dropdown/search via its public API instead; do not
+    // intercept navigation or selection once the list is open.
+    if (endpoint) widget.focus_node.addEventListener("keydown", event => {
+      if (event.key !== "ArrowDown" || event.target !== widget.focus_node ||
+          widget.focus_node.getAttribute("aria-expanded") !== "false" ||
+          select.disabled || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      widget.refreshOptions(false);
+      widget.open();
+    }, {capture:true});
+    if (labelId) {
+      // The hidden native select submits the value; the visible Tom Select control
+      // is the keyboard and assistive-technology interaction point.
+      select.setAttribute("aria-labelledby", labelId);
+      widget.focus_node.setAttribute("aria-labelledby", labelId);
+      widget.dropdown_content.setAttribute("aria-labelledby", labelId);
+      widget.control.setAttribute("aria-labelledby", labelId);
     }
+    for (const attr of ["aria-invalid", "aria-describedby", "aria-required"]) {
+      if (select.hasAttribute(attr)) widget.focus_node.setAttribute(attr, select.getAttribute(attr));
+    }
+    if (select.required) widget.focus_node.setAttribute("aria-required", "true");
+    widget.control_input.setAttribute(
+      "aria-label",
+      labelText ? "Поиск: " + labelText : "Поиск по списку"
+    );
+    // Tom Select replaces the native select with an accessible combobox.
+    // Keep the native form control out of the accessibility tree to avoid
+    // exposing a second, visually hidden and non-operable select.
+    if (!select.hasAttribute("aria-hidden")) {
+      select.dataset.veqtaA11yHidden = "1";
+      select.setAttribute("aria-hidden", "true");
+    }
+    if (select.hasAttribute("aria-label")) select.tomselect.dropdown_content.setAttribute("aria-label", select.getAttribute("aria-label"));
+    select.tomselect.control.querySelector("button.clear-button")?.addEventListener("keydown", event => {
+      // The widget must not consume the native button's activation keys.
+      if (event.key === " " || event.key === "Enter") event.stopPropagation();
+    });
   }
   document.addEventListener("veqta:enhance-select", event => enhanceSelect(event.detail));
   function destroySelects(root) {
     if (!root) return;
     // Освобождаем все экземпляры Tom Select, включая удалённый подбор.
-    if (root.matches?.("select")) root.tomselect?.destroy();
-    root.querySelectorAll("select").forEach(select => select.tomselect?.destroy());
+    const destroy = select => {
+      if (!select.tomselect) return;
+      select.tomselect.destroy();
+      if (select.dataset.veqtaA11yHidden === "1") {
+        select.removeAttribute("aria-hidden");
+        delete select.dataset.veqtaA11yHidden;
+      }
+    };
+    if (root.matches?.("select")) destroy(root);
+    root.querySelectorAll("select").forEach(destroy);
+  }
+  const registryStates = new WeakMap();
+  const registry = target => target?.matches("#work-results,#document-results");
+  function rememberRegistry(ctx, target) {
+    if (!registry(target)) return;
+    const active = document.activeElement;
+    const form = ctx.sourceElement?.closest("form.filter-panel");
+    if (!form || !target.contains(form)) {
+      const link = ctx.sourceElement?.closest("[data-registry-nav]");
+      if (link && target.contains(link) && link.contains(active)) {
+        registryStates.set(ctx, {id: target.id, navigation: link.dataset.registryNav});
+      }
+      return;
+    }
+    const toggle = form.querySelector("[data-registry-filter-toggle]");
+    const enhanced = elements(form, "select").find(select => select.tomselect?.wrapper.contains(active));
+    const focus = enhanced || (form.contains(active) && active.id ? active : null);
+    registryStates.set(ctx, {
+      id: target.id,
+      expanded: toggle?.getAttribute("aria-expanded") === "true",
+      focusId: focus?.id,
+      dropdownOpen: Boolean(enhanced?.tomselect.isOpen),
+    });
+  }
+  function restoreRegistry(ctx) {
+    const state = registryStates.get(ctx);
+    if (!state) return;
+    registryStates.delete(ctx);
+    const target = document.getElementById(state.id);
+    if (state.navigation) {
+      const link = state.navigation === "page" || !target ? null : elements(target, "[data-registry-nav]").find(node => node.dataset.registryNav === state.navigation);
+      (link || target?.querySelector(".registry-table"))?.focus({preventScroll:true});
+      return;
+    }
+    const toggle = target?.querySelector("[data-registry-filter-toggle]");
+    const panel = target?.querySelector("[data-registry-filters]");
+    if (toggle && panel) {
+      panel.classList.toggle("show", state.expanded);
+      toggle.classList.toggle("collapsed", !state.expanded);
+      toggle.setAttribute("aria-expanded", String(state.expanded));
+    }
+    const field = state.focusId && document.getElementById(state.focusId);
+    if (!field || !target?.contains(field)) return;
+    if (field.tomselect) {
+      field.tomselect.focus_node.focus({preventScroll:true});
+      if (state.dropdownOpen) field.tomselect.open();
+      else field.tomselect.close();
+    } else if (document.activeElement !== field) {
+      field.focus({preventScroll:true});
+    }
   }
   document.addEventListener("htmx:before:swap", event => {
     for (const task of event.detail.tasks) {
+      if (task.swapSpec.style === "outerHTML") rememberRegistry(event.detail.ctx, task.target);
       if (["innerHTML", "outerHTML", "delete"].includes(task.swapSpec.style))
         destroySelects(task.target);
     }
@@ -151,30 +334,36 @@
     if (field) field.hidden = direct && (changed || !operation.hasAttribute("aria-invalid"));
   }
   function initialize(root) {
-    root.querySelectorAll("[data-js-only].d-none").forEach(element => {
+    elements(root, "[data-js-only].d-none").forEach(element => {
       element.classList.remove("d-none");
       element.removeAttribute("data-js-only");
     });
-    root.querySelectorAll("[data-dropdown-fallback]").forEach(menu => {
+    elements(root, "[data-dropdown-fallback]").forEach(menu => {
       menu.classList.remove("show", "position-static");
       menu.removeAttribute("data-dropdown-fallback");
     });
-    root.querySelectorAll("[data-collapse-fallback]").forEach(panel => {
+    elements(root, "[data-collapse-fallback]").forEach(panel => {
       panel.classList.add("collapse");
       panel.removeAttribute("data-collapse-fallback");
     });
-    root.querySelectorAll("[data-modal-fallback]").forEach(dialog => {
+    elements(root, "[data-modal-fallback]").forEach(dialog => {
       dialog.classList.remove("d-block", "position-static");
       dialog.classList.add("fade");
       dialog.removeAttribute("data-modal-fallback");
     });
-    root.querySelectorAll("select[data-searchable-select]").forEach(enhanceSelect);
-    root.querySelectorAll("select[data-classification-parents]").forEach(select => filterClassification(select.form));
-    root.querySelectorAll("select[data-context-organizations]").forEach(select => filterDepartments(select.form));
-    root.querySelectorAll(".optional-archive").forEach(updateArchive);
-    root.querySelectorAll(".context-original").forEach(updateUpload);
+    elements(root, "select[data-searchable-select]").forEach(enhanceSelect);
+    elements(root, "select[data-classification-parents]").forEach(select => filterClassification(select.form));
+    elements(root, "select[data-context-organizations]").forEach(select => filterDepartments(select.form));
+    sections(root, ".optional-archive").forEach(updateArchive);
+    sections(root, ".context-original").forEach(updateUpload);
   }
   initialize(document);
+  // HTMX 4 exposes the actual inserted nodes, including outerHTML replacements.
+  document.addEventListener("htmx:after:settle", event => {
+    for (const root of event.detail.newContent || []) {
+      if (root instanceof Element && root.isConnected) initialize(root);
+    }
+  });
   document.addEventListener("change", event => {
     const archive = event.target.closest(".optional-archive");
     if (archive) updateArchive(archive);
@@ -245,6 +434,33 @@
     if (target?.id === "action-modal-content") return [target.closest(".modal"), bootstrap.Modal];
     return null;
   };
+  // Bootstrap's focusin trap handles moves to other document elements, but
+  // Chromium can move focus to browser chrome after the last tab stop
+  // (document.activeElement becomes BODY). Wrap only the two overlay edges;
+  // Bootstrap remains responsible for the dialog lifecycle and focus trap.
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Tab" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const dialog = event.target.closest?.("#action-panel.show,#action-modal.show");
+    if (!dialog) return;
+    const candidates = [...dialog.querySelectorAll(
+      'a[href],button,input,select,textarea,summary,[tabindex],[contenteditable="true"]'
+    )].filter(element =>
+      element.tabIndex >= 0 && !element.matches(":disabled") &&
+      !element.closest('[hidden],[inert],[aria-hidden="true"]') &&
+      element.getClientRects().length && getComputedStyle(element).visibility === "visible" &&
+      (typeof element.checkVisibility !== "function" || element.checkVisibility())
+    );
+    // Positive tabindex (if present) precedes natural DOM-order tab stops.
+    candidates.sort((a,b) => (a.tabIndex || Infinity) - (b.tabIndex || Infinity));
+    const first = candidates[0];
+    const last = candidates.at(-1);
+    const active = document.activeElement;
+    if (!first) return;
+    const edge = event.shiftKey ? active === first || active === dialog : active === last;
+    if (!edge) return;
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  });
   let opener = null;
   // Маркер подтверждённого POST отличаем от результата последующего GET карточки.
   let refreshing = null;
@@ -255,8 +471,10 @@
     }
   });
   document.addEventListener("htmx:after:swap", event => {
-    initialize(document);
-    const target = event.detail.ctx?.target;
+    const ctx = event.detail.ctx;
+    restoreRegistry(ctx);
+    const target = ctx?.target;
+    if (registry(target) && ctx.response?.status < 400) document.querySelector("[data-registry-error]")?.remove();
     const current = overlay(target);
     if (!current) {
       if (refreshing && target?.id === refreshing) {
@@ -281,13 +499,26 @@
       }
       document.body.dispatchEvent(new CustomEvent("veqta-card-saved", {bubbles:true}));
     } else {
+      const wasOpen = element.classList.contains("show");
       instance.show();
+      if (wasOpen && ctx.request?.method === "POST") {
+        const invalid = elements(target, '[aria-invalid="true"]')
+          .map(field => field.tomselect?.focus_node || field)
+          .find(field => field.getClientRects().length);
+        const heading = target.querySelector("h2");
+        if (!invalid) heading?.setAttribute("tabindex", "-1");
+        (invalid || heading)?.focus({preventScroll:true});
+      }
     }
   });
   for (const eventName of ["hidden.bs.modal", "hidden.bs.offcanvas"]) {
     document.addEventListener(eventName, event => {
       if (!event.target.matches("#action-panel,#action-modal")) return;
-      if (!refreshing && opener?.isConnected) opener.focus();
+      if (!refreshing && opener?.isConnected) {
+        // Dropdown items are hidden after activation; return to the visible trigger.
+        const target = opener.getClientRects().length ? opener : opener.closest(".dropdown")?.querySelector('[data-bs-toggle="dropdown"]');
+        target?.focus({preventScroll:true});
+      }
       opener = null;
       const content = event.target.querySelector("#action-panel-content,#action-modal-content");
       destroySelects(content);
@@ -325,14 +556,31 @@
     reload.focus({preventScroll:true});
     return true;
   }
+  function registryFailed(ctx) {
+    if (!registry(ctx?.target)) return false;
+    // HTMX 4 can update history even when the response has swap:none.
+    ctx.swap = "none";
+    ctx.push = "false";
+    ctx.replace = "false";
+    const location = document.querySelector("#messages");
+    if (!location) return false;
+    location.querySelector("[data-registry-error]")?.remove();
+    const alert = document.createElement("div");
+    alert.className = "alert alert-warning py-2";
+    alert.role = "alert";
+    alert.dataset.registryError = "";
+    alert.textContent = "Не удалось обновить результаты. Текущий список сохранён. Повторите поиск.";
+    location.prepend(alert);
+    return true;
+  }
   document.addEventListener("htmx:error", event => {
     const ctx = event.detail.ctx;
-    if (refreshFailed(ctx) || !overlay(ctx?.target)) return;
+    if (registryFailed(ctx) || refreshFailed(ctx) || !overlay(ctx?.target)) return;
     showActionError(ctx, "Соединение прервано. Проверьте карточку перед повтором; действие могло быть сохранено.");
   });
   document.addEventListener("htmx:response:error", event => {
     const ctx = event.detail.ctx;
-    if (refreshFailed(ctx) || !overlay(ctx?.target) || ctx.response.status === 409) return;
+    if (registryFailed(ctx) || refreshFailed(ctx) || !overlay(ctx?.target) || ctx.response.status === 409) return;
     showActionError(ctx, "Действие не подтверждено. Код " + ctx.response.status + ". Проверьте актуальную карточку перед повтором.");
   });
 })();

@@ -1,4 +1,5 @@
 import csv
+from contextlib import nullcontext
 
 from django import forms
 from django.contrib import admin, messages
@@ -10,6 +11,8 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import redirect, render
 from django.urls import path
 from django.utils import timezone
+
+from shared.search import search_named
 
 from .admin_filters import ActiveFilter, RelatedFilter, SimpleFilter, ValueFilter
 from .imports import (
@@ -34,13 +37,14 @@ from .models import (
     current_equipment,
 )
 from .scope import current_organizations, department_organizations, used_tree_ids
+from .search import search_employees, search_equipment
 
 
 class LockedCatalogAdmin(admin.ModelAdmin):
     show_facets = admin.ShowFacets.ALWAYS
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
-        with transaction.atomic():
+        with nullcontext() if request.method == "GET" else transaction.atomic():
             if request.method == "POST":
                 lock_catalogs()
             return super().changeform_view(request, object_id, form_url, extra_context)
@@ -56,6 +60,9 @@ class CatalogAdmin(LockedCatalogAdmin):
     search_fields = ("name",)
     list_filter = (("is_active", ActiveFilter),)
     ordering = ("name", "pk")
+
+    def get_search_results(self, request, queryset, search_term):
+        return search_named(queryset, search_term, self.search_fields), False
 
     def get_list_filter(self, request):
         filters = super().get_list_filter(request)
@@ -288,6 +295,9 @@ class EquipmentAdmin(SourceAdmin):
     list_select_related = ("organization", "department")
     autocomplete_fields = ("organization", "department")
 
+    def get_search_results(self, request, queryset, search_term):
+        return search_equipment(queryset, search_term), False
+
     def get_readonly_fields(self, request, obj=None):
         fields = super().get_readonly_fields(request, obj)
         if obj and obj.last_seen_import_id:
@@ -329,6 +339,9 @@ class EmployeeAdmin(SourceAdmin):
     )
     list_select_related = ("organization", "position", "department")
     autocomplete_fields = ("organization", "position", "department")
+
+    def get_search_results(self, request, queryset, search_term):
+        return search_employees(queryset, search_term), False
 
     def get_readonly_fields(self, request, obj=None):
         fields = []
