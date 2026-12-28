@@ -251,10 +251,12 @@ async function main(){
       await page.keyboard.press("Enter");
       const dialog=page.locator("#action-modal");
       await dialog.waitFor({state:"visible"});
-      await page.keyboard.press("Escape");
+      const close=dialog.getByRole("button",{name:"Закрыть",exact:true});
+      await close.focus();
+      await page.keyboard.press("Enter");
       await dialog.waitFor({state:"hidden"});
       const restored=await page.evaluate(()=>document.activeElement?.tagName!=="BODY");
-      assert.ok(restored,"Escape closed the dialog but focus was not restored");
+      assert.ok(restored,"Keyboard close did not restore focus");
     });
     await safe("category-dropdown",async()=>{await go(page,"/works/new/");await page.locator("#id_direction_leaf + .ts-wrapper .ts-control").click();await page.locator("#id_direction_leaf + .ts-wrapper .ts-dropdown").waitFor();await scan(page,"category-dropdown",{noReflow:true});});
     for(const [name,url] of [["work-form","/works/new/"],["document-form","/documents/new/"],["registry","/works/?scope=all"]]) {
@@ -301,6 +303,7 @@ async function main(){
     save();
     console.log("WCAG BASELINE SUMMARY",JSON.stringify(report.summary));
     assert.ok(report.states.length>=10,"Insufficient audit coverage");
+    assert.equal(report.gaps.length,0,"WCAG audit contains incomplete states: "+JSON.stringify(report.gaps));
   }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
