@@ -357,6 +357,194 @@ async function functionalJourneys(page,w) {
     } finally { await page.unroute(pattern,rejected); }
   });
 }
+// F07.3.2 extends the accepted six keyboard journeys to other roles and
+// representative desktop geometries. Every mutation here is a failed form or
+// a selection preview on disposable CI fixtures, never a successful write.
+async function expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req) {
+  await functional("F732-workwear-registry",["2.1.1","2.4.3"],async(check)=>{
+    await go(ww,"/workwear/");
+    const query=ww.locator("#workwear-results #id_q");
+    await query.waitFor();
+    await query.focus();
+    check("initial search focus",await query.evaluate(el=>document.activeElement===el));
+    await query.evaluate(el=>window.__f732RegistryBefore=el);
+    const q=String(ppe.request_id);
+    const response=ww.waitForResponse(r=>new URL(r.url()).pathname==="/workwear/" &&
+      new URL(r.url()).searchParams.get("q")===q && r.request().headers()["hx-request"]==="true");
+    await ww.keyboard.insertText(q);
+    check("HTMX search 200",(await response).status()===200);
+    await ww.waitForFunction(id=>new URL(location.href).searchParams.get("q")===String(id) &&
+      !window.__f732RegistryBefore.isConnected && document.querySelector("#workwear-results #id_q")?.value===String(id),ppe.request_id);
+    await ww.getByRole("link",{name:"№ "+q,exact:true}).waitFor();
+    check("query preserved",await query.inputValue()===q);
+    check("focus restored to replacement search field",await query.evaluate(el=>document.activeElement===el));
+  });
+  await functional("F732-workwear-remote-multi",["2.1.1","2.4.3","4.1.2","4.1.3"],async(check)=>{
+    await go(ww,req+"preview/");
+    const wrapper=ww.locator("#workwear-employees + .ts-wrapper");
+    const control=wrapper.locator(".ts-control[role=combobox]");
+    const search=wrapper.locator(".dropdown-input");
+    await control.waitFor();
+    await control.focus();
+    await ww.keyboard.press("ArrowDown");
+    await search.waitFor();
+    await ww.waitForFunction(()=>document.querySelector("#workwear-employees + .ts-wrapper .dropdown-input")===document.activeElement);
+    const route=url=>url.pathname===req+"employees/" && url.searchParams.get("q")==="SYN001";
+    await ww.route(route,r=>r.fulfill({status:503,body:"Synthetic F732 failure"}),{times:1});
+    await ww.keyboard.insertText("SYN001");
+    const error=ww.locator("[data-search-error]").first();
+    await ww.getByText("Поиск недоступен. Повторите запрос.",{exact:true}).waitFor();
+    check("remote failure announced through live region",await error.getAttribute("aria-live")==="polite");
+    check("search focus remains after error",await search.evaluate(el=>document.activeElement===el));
+    await ww.keyboard.press("Control+a");
+    await ww.keyboard.press("Backspace");
+    for(const [code,name,index] of [["SYN001","Иванов Иван Иванович",1],["SYN002","Петров Пётр Петрович",2]]){
+      const response=ww.waitForResponse(r=>new URL(r.url()).pathname===req+"employees/" &&
+        new URL(r.url()).searchParams.get("q")===code && r.status()===200);
+      await search.focus();
+      await ww.keyboard.press("Control+a");
+      await ww.keyboard.insertText(code);
+      check("remote lookup "+code,(await response).status()===200);
+      const option=wrapper.locator(".ts-dropdown [data-selectable]").filter({hasText:name});
+      await option.waitFor();
+      const id=await option.getAttribute("data-value");
+      await ww.keyboard.press("Enter");
+      await ww.waitForFunction(({id,index})=>{
+        const select=document.querySelector("#workwear-employees");
+        return select.selectedOptions.length===index && [...select.selectedOptions].some(o=>o.value===id);
+      },{id,index});
+      check("native multi-select retains "+code,await ww.locator("#workwear-employees option:checked").count()===index);
+      check("dropdown remains open for next selection",await wrapper.locator(".ts-dropdown").isVisible());
+    }
+    await ww.keyboard.press("Escape");
+    await wrapper.locator(".ts-dropdown").waitFor({state:"hidden"});
+    check("Escape restores combobox focus",await control.evaluate(el=>document.activeElement===el));
+    await ww.waitForFunction(()=>document.querySelector("#workwear-preview")?.getAttribute("aria-busy")==="false" &&
+      document.querySelector("[data-preview-selected]")?.dataset.previewSelected==="2");
+    const ids=await ww.locator("#workwear-employees option:checked").evaluateAll(options=>options.map(o=>o.value));
+    const hidden=await ww.locator("form[data-workwear-selection] input[name=employee_ids]").inputValue();
+    check("native IDs agree with submitted selection",hidden.split(",").sort().join(",")===ids.sort().join(","));
+    check("retry cleared live error",!(await error.textContent()).trim());
+  });
+  await functional("F732-admin-readonly",["2.1.1","2.4.3"],async(check)=>{
+    await go(admin,"/admin/");
+    const link=admin.locator('a[href="/admin/catalogs/employee/"]').first();
+    await link.waitFor();
+    await link.focus();
+    await Promise.all([admin.waitForURL("**/admin/catalogs/employee/"),admin.keyboard.press("Enter")]);
+    check("staff can open permitted catalog",await admin.locator("#result_list").isVisible());
+    check("no add action for read-only role",await admin.locator(".object-tools a.addlink").count()===0);
+    const record=admin.locator("#result_list tbody th a[href]").first();
+    await record.focus();
+    await Promise.all([admin.waitForNavigation(),admin.keyboard.press("Enter")]);
+    check("read-only detail no save action",await admin.locator('input[name="_save"],input[name="_continue"],input[name="_addanother"]').count()===0);
+    const denied=await admin.request.get(root+"/admin/catalogs/employee/add/");
+    check("direct add route denied",denied.status()===403);
+  });
+  await functional("F732-admin-search",["2.1.1","2.4.3"],async(check)=>{
+    await go(superadmin,"/admin/catalogs/employee/");
+    const search=superadmin.locator("#searchbar");
+    await search.waitFor();
+    await search.focus();
+    const q="F732-no-such-employee-987";
+    await superadmin.keyboard.insertText(q);
+    await Promise.all([superadmin.waitForURL(url=>url.searchParams.get("q")===q),superadmin.keyboard.press("Enter")]);
+    check("search persists query",await search.inputValue()===q);
+    check("no falsely matched records",await superadmin.locator("#result_list tbody tr").count()===0);
+    check("non-empty page title",Boolean((await superadmin.title()).trim()));
+  });
+  await functional("F732-login-validation",["2.1.1","3.3.1","3.3.2"],async(check)=>{
+    const anonymous=await browser.newPage({viewport,locale:"ru-RU"});
+    try {
+      await go(anonymous,"/login/");
+      const username=anonymous.locator("#id_username");
+      const password=anonymous.locator("#id_password");
+      await username.focus();
+      await anonymous.keyboard.insertText("nf-f732-missing-user");
+      await anonymous.keyboard.press("Tab");
+      check("Tab reaches password",await password.evaluate(el=>document.activeElement===el));
+      await anonymous.keyboard.insertText("synthetic-invalid-password");
+      const submit=anonymous.getByRole("button",{name:"Войти"});
+      await submit.focus();
+      await Promise.all([anonymous.waitForNavigation(),anonymous.keyboard.press("Enter")]);
+      const error=anonymous.locator(".errorlist.nonfield");
+      await error.waitFor();
+      check("failed login reports readable error",Boolean((await error.innerText()).trim()));
+      check("username remains available for correction",await username.inputValue()==="nf-f732-missing-user");
+      check("not authenticated",new URL(anonymous.url()).pathname==="/login/");
+    } finally {await anonymous.close();}
+  });
+  await functional("F732-note-field-error",["2.1.1","2.4.3","3.3.1","4.1.2"],async(check)=>{
+    await go(page,w);
+    const trigger=page.getByRole("link",{name:"Записать действие"});
+    await observeDialog(page,"action-panel","offcanvas");
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>window.__functionalDialogEvents.includes("shown"));
+    const panel=page.locator("#action-panel");
+    const field=panel.locator("#id_text");
+    await field.focus();
+    // Native required accepts whitespace, Django CharField rejects the stripped value.
+    await page.keyboard.insertText("   ");
+    const submit=panel.getByRole("button",{name:"Сохранить"});
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await panel.locator('#id_text[aria-invalid="true"]').waitFor();
+    check("field has visible associated error",await field.evaluate(el=>{
+      const ids=(el.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean);
+      return ids.some(id=>{const node=document.getElementById(id);return node?.getClientRects().length && node.textContent.trim();});
+    }));
+    check("error state directs focus to invalid field",await field.evaluate(el=>document.activeElement===el));
+    check("dialog remains available for correction",await panel.isVisible());
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>window.__functionalDialogEvents.includes("hidden"));
+    check("focus returned on cancellation",await trigger.evaluate(el=>document.activeElement===el));
+  });
+  const targets=[
+    [page,"/works/?scope=all","#id_q","works"],
+    [page,"/documents/","#id_q","documents"],
+    [ww,"/workwear/","#id_q","workwear"],
+    [superadmin,"/admin/catalogs/employee/","#searchbar","admin"],
+  ];
+  await functional("F732-desktop-focus-geometry",["2.4.11"],async(check,item)=>{
+    item.samples=[];
+    for(const [p,route,selector,name] of targets) {
+      await go(p,route);
+      for(const [width,height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]){
+        await p.setViewportSize({width,height});
+        const input=p.locator(selector);
+        await input.focus();
+        await p.keyboard.press("Tab");
+        const sample=await p.evaluate(()=>{
+          const active=document.activeElement, r=active.getBoundingClientRect();
+          const left=Math.max(0,r.left),right=Math.min(innerWidth,r.right),top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom);
+          let hit=false;
+          if(right>left && bottom>top) for(const x of [.15,.5,.85]) for(const y of [.15,.5,.85]){
+            const el=document.elementFromPoint(left+(right-left)*x,top+(bottom-top)*y);
+            if(el && (active.contains(el)||el.contains(active))) hit=true;
+          }
+          return {width:innerWidth,height:innerHeight,tag:active.tagName,id:active.id,
+            visible:active!==document.body && hit,overflow:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth)};
+        });
+        item.samples.push({name,...sample});
+        check(name+" "+width+" next keyboard focus not wholly obscured",sample.visible);
+        check(name+" "+width+" no document overflow",sample.overflow<=2);
+      }
+    }
+  });
+  await functional("F732-text-spacing",["1.4.12"],async(check,item)=>{
+    item.samples=[];
+    for(const [p,route,selector,name] of targets){
+      await go(p,route);
+      await p.addStyleTag({content:"* {line-height:1.5 !important; letter-spacing:.12em !important; word-spacing:.16em !important;} p {margin-bottom:2em !important;}"});
+      const sample=await layout(p);
+      item.samples.push({name,...sample});
+      check(name+" text spacing override applied",await p.evaluate(()=>parseFloat(getComputedStyle(document.body).letterSpacing)>0));
+      check(name+" no page overflow with text spacing",sample.overflow<=2);
+      check(name+" representative search remains visible",await p.locator(selector).isVisible());
+    }
+  });
+}
 async function spacing(page,name) {
   await page.setViewportSize(viewport);
   await page.addStyleTag({content:"* {line-height:1.5 !important; letter-spacing:.12em !important; word-spacing:.16em !important;} p {margin-bottom:2em !important;}"});
@@ -457,6 +645,7 @@ async function main(){
         if(add) {const route=new URL(add,root+url).pathname;await go(superadmin,route);await scan(superadmin,"admin-add-"+url);}
       });
     }
+    await expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req);
   }finally{
     await browser.close();
     report.criteria=criteria.map(id=>{
@@ -474,7 +663,8 @@ async function main(){
     assert.ok(report.states.length>=73,"Audit coverage regressed below accepted F07.2 baseline");
     assert.equal(report.summary.violations,0,"New automatic WCAG findings: "+JSON.stringify(report.summary.failedRules));
     assert.equal(report.summary.overflowStates,0,"Document overflow regressed");
-    assert.equal(report.functional.length,6,"Functional journey inventory is incomplete");
+    assert.equal(report.functional.length,14,"Functional journey inventory is incomplete");
+    assert.equal(new Set(report.functional.map(item=>item.name)).size,14,"Duplicate functional journey ID");
     assert.equal(report.summary.functional.failed,0,"Functional accessibility checks failed");
     assert.equal(report.gaps.length,0,"WCAG audit contains incomplete states: "+JSON.stringify(report.gaps));
   }
