@@ -168,7 +168,8 @@ async function focusWalk(page,name,size=viewport) {
         }
       }
       const labelledBy=(el.getAttribute("aria-labelledby")||"").split(" ").filter(Boolean);
-      const labelledText=labelledBy.map(id=>document.getElementById(id)?.textContent?.trim()||"").filter(Boolean).join(" ");\n      return {id:el.id,tag:el.tagName,role:el.getAttribute("role"),name:(el.getAttribute("aria-label")||labelledText||el.innerText||el.getAttribute("name")||"").trim().slice(0,100),visible,html:el.outerHTML.slice(0,300)};
+      const labelledText=labelledBy.map(id=>document.getElementById(id)?.textContent?.trim()||"").filter(Boolean).join(" ");
+      return {id:el.id,tag:el.tagName,role:el.getAttribute("role"),name:(el.getAttribute("aria-label")||labelledText||el.innerText||el.getAttribute("name")||"").trim().slice(0,100),visible,html:el.outerHTML.slice(0,300)};
     });
     if(!result) break;
     const key=result.html;
