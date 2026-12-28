@@ -104,7 +104,9 @@ async function scan(page, name, options={}) {
   await page.setViewportSize(viewport);
   await page.evaluate(axe.source);
   const results = await page.evaluate(async tags => window.axe.run(document,{runOnly:{type:"tag",values:tags}}),tags);
-  const state = {name,path:new URL(page.url()).pathname+new URL(page.url()).search,viewport,
+  const documentTitle = await page.title();
+  assert.ok(documentTitle.trim(), name + " has an empty document title");
+  const state = {name,documentTitle,path:new URL(page.url()).pathname+new URL(page.url()).search,viewport,
     violations:rules(results.violations),incomplete:rules(results.incomplete),
     passes:results.passes.map(r=>({id:r.id,tags:r.tags,nodes:r.nodes.length})),
     inapplicable:results.inapplicable.map(r=>({id:r.id,tags:r.tags})),layout:[]};
