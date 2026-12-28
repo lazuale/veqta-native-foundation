@@ -9,13 +9,9 @@ const root = "http://127.0.0.1:8766";
 const evidence = process.env.EVIDENCE;
 const seed = JSON.parse(fs.readFileSync(path.join(evidence, "browser-fixture.json"), "utf8"));
 const ppe = JSON.parse(fs.readFileSync(path.join(evidence, "workwear-browser-fixture.json"), "utf8"));
-const criteria = [
-  "1.1.1","1.2.1","1.2.2","1.2.3","1.2.4","1.2.5","1.3.1","1.3.2","1.3.3","1.3.4","1.3.5",
-  "1.4.1","1.4.2","1.4.3","1.4.4","1.4.5","1.4.10","1.4.11","1.4.12","1.4.13",
-  "2.1.1","2.1.2","2.1.4","2.2.1","2.2.2","2.3.1","2.4.1","2.4.2","2.4.3","2.4.4","2.4.5","2.4.6","2.4.7","2.4.11",
-  "2.5.1","2.5.2","2.5.3","2.5.4","2.5.7","2.5.8",
-  "3.1.1","3.1.2","3.2.1","3.2.2","3.2.3","3.2.4","3.2.6","3.3.1","3.3.2","3.3.3","3.3.4","3.3.7","3.3.8","4.1.2","4.1.3"
-];
+const criteria = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "wcag-criteria.json"), "utf8")
+).map(item => item.id);
 const tags = ["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22a","wcag22aa"];
 const report = {standard:"WCAG 2.2 AA",axe:axe.version,states:[],gaps:[],focus:[],spacing:[]};
 const viewport = {width:1366,height:768};
