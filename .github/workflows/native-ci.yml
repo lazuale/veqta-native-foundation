@@ -137,7 +137,7 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          python tests/wcag_inventory.py --output "$EVIDENCE/wcag-inventory" | tee "$EVIDENCE/wcag-inventory.log"
+          PYTHONPATH="$GITHUB_WORKSPACE" python tests/wcag_inventory.py --output "$EVIDENCE/wcag-inventory" | tee "$EVIDENCE/wcag-inventory.log"
       - name: Проверка эффективных прав истории и метаданных
         env:
           VEQTA_NF_MODE: runtime
