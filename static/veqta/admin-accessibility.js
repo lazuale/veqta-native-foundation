@@ -39,8 +39,47 @@
     repairHelpIcons(root);
   }
 
+  function repairAccountHelp() {
+    // Django 6.1.4 emits help text without an id for these two widgets:
+    // ReadOnlyPasswordHashWidget and the usable_password radio fieldset.
+    // Bind the existing, visible description; never create empty help or
+    // remove the description from the accessibility tree.
+    for (const [selector, helpId] of [
+      [".field-password #id_password", "id_password_helptext"],
+      [".field-usable_password fieldset[aria-describedby]", "id_usable_password_helptext"],
+    ]) {
+      const field = document.querySelector(selector);
+      const help = field?.closest(".form-row")?.querySelector(".help");
+      if (!field || !help?.textContent.trim()) continue;
+      const owner = document.getElementById(helpId);
+      if (owner && owner !== help) continue;
+      if (help.id && help.id !== helpId) continue;
+      const refs = (field.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
+      const obsolete = selector.includes("fieldset") ? "_helptext" : helpId;
+      if (!refs.includes(obsolete)) continue;
+      help.id = helpId;
+      field.setAttribute("aria-describedby", [...new Set(refs.map(id => id === obsolete ? helpId : id))].join(" "));
+    }
+  }
+
+  function repairSidebarHeaders() {
+    // The pinned Django template always emits three column headers, while
+    // nav_sidebar uses show_changelinks=False and renders two body cells.
+    // Limit this correction to the native sidebar and the exact discrepancy.
+    document.querySelectorAll("#nav-sidebar .module > table").forEach(table => {
+      const header = table.tHead?.rows[0];
+      const rows = [...table.tBodies].flatMap(body => [...body.rows]);
+      if (header?.cells.length === 3 && rows.length &&
+          rows.every(row => row.cells.length === 2)) {
+        header.deleteCell(2);
+      }
+    });
+  }
+
   function start() {
     enhance();
+    repairAccountHelp();
+    repairSidebarHeaders();
     // Django Admin initialises Select2 after its deferred vendor scripts.
     // Observe the actual widget insertion and reapply the real field label
     // after Select2 has finished setting its generated container attributes.
@@ -71,3 +110,4 @@
     start();
   }
 })();
+

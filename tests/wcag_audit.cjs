@@ -148,6 +148,69 @@ async function manualReviewEvidence(page, incomplete) {
   })),incomplete);
 }
 
+// These checks are independent of axe's incomplete classification. They
+// inspect every relevant rendered control and sidebar, even if axe reports PASS.
+async function structuralEvidence(page) {
+  return page.evaluate(() => {
+    const ids = id => id ? [...document.querySelectorAll("[id]")].filter(el=>el.id===id) : [];
+    const issues=[];
+    const combos=[...document.querySelectorAll(".ts-control[role=combobox]")]
+      .map(el=>{
+        const expanded=el.getAttribute("aria-expanded");
+        const controls=el.getAttribute("aria-controls");
+        const active=el.getAttribute("aria-activedescendant");
+        const popup=ids(controls),option=ids(active);
+        const item={id:el.id,expanded,controls,popupCount:popup.length,
+          popupRole:popup[0]?.getAttribute("role")||null,
+          popupRendered:Boolean(popup[0]?.getClientRects().length),
+          active,activeCount:option.length,activeRole:option[0]?.getAttribute("role")||null,
+          activeRendered:Boolean(option[0]?.getClientRects().length),
+          activeInPopup:Boolean(popup[0]&&option[0]&&popup[0].contains(option[0]))};
+        // Check the state even for hidden controls; a hidden parent may make
+        // an otherwise valid open popup non-rendered.
+        if (item.popupCount!==1||item.popupRole!=="listbox") issues.push({type:"popup-idref",id:el.id});
+        if (expanded==="false"&&active!==null) issues.push({type:"closed-active-descendant",id:el.id});
+        if (expanded==="true"&&active&&(!item.activeInPopup||item.activeCount!==1||
+            item.activeRole!=="option"||(item.popupRendered&&!item.activeRendered))) {
+          issues.push({type:"open-active-descendant",id:el.id});
+        }
+        return item;
+      });
+    const tables=[...document.querySelectorAll("#nav-sidebar .module > table")].map(table=>{
+      const headers=table.tHead?.rows[0]?[...table.tHead.rows[0].cells]:[];
+      const rows=[...table.tBodies].flatMap(body=>[...body.rows]);
+      const item={caption:table.caption?.textContent?.trim()||null,
+        headers:headers.map(cell=>({text:cell.textContent.trim(),scope:cell.scope})),
+        rowWidths:rows.map(row=>row.cells.length),
+        links:[...table.querySelectorAll("a[href]")].map(a=>({href:a.getAttribute("href"),text:a.textContent.trim()}))};
+      if (!headers.length||!rows.length||rows.some(row=>row.cells.length!==headers.length)) {
+        issues.push({type:"sidebar-header-mismatch",caption:item.caption});
+      }
+      return item;
+    });
+    const help=[];
+    const path=location.pathname;
+    const required=path==="/admin/accounts/user/add/"?
+      [".field-usable_password fieldset","id_usable_password_helptext"]:
+      /^\/admin\/accounts\/user\/[^/]+\/change\/$/.test(path)?
+        [".field-password #id_password","id_password_helptext"]:null;
+    if (required) {
+      const [selector,id]=required;
+      const field=document.querySelector(selector);
+      const ref=(field?.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean);
+      const targets=ids(id);
+      const localHelp=field?.closest(".form-row")?.querySelector(".help");
+      const item={selector,id,fieldFound:Boolean(field),refs:ref,count:targets.length,
+        local:Boolean(localHelp&&targets[0]===localHelp),text:targets[0]?.textContent?.trim()||null};
+      help.push(item);
+      if (!item.fieldFound||!ref.includes(id)||item.count!==1||!item.local||!item.text) {
+        issues.push({type:"account-help-idref",selector,id});
+      }
+    }
+    return {combos,tables,help,issues};
+  });
+}
+
 async function scan(page, name, options={}) {
   await page.setViewportSize(viewport);
   // Wait until Bootstrap modal/offcanvas transitions have reached their final
@@ -174,10 +237,11 @@ async function scan(page, name, options={}) {
     inapplicable:results.inapplicable.map(r=>({id:r.id,tags:r.tags})),layout:[]};
   state.widgetNames = await inspectWidgetNames(page);
   state.manualReview = await manualReviewEvidence(page, state.incomplete);
+  state.structural = await structuralEvidence(page);
   const reviewCount = state.incomplete.reduce((n,rule)=>n+rule.nodes.length,0);
   assert.equal(state.manualReview.length,reviewCount,name+" incomplete evidence count");
   if (state.manualReview.length && (
-      ["home","documents","category-dropdown","admin","admin-import"].includes(name) ||
+      ["home","documents","category-dropdown","admin","admin-import","admin-detail-/admin/accounts/user/","admin-add-/admin/accounts/user/"].includes(name) ||
       state.manualReview.some(item=>item.refs?.some(ref=>ref.count!==1)))) {
     const stem="wcag-manual-"+(report.states.length+1);
     state.manualScreenshot=stem+".png";
@@ -423,6 +487,37 @@ async function functionalJourneys(page,w) {
 // representative desktop geometries. Every mutation here is a failed form or
 // a selection preview on disposable CI fixtures, never a successful write.
 async function expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req) {
+  await functional("F733B-combobox-lifecycle",["2.1.1","4.1.2"],async(check)=>{
+    await go(page,"/works/new/");
+    const wrapper=page.locator("#id_departments + .ts-wrapper");
+    const control=wrapper.locator(".ts-control[role=combobox]");
+    const search=wrapper.locator(".dropdown-input");
+    await control.waitFor();
+    const before=await page.locator("#id_departments option:checked").evaluateAll(items=>items.map(x=>x.value));
+    check("closed list does not expose a hidden active option",await control.getAttribute("aria-expanded")==="false"&&await control.getAttribute("aria-activedescendant")===null);
+    const validActive=()=>control.evaluate(el=>{
+      const popup=document.getElementById(el.getAttribute("aria-controls"));
+      const option=document.getElementById(el.getAttribute("aria-activedescendant"));
+      return el.getAttribute("aria-expanded")==="true"&&popup?.contains(option)&&
+        option?.getAttribute("role")==="option"&&Boolean(option.getClientRects().length);
+    });
+    for (let cycle=1;cycle<=2;cycle++) {
+      await control.focus();
+      await page.keyboard.press("ArrowDown");
+      await search.waitFor({state:"visible"});
+      await page.waitForFunction(()=>document.querySelector("#id_departments + .ts-wrapper .ts-control")?.getAttribute("aria-activedescendant"));
+      check("open list has visible active option "+cycle,await validActive());
+      await page.keyboard.press("ArrowDown");
+      check("active option remains valid during navigation "+cycle,await validActive());
+      await page.keyboard.press("Escape");
+      await search.waitFor({state:"hidden"});
+      check("Escape closes and clears active IDREF "+cycle,await control.getAttribute("aria-expanded")==="false"&&await control.getAttribute("aria-activedescendant")===null);
+      check("focus returns to the control "+cycle,await control.evaluate(el=>document.activeElement===el));
+    }
+    const after=await page.locator("#id_departments option:checked").evaluateAll(items=>items.map(x=>x.value));
+    check("no native selection changed on dismiss",JSON.stringify(before)===JSON.stringify(after));
+  });
+
   await functional("F732-workwear-registry",["2.1.1","2.4.3"],async(check)=>{
     await go(ww,"/workwear/");
     const query=ww.locator("#workwear-results #id_q");
@@ -723,15 +818,23 @@ async function main(){
       overflowStates:report.states.filter(s=>s.layout.some(l=>l.overflow>2)).length,
       manualReview:{occurrences:report.states.reduce((n,s)=>n+s.manualReview.length,0),
         unresolvedSelectors:report.states.reduce((n,s)=>n+s.manualReview.filter(x=>x.resolution!=="UNIQUE").length,0)},
+      structural:{combos:report.states.reduce((n,s)=>n+s.structural.combos.length,0),
+        sidebarTables:report.states.reduce((n,s)=>n+s.structural.tables.length,0),
+        accountHelp:report.states.reduce((n,s)=>n+s.structural.help.length,0),
+        issues:report.states.flatMap(s=>s.structural.issues.map(issue=>({state:s.name,...issue})))},
       criteria:criteria.length,functional: {total:report.functional.length,passed:report.functional.filter(x=>x.status==="PASS").length,failed:report.functional.filter(x=>x.status==="FAIL").length},conformance:"NOT_ESTABLISHED"};
     save();
     console.log("WCAG BASELINE SUMMARY",JSON.stringify(report.summary));
     assert.ok(report.states.length>=73,"Audit coverage regressed below accepted F07.2 baseline");
     assert.equal(report.summary.violations,0,"New automatic WCAG findings: "+JSON.stringify(report.summary.failedRules));
     assert.equal(report.summary.overflowStates,0,"Document overflow regressed");
-    assert.equal(report.functional.length,14,"Functional journey inventory is incomplete");
-    assert.equal(new Set(report.functional.map(item=>item.name)).size,14,"Duplicate functional journey ID");
+    assert.equal(report.functional.length,15,"Functional journey inventory is incomplete");
+    assert.equal(new Set(report.functional.map(item=>item.name)).size,15,"Duplicate functional journey ID");
     assert.equal(report.summary.functional.failed,0,"Functional accessibility checks failed");
+    assert.ok(report.summary.structural.combos>=47,"Missing combobox structural coverage");
+    assert.ok(report.summary.structural.sidebarTables>=132,"Missing sidebar table coverage");
+    assert.equal(report.summary.structural.accountHelp,2,"Missing account help coverage");
+    assert.equal(report.summary.structural.issues.length,0,"Structural accessibility issues: "+JSON.stringify(report.summary.structural.issues));
     assert.equal(report.gaps.length,0,"WCAG audit contains incomplete states: "+JSON.stringify(report.gaps));
   }
 }

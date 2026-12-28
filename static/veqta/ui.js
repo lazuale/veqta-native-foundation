@@ -152,6 +152,20 @@
       },
     });
     const widget = select.tomselect;
+    // Keep Tom Select's internal active option (needed on reopening), but expose
+    // aria-activedescendant only while its controlled listbox is open.
+    const syncActiveDescendant = () => {
+      const active = widget.activeOption;
+      if (widget.isOpen && active?.id && widget.dropdown_content.contains(active)) {
+        widget.focus_node.setAttribute("aria-activedescendant", active.id);
+      } else {
+        widget.focus_node.removeAttribute("aria-activedescendant");
+      }
+    };
+    widget.hook("after", "setActiveOption", syncActiveDescendant);
+    widget.hook("after", "close", syncActiveDescendant);
+    widget.on("dropdown_open", syncActiveDescendant);
+    syncActiveDescendant();
     // Remote lists start without options. Tom Select's default ArrowDown
     // handler only opens a closed list when it already has selectable options.
     // Open the existing dropdown/search via its public API instead; do not
