@@ -250,7 +250,10 @@ def register_context_originals(form, prepared, work=None, *, checked_context=Non
         with transaction.atomic():
             for slot, doc in uploads:
                 register_original(
-                    form.inline_uploads[slot], doc, context=contexts[slot]
+                    form.inline_uploads[slot],
+                    doc,
+                    context=contexts[slot],
+                    savepoint=False,
                 )
                 if slot == "basis":
                     values[slot] = doc

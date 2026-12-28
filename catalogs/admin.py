@@ -1,4 +1,5 @@
 import csv
+from contextlib import nullcontext
 
 from django import forms
 from django.contrib import admin, messages
@@ -43,7 +44,7 @@ class LockedCatalogAdmin(admin.ModelAdmin):
     show_facets = admin.ShowFacets.ALWAYS
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
-        with transaction.atomic():
+        with nullcontext() if request.method == "GET" else transaction.atomic():
             if request.method == "POST":
                 lock_catalogs()
             return super().changeform_view(request, object_id, form_url, extra_context)

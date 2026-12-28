@@ -11,6 +11,7 @@ from catalogs.card_snapshot import snapshot
 from shared.access import require
 from shared.changes import changed_values, current_values
 from shared.forms import bind_edit_token, initial_values
+from shared.http import atomic_post
 
 from .access import can_manage
 from .criteria import replace_criteria
@@ -139,7 +140,7 @@ def work_create(request, completed=False):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_edit(request, pk):
     """Исправляет поля формы, не меняя состояние или назначение через этот путь."""
     work = work_for_change(request, pk)
@@ -197,7 +198,7 @@ def work_claim(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_assign(request, pk):
     """Передача открытой работы; снять ответственного вправе руководитель."""
     work = work_for_change(request, pk)
@@ -341,7 +342,7 @@ def work_complete(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_cancel(request, pk):
     """Отменяет работу и ожидающие запросы одной транзакцией с фактами истории."""
     work = work_for_change(request, pk)
@@ -370,7 +371,7 @@ def work_cancel(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_reopen(request, pk):
     """Возобновляет саму работу, не открывая отменённые или исполненные запросы."""
     work = work_for_change(request, pk)
@@ -398,7 +399,7 @@ def work_reopen(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def work_attention(request, pk):
     """Изменяет следующий контроль открытой работы с фактом только при разнице."""
     work = work_for_change(request, pk)
@@ -425,7 +426,7 @@ def work_attention(request, pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def history_correct(request, pk, entry_pk):
     """Уточняет прежний факт без изменения текущего состояния работы."""
     work = work_for_change(request, pk)

@@ -2,7 +2,6 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,6 +14,7 @@ from shared.access import require
 from shared.changes import changed_values, current_values
 from shared.forms import bind_edit_token, initial_values
 from shared.http import (
+    atomic_post,
     conflict_response,
     detail_back,
     form_response,
@@ -222,7 +222,7 @@ def document_create(request, previous_pk=None):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def document_edit(request, pk):
     """Меняет реквизиты и записывает разницу; оригинал и прежние события не трогает."""
     doc = doc_for_change(request, pk)

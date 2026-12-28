@@ -7,6 +7,7 @@ from django.views.decorators.http import require_http_methods
 
 from shared.access import require
 from shared.forms import bind_edit_token, initial_values
+from shared.http import atomic_post
 
 from .access import can_manage
 from .forms import (
@@ -39,7 +40,7 @@ from .view_helpers import (
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def request_create(request, pk):
     """Создаёт запрос и событие отправки под общей блокировкой его работы."""
     work = work_for_change(request, pk)
@@ -192,7 +193,7 @@ def request_contact(request, pk, request_pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def request_control(request, pk, request_pk):
     """Меняет плановый срок и контроль ожидающего запроса открытой работы."""
     work, item = get_work_request(request, pk, request_pk)
@@ -227,7 +228,7 @@ def request_control(request, pk, request_pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def request_cancel(request, pk, request_pk):
     """Отменяет ожидающий запрос только в открытой работе."""
     work, item = get_work_request(request, pk, request_pk)
@@ -257,7 +258,7 @@ def request_cancel(request, pk, request_pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def request_correct(request, pk, request_pk):
     """Исправляет достаточность ответа путём нового факта, не удаляя прежний."""
     work, item = get_work_request(request, pk, request_pk)

@@ -13,7 +13,7 @@ from documents.access import can_read_document
 from documents.forms import ContextOriginalForm
 from documents.originals import log_original_failure
 from shared.access import require
-from shared.http import action_shell, detail_back
+from shared.http import action_shell, atomic_post, detail_back
 
 from .access import can_manage
 from .forms import AttachmentForm, CorrectEntryForm
@@ -90,7 +90,9 @@ def attachment_upload(request, work_pk, purpose):
                     request.user,
                 )
                 publishing = True
-                doc = originals.register_original(form, prepared, context=context)
+                doc = originals.register_original(
+                    form, prepared, context=context, savepoint=False
+                )
         except ValidationError as error:
             form.add_error(None, error)
             doc = None
@@ -155,7 +157,7 @@ def attachment_upload(request, work_pk, purpose):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def attachment_create(request, pk, purpose):
     """Задаёт назначение оригинала; для закрытой работы пишет только факт."""
     require(can_read_document(request.user))
@@ -194,7 +196,7 @@ def attachment_create(request, pk, purpose):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-@transaction.atomic
+@atomic_post
 def attachment_correct(request, pk, link_pk):
     """Удаляет ошибочную текущую связь и сохраняет доказательство исправления в истории."""
     require(can_read_document(request.user))
