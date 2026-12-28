@@ -253,9 +253,22 @@ async function main(){
       await page.keyboard.press("Enter");
       const dialog=page.locator("#action-modal");
       await dialog.waitFor({state:"visible"});
+      await page.evaluate(() => {
+        window.__veqtaDialogEvents = [];
+        const modal = document.querySelector("#action-modal");
+        modal.addEventListener("click", event => {
+          if (event.target.closest('[data-bs-dismiss="modal"]')) window.__veqtaDialogEvents.push("dismiss-click");
+        });
+        modal.addEventListener("hide.bs.modal", () => window.__veqtaDialogEvents.push("hide"));
+        modal.addEventListener("hidden.bs.modal", () => window.__veqtaDialogEvents.push("hidden"));
+      });
       const close=dialog.getByRole("button",{name:"Закрыть",exact:true});
       await close.focus();
-      await page.keyboard.press("Space");
+      await page.keyboard.press("Enter");
+      const events=await page.evaluate(()=>window.__veqtaDialogEvents);
+      if (!events.includes("hidden")) {
+        throw new Error("Keyboard close did not dismiss modal; events="+JSON.stringify(events));
+      }
       await dialog.waitFor({state:"hidden"});
       const restored=await page.evaluate(()=>document.activeElement?.tagName!=="BODY");
       assert.ok(restored,"Keyboard close did not restore focus");
