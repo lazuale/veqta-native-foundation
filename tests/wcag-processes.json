@@ -126,8 +126,8 @@
     },
     {
       "id": "staff_admin",
-      "fixture": "nf-catalog-browser",
-      "description": "Синтетический суперпользователь админки (проверяется фактический флаг)"
+      "fixture": "nf-staff-admin",
+      "description": "Синтетический staff-пользователь с ограниченными view-разрешениями; не superuser"
     },
     {
       "id": "superuser",
