@@ -20,6 +20,7 @@ django.setup()
 from django.contrib.auth import get_user_model
 from django.urls import URLPattern, URLResolver, get_resolver
 
+ROOT = Path(__file__).resolve().parents[1]
 CRITERIA_FILE = ROOT / "tests" / "wcag-criteria.json"
 PROCESS_FILE = ROOT / "tests" / "wcag-processes.json"
 
