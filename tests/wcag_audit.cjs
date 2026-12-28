@@ -169,18 +169,22 @@ async function main(){
     await pages(ww,[["workwear","/workwear/"],["workwear-new","/workwear/new/"],["workwear-card",req],["workwear-selection",req+"preview/"],["workwear-history","/workwear/employees/"+ppe.history_employee+"/history/"]]);
     const admin=await browser.newPage({viewport,locale:"ru-RU"});
     admin.setDefaultTimeout(10000);
-    await login(admin,"nf-catalog-browser","NF-ci-catalog-only-2026!",true);
-    await pages(admin,[["admin","/admin/"],["admin-import","/admin/catalogs/catalogimport/import/"]]);
-    await go(admin,"/admin/");
-    const lists=await admin.locator("a[href]").evaluateAll(nodes=>[...new Set(nodes.map(a=>new URL(a.href).pathname).filter(p=>/^\/admin\/[^/]+\/[^/]+\/$/.test(p)&&!p.endsWith("/add/")))]);
+    await login(admin,"nf-staff-admin","NF-ci-staff-admin-only-2026!",true);
+    await pages(admin,[["staff-admin","/admin/"]]);
+    const superadmin=await browser.newPage({viewport,locale:"ru-RU"});
+    superadmin.setDefaultTimeout(10000);
+    await login(superadmin,"nf-catalog-browser","NF-ci-catalog-only-2026!",true);
+    await pages(superadmin,[["admin","/admin/"],["admin-import","/admin/catalogs/catalogimport/import/"]]);
+    await go(superadmin,"/admin/");
+    const lists=await superadmin.locator("a[href]").evaluateAll(nodes=>[...new Set(nodes.map(a=>new URL(a.href).pathname).filter(p=>/^\/admin\/[^/]+\/[^/]+\/$/.test(p)&&!p.endsWith("/add/")))]);
     for(const url of lists){
       await safe("admin-model-"+url,async()=>{
-        await go(admin,url);
-        await scan(admin,"admin-list-"+url);
-        const first=await admin.locator("#result_list tbody th a[href]").evaluateAll(nodes=>nodes[0]?.getAttribute("href")||null);
-        const add=await admin.locator(".object-tools a.addlink").evaluateAll(nodes=>nodes[0]?.getAttribute("href")||null);
-        if(first) {const route=new URL(first,admin.url()).pathname;await go(admin,route);await scan(admin,"admin-detail-"+url);}
-        if(add) {const route=new URL(add,root+url).pathname;await go(admin,route);await scan(admin,"admin-add-"+url);}
+        await go(superadmin,url);
+        await scan(superadmin,"admin-list-"+url);
+        const first=await superadmin.locator("#result_list tbody th a[href]").evaluateAll(nodes=>nodes[0]?.getAttribute("href")||null);
+        const add=await superadmin.locator(".object-tools a.addlink").evaluateAll(nodes=>nodes[0]?.getAttribute("href")||null);
+        if(first) {const route=new URL(first,superadmin.url()).pathname;await go(superadmin,route);await scan(superadmin,"admin-detail-"+url);}
+        if(add) {const route=new URL(add,root+url).pathname;await go(superadmin,route);await scan(superadmin,"admin-add-"+url);}
       });
     }
   }finally{
