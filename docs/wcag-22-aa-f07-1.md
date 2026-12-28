@@ -59,7 +59,7 @@ The employee-history route returned HTTP 200 in the server log, but Playwright r
 ## F07.1 acceptance gates
 
 1. The source-derived route inventory is generated in CI and tied to the exact commit.
-2. All five synthetic role profiles are found and their effective permissions are included.
+2. Four authenticated synthetic role fixtures are found with effective permissions; the anonymous profile is explicitly represented without a database user.
 3. All 55 criteria are present exactly once and remain NOT_TESTED until evidence is assessed.
 4. The process registry covers the six in-scope areas.
 5. The workwear browser audit no longer treats a POST-only endpoint as a GET page.
