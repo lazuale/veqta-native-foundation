@@ -167,7 +167,7 @@ async function focusWalk(page,name,size=viewport) {
           if(hit && (el.contains(hit)||hit.contains(el))) visible=true;
         }
       }
-      return {id:el.id,tag:el.tagName,role:el.getAttribute("role"),name:(el.getAttribute("aria-label")||el.innerText||el.getAttribute("name")||"").trim().slice(0,100),visible,html:el.outerHTML.slice(0,300)};
+      const labelledBy=(el.getAttribute("aria-labelledby")||"").split(" ").filter(Boolean);\n      const labelledText=labelledBy.map(id=>document.getElementById(id)?.textContent?.trim()||"").filter(Boolean).join(" ");\n      return {id:el.id,tag:el.tagName,role:el.getAttribute("role"),name:(el.getAttribute("aria-label")||labelledText||el.innerText||el.getAttribute("name")||"").trim().slice(0,100),visible,html:el.outerHTML.slice(0,300)};
     });
     if(!result) break;
     const key=result.html;
