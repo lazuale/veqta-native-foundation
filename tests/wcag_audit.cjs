@@ -386,8 +386,10 @@ async function expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req
     const search=wrapper.locator(".dropdown-input");
     await control.waitFor();
     await control.focus();
+    check("entry focus inside remote widget",await wrapper.evaluate(el=>el.contains(document.activeElement)));
     await ww.keyboard.press("ArrowDown");
     await search.waitFor();
+    check("ArrowDown opens remote list",await control.getAttribute("aria-expanded")==="true");
     await ww.waitForFunction(()=>document.querySelector("#workwear-employees + .ts-wrapper .dropdown-input")===document.activeElement);
     const route=url=>url.pathname===req+"employees/" && url.searchParams.get("q")==="SYN001";
     await ww.route(route,r=>r.fulfill({status:503,body:"Synthetic F732 failure"}),{times:1});

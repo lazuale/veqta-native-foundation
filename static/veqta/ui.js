@@ -152,6 +152,19 @@
       },
     });
     const widget = select.tomselect;
+    // Remote lists start without options. Tom Select's default ArrowDown
+    // handler only opens a closed list when it already has selectable options.
+    // Open the existing dropdown/search via its public API instead; do not
+    // intercept navigation or selection once the list is open.
+    if (endpoint) widget.focus_node.addEventListener("keydown", event => {
+      if (event.key !== "ArrowDown" || event.target !== widget.focus_node ||
+          widget.focus_node.getAttribute("aria-expanded") !== "false" ||
+          select.disabled || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      widget.refreshOptions(false);
+      widget.open();
+    }, {capture:true});
     if (labelId) {
       // The hidden native select submits the value; the visible Tom Select control
       // is the keyboard and assistive-technology interaction point.
