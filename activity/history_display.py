@@ -111,13 +111,15 @@ def _address_names(entries, permitted):
     wanted = {key: set() for key in models}
     for entry in entries:
         for snap in entry.changes.get("card_context_v2", {}).values():
+            if not snap:
+                continue
             for collection in permitted:
-                rows = (snap or {}).get(collection, [])
-                wanted[collection].update(
-                    row["object_id"] for row in rows if row.get("object_id")
-                )
-                for key in AFFILIATION_MODELS:
-                    wanted[key].update(row[key] for row in rows if row.get(key))
+                for row in snap.get(collection, []):
+                    if row.get("object_id"):
+                        wanted[collection].add(row["object_id"])
+                    for key in AFFILIATION_MODELS:
+                        if row.get(key):
+                            wanted[key].add(row[key])
     return {
         key: {obj.pk: str(obj) for obj in model.objects.filter(pk__in=wanted[key])}
         if wanted[key]
