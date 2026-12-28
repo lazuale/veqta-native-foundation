@@ -59,6 +59,7 @@ def worker(path, variant):
     from django.urls import reverse
     from unittest.mock import patch
     from activity.models import Work
+    from activity.originals import context_token
     from catalogs.admin import CatalogAdmin
     from documents.models import Document
     from tests.test_context_originals import PNG
@@ -138,6 +139,21 @@ def worker(path, variant):
         work = Work.objects.filter(attachments__document=docs[0]).get()
         signature = {"status":work.status,"attachments":sorted(work.attachments.values_list("purpose",flat=True)),"entries":sorted(work.entries.values_list("kind",flat=True)),"docs":[[doc.sha256,doc.size_bytes,doc.entries.count()] for doc in docs]}
         out["F09/two_originals"]["sig"]["publication"] = signature
+        direct_work = Work.objects.create(direction_id=f["direction"],operation_kind_id=f["operation"],creator_id=f["user"],assignee_id=f["user"])
+        direct_work.organizations.add(f["org"])
+        direct_work.departments.add(f["department"])
+        direct_mark = mark+"-direct"
+        direct_data = {"file":SimpleUploadedFile("original.png",PNG),"document_kind":f["kind"],"context_note":direct_mark,"context_token":context_token(direct_work)}
+        out["F09/direct_attachment"] = measure(lambda: user.post(route("attachment_upload",direct_work.pk,"material"),direct_data))
+        assert out["F09/direct_attachment"]["sig"]["status"] == 302, out["F09/direct_attachment"]
+        direct_doc = Document.objects.get(context_note=direct_mark)
+        out["F09/direct_attachment"]["sig"]["publication"] = [direct_doc.sha256,direct_doc.entries.count(),list(direct_work.attachments.values_list("purpose",flat=True)),list(direct_work.entries.values_list("kind",flat=True))]
+        standalone_mark = mark+"-standalone"
+        standalone_data = {"direction":f["direction"],"operation_kind":f["operation"],"document_kind":f["kind"],"file":SimpleUploadedFile("original.png",PNG),"context_note":standalone_mark}
+        out["F09/standalone_control"] = measure(lambda: user.post(route("document_create"),standalone_data))
+        assert out["F09/standalone_control"]["sig"]["status"] == 302, out["F09/standalone_control"]
+        standalone_doc = Document.objects.get(context_note=standalone_mark)
+        out["F09/standalone_control"]["sig"]["publication"] = [standalone_doc.sha256,standalone_doc.entries.count(),standalone_doc.works.count()]
         return out
 
     print("READY",flush=True)
