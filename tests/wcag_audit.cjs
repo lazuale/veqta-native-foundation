@@ -100,6 +100,54 @@ async function inspectWidgetNames(page) {
     return widgets;
   });
 }
+// Collect raw, reviewable evidence for every axe incomplete node.
+// No classification below converts an incomplete result into a pass.
+async function manualReviewEvidence(page, incomplete) {
+  return page.evaluate(rules => rules.flatMap(rule => rule.nodes.map(node => {
+    const target = node.target;
+    if (target.length !== 1 || typeof target[0] !== "string") {
+      return {rule:rule.id,target,resolution:"UNSUPPORTED_SELECTOR"};
+    }
+    let elements;
+    try { elements = [...document.querySelectorAll(target[0])]; }
+    catch { return {rule:rule.id,target,resolution:"INVALID_SELECTOR"}; }
+    if (elements.length !== 1) return {
+      rule:rule.id,target,resolution:"AMBIGUOUS_OR_MISSING",matches:elements.length,
+    };
+    const el = elements[0];
+    const rect = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const background=[];
+    for (let ancestor=el; ancestor; ancestor=ancestor.parentElement) {
+      const style=getComputedStyle(ancestor);
+      background.push({tag:ancestor.tagName,id:ancestor.id,color:style.backgroundColor,
+        image:style.backgroundImage,opacity:style.opacity,visibility:style.visibility});
+    }
+    const refs = ["aria-controls","aria-labelledby","aria-describedby","aria-activedescendant"]
+      .flatMap(attribute=>(el.getAttribute(attribute)||"").split(/\s+/).filter(Boolean).map(id=>{
+        const matches=[...document.querySelectorAll("[id]")].filter(x=>x.id===id);
+        const item=matches[0];
+        return {attribute,id,count:matches.length,role:item?.getAttribute("role")||null,
+          rendered:Boolean(item?.getClientRects().length),text:item?.textContent?.trim().slice(0,200)||null};
+      }));
+    const points = [0.2,0.5,0.8].flatMap(x=>[0.2,0.5,0.8].map(y=>{
+      const px=rect.left+rect.width*x,py=rect.top+rect.height*y;
+      const hit=document.elementFromPoint(px,py);
+      return {x:px,y:py,inside:hit===el||el.contains(hit),hit:hit?{tag:hit.tagName,id:hit.id,
+        classes:typeof hit.className==="string"?hit.className.slice(0,150):""}:null};
+    }));
+    return {rule:rule.id,target,resolution:"UNIQUE",tag:el.tagName,role:el.getAttribute("role"),
+      text:el.innerText?.trim().slice(0,200)||null,rect:rect.toJSON(),foreground:cs.color,
+      fontSize:cs.fontSize,fontWeight:cs.fontWeight,background,refs,
+      expanded:el.getAttribute("aria-expanded"),hitSamples:points,
+      table:el instanceof HTMLTableElement?{
+        caption:el.caption?.textContent?.trim()||null,rows:[...el.rows].map(row=>
+          [...row.cells].map(cell=>({tag:cell.tagName,scope:cell.scope,headers:cell.headers,
+            text:cell.innerText?.trim().slice(0,160)||null,colSpan:cell.colSpan,rowSpan:cell.rowSpan})))
+      }:null};
+  })),incomplete);
+}
+
 async function scan(page, name, options={}) {
   await page.setViewportSize(viewport);
   // Wait until Bootstrap modal/offcanvas transitions have reached their final
@@ -125,6 +173,20 @@ async function scan(page, name, options={}) {
     passes:results.passes.map(r=>({id:r.id,tags:r.tags,nodes:r.nodes.length})),
     inapplicable:results.inapplicable.map(r=>({id:r.id,tags:r.tags})),layout:[]};
   state.widgetNames = await inspectWidgetNames(page);
+  state.manualReview = await manualReviewEvidence(page, state.incomplete);
+  const reviewCount = state.incomplete.reduce((n,rule)=>n+rule.nodes.length,0);
+  assert.equal(state.manualReview.length,reviewCount,name+" incomplete evidence count");
+  if (state.manualReview.length && (
+      ["home","documents","category-dropdown","admin","admin-import"].includes(name) ||
+      state.manualReview.some(item=>item.refs?.some(ref=>ref.count!==1)))) {
+    const stem="wcag-manual-"+(report.states.length+1);
+    state.manualScreenshot=stem+".png";
+    await page.screenshot({path:path.join(evidence,state.manualScreenshot)});
+    if (typeof page.locator("body").ariaSnapshot==="function") {
+      state.manualAriaSnapshot=stem+".yaml";
+      fs.writeFileSync(path.join(evidence,state.manualAriaSnapshot),await page.locator("body").ariaSnapshot());
+    }
+  }
   report.states.push(state);
   save();
   const unnamedWidgets = state.widgetNames.filter(widget => !widget.named);
@@ -659,6 +721,8 @@ async function main(){
     report.summary={states:report.states.length,gaps:report.gaps.length,violations:report.states.reduce((n,s)=>n+s.violations.length,0),
       failedRules:[...new Set(report.states.flatMap(s=>s.violations.map(r=>r.id)))],
       overflowStates:report.states.filter(s=>s.layout.some(l=>l.overflow>2)).length,
+      manualReview:{occurrences:report.states.reduce((n,s)=>n+s.manualReview.length,0),
+        unresolvedSelectors:report.states.reduce((n,s)=>n+s.manualReview.filter(x=>x.resolution!=="UNIQUE").length,0)},
       criteria:criteria.length,functional: {total:report.functional.length,passed:report.functional.filter(x=>x.status==="PASS").length,failed:report.functional.filter(x=>x.status==="FAIL").length},conformance:"NOT_ESTABLISHED"};
     save();
     console.log("WCAG BASELINE SUMMARY",JSON.stringify(report.summary));
