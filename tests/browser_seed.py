@@ -29,6 +29,18 @@ user = get_user_model().objects.create_user(
     first_name="Иван",
     last_name="Орлов",
 )
+# Отдельный staff-профиль для проверки админки без superuser-обхода.
+staff_admin = get_user_model().objects.create_user(
+    "nf-staff-admin",
+    password="NF-ci-staff-admin-only-2026!",
+    is_staff=True,
+)
+staff_admin.user_permissions.add(
+    *Permission.objects.filter(
+        content_type__app_label__in=["activity", "catalogs", "documents", "workwear"],
+        codename__startswith="view_",
+    )
+)
 user.user_permissions.add(
     *Permission.objects.filter(
         content_type__app_label__in=["activity", "catalogs", "documents"],
