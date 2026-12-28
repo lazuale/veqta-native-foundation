@@ -13,7 +13,7 @@
       ],
       "roles": [
         "anonymous",
-        "authenticated"
+        "work_user"
       ]
     },
     {
@@ -36,7 +36,8 @@
       ],
       "roles": [
         "work_user",
-        "privileged_user"
+        "staff_admin",
+        "superuser"
       ]
     },
     {
@@ -54,8 +55,8 @@
         "Ошибки загрузки и восстановления"
       ],
       "roles": [
-        "document_user",
-        "privileged_user"
+        "work_user",
+        "superuser"
       ]
     },
     {
@@ -69,7 +70,8 @@
         "Доступность графиков и альтернативы"
       ],
       "roles": [
-        "control_user"
+        "work_user",
+        "superuser"
       ]
     },
     {
