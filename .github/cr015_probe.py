@@ -108,24 +108,26 @@ def worker(path, variant):
                     sig[name] = list(form.fields)
         return {"wall_ns":wall, "cpu_ns":elapsed_cpu, "sql_count":len(sql), "sql_bytes":sum(len(q.encode()) for q in sql), "tx":tx, "sig":sig}
 
-    def batch(round_id):
+    def batch(round_id, phase):
         out = {}
-        for name, args in urls.items():
-            out["F10/"+name] = measure(lambda name=name,args=args: user.get(route(name,*args)))
-            assert out["F10/"+name]["sig"]["status"] == 200, (name,out["F10/"+name])
-        for name,(endpoint,args) in admin_urls.items():
-            out["F23/"+name] = measure(lambda endpoint=endpoint,args=args: staff.get(reverse("admin:"+endpoint,args=args)))
-            assert out["F23/"+name]["sig"]["status"] == 200, name
-        for model in ("position", "workwearitem"):
-            url = reverse("admin:catalogs_"+model+"_changelist")
-            order = ("native","bypass") if round_id%2==0 else ("bypass","native")
-            for mode in order:
-                if mode=="bypass":
-                    with patch.object(CatalogAdmin,"get_list_filter",admin.ModelAdmin.get_list_filter):
+        if phase == "read":
+            for name, args in urls.items():
+                out["F10/"+name] = measure(lambda name=name,args=args: user.get(route(name,*args)))
+                assert out["F10/"+name]["sig"]["status"] == 200, (name,out["F10/"+name])
+            for name,(endpoint,args) in admin_urls.items():
+                out["F23/"+name] = measure(lambda endpoint=endpoint,args=args: staff.get(reverse("admin:"+endpoint,args=args)))
+                assert out["F23/"+name]["sig"]["status"] == 200, name
+            for model in ("position", "workwearitem"):
+                url = reverse("admin:catalogs_"+model+"_changelist")
+                order = ("native","bypass") if round_id%2==0 else ("bypass","native")
+                for mode in order:
+                    if mode=="bypass":
+                        with patch.object(CatalogAdmin,"get_list_filter",admin.ModelAdmin.get_list_filter):
+                            out["F22/"+model+"/"+mode] = measure(lambda: staff.get(url))
+                    else:
                         out["F22/"+model+"/"+mode] = measure(lambda: staff.get(url))
-                else:
-                    out["F22/"+model+"/"+mode] = measure(lambda: staff.get(url))
-        mark = f"cr015-{variant}-{round_id}"
+            return out
+        mark = f"cr015-{variant[0]}-{round_id + 2:02d}"
         data = {"direction":f["direction"],"operation_kind":f["operation"],"organizations":[f["org"]],"departments":[f["department"]],"period_start":"2026-12-01","period_end":"2026-12-31","priority":"normal","assignee":f["user"]}
         for slot in ("basis","result_documents"):
             data.update({f"new_{slot}-file":SimpleUploadedFile("original.png",PNG), f"new_{slot}-document_kind":f["kind"], f"new_{slot}-context_note":mark+"-"+slot})
@@ -140,7 +142,8 @@ def worker(path, variant):
 
     print("READY",flush=True)
     for line in sys.stdin:
-        print(json.dumps(batch(int(line)),sort_keys=True),flush=True)
+        phase, round_id = line.split()
+        print(json.dumps(batch(int(round_id), phase),sort_keys=True),flush=True)
 
 
 def orchestrate(base, candidate, evidence):
@@ -148,29 +151,32 @@ def orchestrate(base, candidate, evidence):
     fixture = evidence/"fixture.json"
     subprocess.run([sys.executable,str(SCRIPT),"seed",str(fixture)],cwd=base,check=True)
     workers = {name:subprocess.Popen([sys.executable,str(SCRIPT),"worker",str(fixture),name],cwd=root,text=True,stdin=subprocess.PIPE,stdout=subprocess.PIPE) for name,root in (("baseline",base),("candidate",candidate))}
-    samples = []
+    samples = [{"round": i+1, "baseline": {}, "candidate": {}} for i in range(30)]
     try:
         for process in workers.values():
             assert process.stdout.readline().strip()=="READY"
-        with (evidence/"pairs.jsonl").open("w") as stream:
-            for round_id in range(-2,30):
-                names = ["baseline","candidate"]
-                if round_id%2:
-                    names.reverse()
-                results = {}
-                for name in names:
-                    process = workers[name]
-                    process.stdin.write(str(round_id)+"\n")
-                    process.stdin.flush()
-                    results[name]=json.loads(process.stdout.readline())
-                for key in results["baseline"]:
-                    assert results["baseline"][key]["sig"]==results["candidate"][key]["sig"],(key,results["baseline"][key]["sig"],results["candidate"][key]["sig"])
-                if round_id>=0:
-                    row={"round":round_id+1,**results}
-                    samples.append(row)
-                    stream.write(json.dumps(row,sort_keys=True)+"\n")
-                    stream.flush()
-                    print(f"PAIR {round_id+1} PASS",flush=True)
+        for phase in ("read", "write"):
+            with (evidence/(phase+".jsonl")).open("w") as stream:
+                for round_id in range(-2,30):
+                    names = ["baseline","candidate"]
+                    if round_id%2:
+                        names.reverse()
+                    results = {}
+                    for name in names:
+                        process = workers[name]
+                        process.stdin.write(phase+" "+str(round_id)+"\n")
+                        process.stdin.flush()
+                        results[name]=json.loads(process.stdout.readline())
+                    for key in results["baseline"]:
+                        assert results["baseline"][key]["sig"]==results["candidate"][key]["sig"],(key,results["baseline"][key]["sig"],results["candidate"][key]["sig"])
+                    if round_id>=0:
+                        row={"round":round_id+1,**results}
+                        for name in names:
+                            samples[round_id][name].update(results[name])
+                        stream.write(json.dumps(row,sort_keys=True)+"\n")
+                        stream.flush()
+                        print(f"{phase} PAIR {round_id+1} PASS",flush=True)
+        (evidence/"pairs.jsonl").write_text("".join(json.dumps(row, sort_keys=True)+"\n" for row in samples))
         summary={}
         for key in samples[0]["baseline"]:
             summary[key]={}
