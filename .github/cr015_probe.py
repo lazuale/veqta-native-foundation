@@ -53,7 +53,7 @@ def worker(path, variant):
     from django.contrib import admin
     from django.contrib.auth import get_user_model
     from django.core.files.uploadedfile import SimpleUploadedFile
-    from django.db import connection
+    from django.db import connection, reset_queries
     from django.test import Client
     from django.test.utils import CaptureQueriesContext
     from django.urls import reverse
@@ -86,6 +86,7 @@ def worker(path, variant):
     }
 
     def measure(action):
+        reset_queries()  # CaptureQueriesContext disconnects the per-request reset signal.
         start, cpu = perf_counter_ns(), process_time_ns()
         with CaptureQueriesContext(connection) as captured:
             response = action()
