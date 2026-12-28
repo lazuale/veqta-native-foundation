@@ -2,3 +2,8 @@
 .ts-dropdown .optgroup-header {
   color: #626b73;
 }
+
+/* WCAG 1.4.3: keep action-dialog headings at a readable contrast ratio. */
+#action-modal .modal-header h2 {
+  color: #212529;
+}
