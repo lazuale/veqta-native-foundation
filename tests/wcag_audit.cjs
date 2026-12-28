@@ -175,8 +175,35 @@ async function focusWalk(page,name,size=viewport) {
     seen.add(key);
     steps.push(result);
   }
-  report.focus.push({name,viewport:size,steps,potentialObscured:steps.filter(s=>!s.visible)});
+  const potentialObscured=steps.filter(s=>!s.visible);
+  report.focus.push({name,viewport:size,steps,potentialObscured});
+  // A keyboard route must not move focus onto an element that is completely
+  // outside the visible viewport or covered by another element.
+  assert.equal(potentialObscured.length,0,
+    name+" has keyboard focus on an obscured/off-screen element: "+JSON.stringify(potentialObscured));
   await page.setViewportSize(viewport);
+  save();
+}
+async function keyboardEscape(page,name,trigger,dialog) {
+  await page.setViewportSize(viewport);
+  await trigger.focus();
+  const before=await page.evaluate(()=>document.activeElement?.outerHTML||"");
+  await page.keyboard.press("Enter");
+  await dialog.waitFor({state:"visible"});
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  await page.waitForFunction(previous => {
+    const active=document.activeElement;
+    return active && (active.outerHTML===previous || active.contains(document.querySelector(previous)));
+  },before).catch(()=>{});
+  const focus=await page.evaluate(()=>({
+    tag:document.activeElement?.tagName,
+    id:document.activeElement?.id,
+    role:document.activeElement?.getAttribute("role"),
+    name:(document.activeElement?.getAttribute("aria-label")||document.activeElement?.innerText||"").trim().slice(0,100)
+  }));
+  report.focus.push({name,interaction:"Escape closes dialog",restoredFocus:focus});
+  assert.ok(focus.tag!=="BODY",name+" did not restore keyboard focus after Escape");
   save();
 }
 async function spacing(page,name) {
@@ -213,6 +240,22 @@ async function main(){
     await safe("expanded-filter",async()=>{await go(page,"/works/?scope=all");await page.getByRole("button",{name:"Фильтры"}).click();await page.locator("#work-filters.show").waitFor();await scan(page,"expanded-filter");});
     await safe("action-overlay",async()=>{await go(page,w);await page.getByRole("link",{name:"Записать действие"}).click();await page.locator("#action-panel.show").waitFor();await scan(page,"action-overlay",{noReflow:true});await focusWalk(page,"action-overlay");});
     await safe("confirm-overlay",async()=>{await go(page,w);await page.getByRole("button",{name:"Дополнительные действия",exact:true}).first().click();await page.getByRole("link",{name:"Отменить работу",exact:true}).click();await page.locator("#action-modal.show").waitFor();await scan(page,"confirm-overlay",{noReflow:true});});
+    await safe("keyboard-confirm-dialog",async()=>{
+      await go(page,w);
+      const menu=page.getByRole("button",{name:"Дополнительные действия",exact:true}).first();
+      await menu.focus();
+      await page.keyboard.press("Enter");
+      const cancel=page.getByRole("link",{name:"Отменить работу",exact:true});
+      await cancel.waitFor({state:"visible"});
+      await cancel.focus();
+      await page.keyboard.press("Enter");
+      const dialog=page.locator("#action-modal");
+      await dialog.waitFor({state:"visible"});
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
+      const restored=await page.evaluate(()=>document.activeElement?.tagName!=="BODY");
+      assert.ok(restored,"Escape closed the dialog but focus was not restored");
+    });
     await safe("category-dropdown",async()=>{await go(page,"/works/new/");await page.locator("#id_direction_leaf + .ts-wrapper .ts-control").click();await page.locator("#id_direction_leaf + .ts-wrapper .ts-dropdown").waitFor();await scan(page,"category-dropdown",{noReflow:true});});
     for(const [name,url] of [["work-form","/works/new/"],["document-form","/documents/new/"],["registry","/works/?scope=all"]]) {
       await safe("keyboard-"+name,async()=>{await go(page,url);await focusWalk(page,name);});
