@@ -35,9 +35,35 @@
     repairHelpIcons(root);
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => enhance(), {once: true});
-  } else {
+  function start() {
     enhance();
+    // Django Admin initialises Select2 after its deferred vendor scripts.
+    // Observe the actual widget insertion and reapply the real field label
+    // after Select2 has finished setting its generated container attributes.
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE) enhance(node);
+        }
+        if (record.target instanceof Element) {
+          const select = record.target.matches("select.select2-hidden-accessible")
+            ? record.target
+            : record.target.closest("select.select2-hidden-accessible");
+          if (select) labelSelect2(select.parentElement || document);
+        }
+      }
+    });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "aria-labelledby"],
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, {once: true});
+  } else {
+    start();
   }
 })();
