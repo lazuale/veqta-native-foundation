@@ -126,13 +126,25 @@ def main():
     role_ids = {row["id"] for row in roles}
     process_ids = [row["id"] for row in processes]
     assert len(process_ids) == len(set(process_ids)), "Duplicate process identifiers"
-    assert len(processes) == 6, f"Expected six in-scope process areas, got {len(processes)}"
-    assert all(row["roles"] for row in processes), "Every process must reference at least one role"
-    unknown_roles = sorted({role for row in processes for role in row["roles"]} - role_ids)
-    assert not unknown_roles, f"Process registry references undefined role profiles: {unknown_roles}"
+    assert len(processes) == 6, (
+        f"Expected six in-scope process areas, got {len(processes)}"
+    )
+    assert all(row["roles"] for row in processes), (
+        "Every process must reference at least one role"
+    )
+    unknown_roles = sorted(
+        {role for row in processes for role in row["roles"]} - role_ids
+    )
+    assert not unknown_roles, (
+        f"Process registry references undefined role profiles: {unknown_roles}"
+    )
     required_permissions = {
         "WORK-01": {"activity.add_work", "activity.change_work", "activity.view_work"},
-        "DOC-01": {"documents.add_document", "documents.change_document", "documents.view_document"},
+        "DOC-01": {
+            "documents.add_document",
+            "documents.change_document",
+            "documents.view_document",
+        },
         "CTRL-01": {"activity.read_control"},
         "PPE-01": {
             "workwear.add_workwearrequest",
@@ -151,8 +163,12 @@ def main():
                 f"{sorted(required - actual)}"
             )
     anonymous = next((row for row in roles if row["id"] == "anonymous"), None)
-    assert anonymous is not None and anonymous["fixture"] is None, "Anonymous profile must not require a user fixture"
-    assert sum(row["fixture_found"] is True for row in roles) == 4, "Expected four authenticated synthetic role fixtures"
+    assert anonymous is not None and anonymous["fixture"] is None, (
+        "Anonymous profile must not require a user fixture"
+    )
+    assert sum(row["fixture_found"] is True for row in roles) == 4, (
+        "Expected four authenticated synthetic role fixtures"
+    )
 
     (output / "routes.json").write_text(
         json.dumps(routes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
