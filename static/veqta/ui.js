@@ -407,6 +407,33 @@
     if (target?.id === "action-modal-content") return [target.closest(".modal"), bootstrap.Modal];
     return null;
   };
+  // Bootstrap's focusin trap handles moves to other document elements, but
+  // Chromium can move focus to browser chrome after the last tab stop
+  // (document.activeElement becomes BODY). Wrap only the two overlay edges;
+  // Bootstrap remains responsible for the dialog lifecycle and focus trap.
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Tab" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const dialog = event.target.closest?.("#action-panel.show,#action-modal.show");
+    if (!dialog) return;
+    const candidates = [...dialog.querySelectorAll(
+      'a[href],button,input,select,textarea,summary,[tabindex],[contenteditable="true"]'
+    )].filter(element =>
+      element.tabIndex >= 0 && !element.matches(":disabled") &&
+      !element.closest('[hidden],[inert],[aria-hidden="true"]') &&
+      element.getClientRects().length && getComputedStyle(element).visibility === "visible" &&
+      (typeof element.checkVisibility !== "function" || element.checkVisibility())
+    );
+    // Positive tabindex (if present) precedes natural DOM-order tab stops.
+    candidates.sort((a,b) => (a.tabIndex || Infinity) - (b.tabIndex || Infinity));
+    const first = candidates[0];
+    const last = candidates.at(-1);
+    const active = document.activeElement;
+    if (!first) return;
+    const edge = event.shiftKey ? active === first || active === dialog : active === last;
+    if (!edge) return;
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  });
   let opener = null;
   // Маркер подтверждённого POST отличаем от результата последующего GET карточки.
   let refreshing = null;

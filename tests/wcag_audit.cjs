@@ -249,7 +249,13 @@ async function trapAndEscape(page, dialog, returnTarget, check, item) {
 async function registryKeyboard(page,route,resultId,name,check) {
   await go(page,route);
   const toggle=page.getByRole("button",{name:"Фильтры"});
+  await toggle.waitFor({state:"visible"});
+  await page.waitForFunction(()=>window.bootstrap &&
+    !document.querySelector("[data-registry-filter-toggle]")?.hasAttribute("data-js-only") &&
+    !document.querySelector("[data-registry-filters]")?.hasAttribute("data-collapse-fallback"));
+  check("filter initially collapsed",await toggle.getAttribute("aria-expanded")==="false");
   await toggle.focus();
+  check("filter toggle is keyboard focus target",await toggle.evaluate(el=>document.activeElement===el));
   await page.keyboard.press("Enter");
   await page.waitForFunction(()=>document.querySelector("[data-registry-filter-toggle]")?.getAttribute("aria-expanded")==="true");
   check("filter disclosure keyboard-opened",await page.locator("[data-registry-filters]").isVisible());
