@@ -110,9 +110,18 @@
         }
       },
     } : {};
-    const label = select.labels?.[0];
-    const labelText = select.getAttribute("aria-label") || (label && Array.from(label.childNodes)
-      .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join("").trim());
+    const label = select.labels?.[0] ||
+      (select.id && select.ownerDocument.querySelector(
+        'label[for="' + CSS.escape(select.id) + '"]'
+      ));
+    if (label && !label.id) label.id = select.id + "_label";
+    const labelId = label?.id || null;
+    const labelText = select.getAttribute("aria-label") ||
+      (label && Array.from(label.childNodes)
+        .filter(node => node.nodeType === Node.TEXT_NODE)
+        .map(node => node.textContent)
+        .join("")
+        .trim());
     // Real buttons remain operable by Enter/Space in both selection modes.
     const clearButton = {
       html: () => '<button type="button" class="clear-button btn btn-sm p-0 border-0 lh-1" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
@@ -142,11 +151,30 @@
         not_loading: () => '<div class="no-results">Введите не менее двух символов</div>',
       },
     });
-    for (const attr of ["aria-invalid", "aria-describedby", "aria-label", "aria-required"]) {
-      if (select.hasAttribute(attr)) select.tomselect.focus_node.setAttribute(attr, select.getAttribute(attr));
+    const widget = select.tomselect;
+    if (labelId) {
+      // The hidden native select submits the value; the visible Tom Select control
+      // is the keyboard and assistive-technology interaction point.
+      select.setAttribute("aria-labelledby", labelId);
+      widget.focus_node.setAttribute("aria-labelledby", labelId);
+      widget.dropdown_content.setAttribute("aria-labelledby", labelId);
+      widget.control.setAttribute("aria-labelledby", labelId);
     }
-    if (select.required) select.tomselect.focus_node.setAttribute("aria-required", "true");
-    select.tomselect.control_input.setAttribute("aria-label", labelText ? "Поиск: " + labelText : "Поиск по списку");
+    for (const attr of ["aria-invalid", "aria-describedby", "aria-required"]) {
+      if (select.hasAttribute(attr)) widget.focus_node.setAttribute(attr, select.getAttribute(attr));
+    }
+    if (select.required) widget.focus_node.setAttribute("aria-required", "true");
+    widget.control_input.setAttribute(
+      "aria-label",
+      labelText ? "Поиск: " + labelText : "Поиск по списку"
+    );
+    // Tom Select replaces the native select with an accessible combobox.
+    // Keep the native form control out of the accessibility tree to avoid
+    // exposing a second, visually hidden and non-operable select.
+    if (!select.hasAttribute("aria-hidden")) {
+      select.dataset.veqtaA11yHidden = "1";
+      select.setAttribute("aria-hidden", "true");
+    }
     if (select.hasAttribute("aria-label")) select.tomselect.dropdown_content.setAttribute("aria-label", select.getAttribute("aria-label"));
     select.tomselect.control.querySelector("button.clear-button")?.addEventListener("keydown", event => {
       // The widget must not consume the native button's activation keys.
@@ -157,8 +185,16 @@
   function destroySelects(root) {
     if (!root) return;
     // Освобождаем все экземпляры Tom Select, включая удалённый подбор.
-    if (root.matches?.("select")) root.tomselect?.destroy();
-    root.querySelectorAll("select").forEach(select => select.tomselect?.destroy());
+    const destroy = select => {
+      if (!select.tomselect) return;
+      select.tomselect.destroy();
+      if (select.dataset.veqtaA11yHidden === "1") {
+        select.removeAttribute("aria-hidden");
+        delete select.dataset.veqtaA11yHidden;
+      }
+    };
+    if (root.matches?.("select")) destroy(root);
+    root.querySelectorAll("select").forEach(destroy);
   }
   const registryStates = new WeakMap();
   const registry = target => target?.matches("#work-results,#document-results");
