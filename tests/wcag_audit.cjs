@@ -255,8 +255,8 @@ async function main(){
       await dialog.waitFor({state:"visible"});
       const close=dialog.getByRole("button",{name:"Закрыть",exact:true});
       await close.focus();
-      await page.keyboard.press("Enter");
-      await dialog.waitFor({state:"hidden"});
+      await page.keyboard.press("Space");
+      await expect(dialog).toBeHidden();
       const restored=await page.evaluate(()=>document.activeElement?.tagName!=="BODY");
       assert.ok(restored,"Keyboard close did not restore focus");
     });
