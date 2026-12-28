@@ -132,6 +132,12 @@ jobs:
           python manage.py shell < tests/browser_seed.py
           python manage.py shell < tests/workwear_browser_seed.py
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_dev < deploy/runtime-grants.sql
+      - name: WCAG source-derived route, role, process and criterion inventory
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python tests/wcag_inventory.py --output "$EVIDENCE/wcag-inventory" | tee "$EVIDENCE/wcag-inventory.log"
       - name: Проверка эффективных прав истории и метаданных
         env:
           VEQTA_NF_MODE: runtime
