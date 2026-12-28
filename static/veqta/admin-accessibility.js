@@ -18,9 +18,13 @@
         ".select2-selection"
       );
       if (!selection) return;
-      selection.setAttribute("aria-labelledby", labelId);
+      if (selection.getAttribute("aria-labelledby") !== labelId) {
+        selection.setAttribute("aria-labelledby", labelId);
+      }
       const rendered = selection.querySelector(".select2-selection__rendered");
-      if (rendered) rendered.setAttribute("aria-labelledby", labelId);
+      if (rendered && rendered.getAttribute("aria-labelledby") !== labelId) {
+        rendered.setAttribute("aria-labelledby", labelId);
+      }
     });
   }
 
