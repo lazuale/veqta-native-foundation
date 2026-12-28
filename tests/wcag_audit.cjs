@@ -13,7 +13,7 @@ const criteria = JSON.parse(
   fs.readFileSync(path.join(__dirname, "wcag-criteria.json"), "utf8")
 ).map(item => item.id);
 const tags = ["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22a","wcag22aa"];
-const report = {standard:"WCAG 2.2 AA",axe:axe.version,states:[],gaps:[],focus:[],spacing:[]};
+const report = {standard:"WCAG 2.2 AA",axe:axe.version,states:[],gaps:[],focus:[],spacing:[],functional:[]};
 const viewport = {width:1366,height:768};
 const narrow = {width:320,height:768};
 const middle = {width:640,height:768};
@@ -186,27 +186,170 @@ async function focusWalk(page,name,size=viewport) {
   await page.setViewportSize(viewport);
   save();
 }
-async function keyboardEscape(page,name,trigger,dialog) {
-  await page.setViewportSize(viewport);
-  await trigger.focus();
-  const before=await page.evaluate(()=>document.activeElement?.outerHTML||"");
-  await page.keyboard.press("Enter");
-  await dialog.waitFor({state:"visible"});
+// Each functional journey has explicit expectations and a durable outcome, even
+// when one assertion fails. Programmatic focus sets the starting point; subsequent
+// editing, selection, activation and traversal use actual keyboard events.
+async function functional(name, criteria, task) {
+  const item={name,criteria,status:"RUNNING",checks:[]};
+  report.functional.push(item);
+  const check=(name,value)=>{
+    item.checks.push({name,pass:Boolean(value)});
+    assert.ok(value,name);
+  };
+  try {
+    await task(check,item);
+    item.status="PASS";
+  } catch(error) {
+    item.status="FAIL";
+    item.error=String(error).slice(0,1200);
+    report.gaps.push({state:name,error:item.error});
+  } finally {
+    console.log("FUNCTIONAL",name,item.status,JSON.stringify(item.checks));
+    save();
+  }
+}
+async function observeDialog(page,id,eventType) {
+  await page.evaluate(({id,eventType}) => {
+    const element=document.getElementById(id);
+    window.__functionalDialogEvents=[];
+    for (const stage of ["shown","hide","hidden"]) {
+      element.addEventListener(stage+".bs."+eventType,
+        ()=>window.__functionalDialogEvents.push(stage),{once:true});
+    }
+  },{id,eventType});
+}
+async function trapAndEscape(page, dialog, returnTarget, check, item) {
+  await page.waitForFunction(()=>window.__functionalDialogEvents.includes("shown"));
+  check("named dialog exposed",await dialog.evaluate(el=>
+    el.getAttribute("role")==="dialog" &&
+    el.getAttribute("aria-modal")==="true" &&
+    Boolean(document.getElementById(el.getAttribute("aria-labelledby"))?.textContent.trim())));
+  check("initial focus within dialog",await dialog.evaluate(el=>el.contains(document.activeElement)));
+  item.traversal=[];
+  for(const key of ["Tab","Shift+Tab"]) {
+    for(let i=0;i<12;i++){
+      await page.keyboard.press(key);
+      const step=await dialog.evaluate((el,key)=>{
+        const active=document.activeElement;
+        return {key,inside:el.contains(active),tag:active?.tagName,
+          id:active?.id||null,text:(active?.getAttribute("aria-label")||active?.textContent||"").trim().slice(0,80)};
+      },key);
+      item.traversal.push(step);
+      check(key+" keeps focus inside dialog "+(i+1),step.inside);
+    }
+  }
+  check("multiple controls reached",new Set(item.traversal.map(step=>[step.tag,step.id,step.text].join("|"))).size>=2);
   await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>window.__functionalDialogEvents.includes("hidden"));
   await dialog.waitFor({state:"hidden"});
-  await page.waitForFunction(previous => {
-    const active=document.activeElement;
-    return active && (active.outerHTML===previous || active.contains(document.querySelector(previous)));
-  },before).catch(()=>{});
-  const focus=await page.evaluate(()=>({
-    tag:document.activeElement?.tagName,
-    id:document.activeElement?.id,
-    role:document.activeElement?.getAttribute("role"),
-    name:(document.activeElement?.getAttribute("aria-label")||document.activeElement?.innerText||"").trim().slice(0,100)
-  }));
-  report.focus.push({name,interaction:"Escape closes dialog",restoredFocus:focus});
-  assert.ok(focus.tag!=="BODY",name+" did not restore keyboard focus after Escape");
-  save();
+  check("complete public lifecycle",await page.evaluate(()=>
+    window.__functionalDialogEvents.join(",")==="shown,hide,hidden"));
+  check("focus returned to exact opener",await returnTarget.evaluate(el=>document.activeElement===el));
+}
+async function registryKeyboard(page,route,resultId,name,check) {
+  await go(page,route);
+  const toggle=page.getByRole("button",{name:"Фильтры"});
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(()=>document.querySelector("[data-registry-filter-toggle]")?.getAttribute("aria-expanded")==="true");
+  check("filter disclosure keyboard-opened",await page.locator("[data-registry-filters]").isVisible());
+  const query=page.locator("#id_q");
+  const needle="F73-no-match-"+name;
+  await query.focus();
+  const response=page.waitForResponse(r=>new URL(r.url()).searchParams.get("q")===needle && r.request().headers()["hx-request"]==="true");
+  await page.keyboard.insertText(needle);
+  check("search HTMX response 200",(await response).status()===200);
+  await page.getByText("Ничего не найдено",{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.activeElement?.id==="id_q");
+  check("search retained",await query.inputValue()===needle);
+  check("focus restored after swap",await query.evaluate(el=>document.activeElement===el));
+  check("filter remains expanded",await toggle.getAttribute("aria-expanded")==="true");
+  check("result region remains unique",await page.locator(resultId).count()===1);
+}
+async function functionalJourneys(page,w) {
+  await functional("F73-modal-keyboard-trap",["2.1.1","2.1.2","2.4.3","4.1.2"],async(check,item)=>{
+    await go(page,w);
+    const menu=page.getByRole("button",{name:"Дополнительные действия",exact:true}).first();
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    const cancel=page.getByRole("link",{name:"Отменить работу",exact:true});
+    await cancel.waitFor({state:"visible"});
+    await observeDialog(page,"action-modal","modal");
+    await cancel.focus();
+    await page.keyboard.press("Enter");
+    await trapAndEscape(page,page.locator("#action-modal"),menu,check,item);
+  });
+  await functional("F73-offcanvas-keyboard-trap",["2.1.1","2.1.2","2.4.3","4.1.2"],async(check,item)=>{
+    await go(page,w);
+    const trigger=page.getByRole("link",{name:"Записать действие"});
+    await observeDialog(page,"action-panel","offcanvas");
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await trapAndEscape(page,page.locator("#action-panel"),trigger,check,item);
+  });
+  await functional("F73-work-registry-keyboard",["2.1.1","2.4.3","4.1.2"],check=>
+    registryKeyboard(page,"/works/?scope=all","#work-results","work",check));
+  await functional("F73-document-registry-keyboard",["2.1.1","2.4.3","4.1.2"],check=>
+    registryKeyboard(page,"/documents/","#document-results","document",check));
+  await functional("F73-category-keyboard-select",["2.1.1","2.1.2","4.1.2"],async(check)=>{
+    await go(page,"/works/new/");
+    const wrapper=page.locator("#id_direction_leaf + .ts-wrapper");
+    const control=wrapper.locator(".ts-control[role=combobox]");
+    await control.waitFor();
+    await control.focus();
+    await page.keyboard.press("ArrowDown");
+    const search=wrapper.locator(".dropdown-input");
+    await search.waitFor({state:"visible"});
+    check("combobox expanded",await control.getAttribute("aria-expanded")==="true");
+    await page.waitForFunction(()=>document.querySelector("#id_direction_leaf + .ts-wrapper .dropdown-input")===document.activeElement);
+    check("dropdown search receives focus",await search.evaluate(el=>document.activeElement===el));
+    await page.keyboard.insertText("Исправление");
+    await page.waitForFunction(()=>document.querySelectorAll("#id_direction_leaf + .ts-wrapper .ts-dropdown [data-selectable]").length===1);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(expected=>document.querySelector("#id_operation_kind")?.value===String(expected),seed.operation);
+    check("selected operation submitted as native ID",await page.locator("#id_operation_kind").inputValue()===String(seed.operation));
+    check("selected direction submitted as native ID",await page.locator("#id_direction").inputValue()===String(seed.direction));
+    check("dropdown closed",await control.getAttribute("aria-expanded")==="false");
+    check("focus returned to combobox",await control.evaluate(el=>document.activeElement===el));
+    await page.keyboard.press("Tab");
+    check("Tab leaves the single-select widget",await wrapper.evaluate(el=>!el.contains(document.activeElement)));
+  });
+  await functional("F73-note-transport-error",["2.1.1","2.4.3","3.3.1","4.1.3"],async(check)=>{
+    await go(page,w);
+    const trigger=page.getByRole("link",{name:"Записать действие"});
+    await observeDialog(page,"action-panel","offcanvas");
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>window.__functionalDialogEvents.includes("shown"));
+    const panel=page.locator("#action-panel");
+    const draft="F73 synthetic unsaved draft";
+    const field=panel.locator("#id_text");
+    await field.focus();
+    await page.keyboard.insertText(draft);
+    const pattern="**"+w+"note/**";
+    let posts=0;
+    const rejected=route=>{
+      if(route.request().method()!=="POST") return route.continue();
+      posts++;
+      return route.fulfill({status:503,body:"Synthetic F73 failure"});
+    };
+    await page.route(pattern,rejected);
+    try {
+      const saveButton=panel.getByRole("button",{name:"Сохранить"});
+      await saveButton.focus();
+      await page.keyboard.press("Enter");
+      const alert=panel.locator("[data-transport-error]");
+      await alert.waitFor();
+      check("failure exposed as alert",await alert.getAttribute("role")==="alert");
+      check("failure has understandable text",/Действие не подтверждено/.test(await alert.innerText()));
+      check("draft survives failed POST",await field.inputValue()===draft);
+      check("exactly one attempted POST",posts===1);
+      check("focus stays in open dialog",await panel.evaluate(el=>el.contains(document.activeElement)));
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(()=>window.__functionalDialogEvents.includes("hidden"));
+      check("focus restored on dismissal",await trigger.evaluate(el=>document.activeElement===el));
+    } finally { await page.unroute(pattern,rejected); }
+  });
 }
 async function spacing(page,name) {
   await page.setViewportSize(viewport);
@@ -282,6 +425,7 @@ async function main(){
       await safe("keyboard-"+name,async()=>{await go(page,url);await focusWalk(page,name);});
       await safe("spacing-"+name,async()=>{await go(page,url);await spacing(page,name);});
     }
+    await functionalJourneys(page,w);
     const ww=await browser.newPage({viewport,locale:"ru-RU"});
     ww.setDefaultTimeout(10000);
     await login(ww,"nf-workwear-browser","NF-ci-workwear-only-2026!");
@@ -318,10 +462,14 @@ async function main(){
     report.summary={states:report.states.length,gaps:report.gaps.length,violations:report.states.reduce((n,s)=>n+s.violations.length,0),
       failedRules:[...new Set(report.states.flatMap(s=>s.violations.map(r=>r.id)))],
       overflowStates:report.states.filter(s=>s.layout.some(l=>l.overflow>2)).length,
-      criteria:criteria.length,conformance:"NOT_ESTABLISHED"};
+      criteria:criteria.length,functional: {total:report.functional.length,passed:report.functional.filter(x=>x.status==="PASS").length,failed:report.functional.filter(x=>x.status==="FAIL").length},conformance:"NOT_ESTABLISHED"};
     save();
     console.log("WCAG BASELINE SUMMARY",JSON.stringify(report.summary));
-    assert.ok(report.states.length>=10,"Insufficient audit coverage");
+    assert.ok(report.states.length>=73,"Audit coverage regressed below accepted F07.2 baseline");
+    assert.equal(report.summary.violations,0,"New automatic WCAG findings: "+JSON.stringify(report.summary.failedRules));
+    assert.equal(report.summary.overflowStates,0,"Document overflow regressed");
+    assert.equal(report.functional.length,6,"Functional journey inventory is incomplete");
+    assert.equal(report.summary.functional.failed,0,"Functional accessibility checks failed");
     assert.equal(report.gaps.length,0,"WCAG audit contains incomplete states: "+JSON.stringify(report.gaps));
   }
 }
