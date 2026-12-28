@@ -80,8 +80,6 @@ def work_search(qs, term, include_documents):
         direct_match=Coalesce(
             number_match
             | Q(heading__icontains=term)
-            | Q(direction__name__icontains=term)
-            | Q(operation_kind__name__icontains=term)
             | Q(description__icontains=term)
             | Q(Exists(organizations))
             | Q(Exists(departments)),
@@ -354,3 +352,4 @@ def completion_responsibility(base, filters):
         {**row, "name": labels.get(row["responsible"], "Неизвестный ответственный")}
         for row in groups
     ]
+
