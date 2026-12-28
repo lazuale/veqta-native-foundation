@@ -32,7 +32,8 @@ async function safe(name, task) {
 }
 async function go(page, route) {
   await page.setViewportSize(viewport);
-  const response = await page.goto(root + route);
+  const response = await page.goto(root + route, {waitUntil: "commit"});
+  await page.locator("body").waitFor({state: "attached"});
   assert.equal(response.status(),200,route);
   if (!route.startsWith("/login") && !route.startsWith("/admin/login")) {
     assert.ok(!new URL(page.url()).pathname.includes("/login/"), "Unexpected login: "+route);
@@ -165,7 +166,7 @@ async function main(){
     ww.setDefaultTimeout(10000);
     await login(ww,"nf-workwear-browser","NF-ci-workwear-only-2026!");
     const req="/workwear/"+ppe.request_id+"/";
-    await pages(ww,[["workwear","/workwear/"],["workwear-new","/workwear/new/"],["workwear-card",req],["workwear-add",req+"add/"],["workwear-history","/workwear/employees/"+ppe.history_employee+"/history/"]]);
+    await pages(ww,[["workwear","/workwear/"],["workwear-new","/workwear/new/"],["workwear-card",req],["workwear-selection",req+"preview/"],["workwear-history","/workwear/employees/"+ppe.history_employee+"/history/"]]);
     const admin=await browser.newPage({viewport,locale:"ru-RU"});
     admin.setDefaultTimeout(10000);
     await login(admin,"nf-catalog-browser","NF-ci-catalog-only-2026!",true);
