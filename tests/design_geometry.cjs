@@ -41,7 +41,10 @@ async function designGeometry(page, name, results) {
       `${name} ${size.width}: ${key}: ${actual[key]} vs ${expected[key]}`);
   }
   assert.ok(actual.scrollWidth <= actual.innerWidth + 1);
-  assert.deepEqual(actual.styles, ["/static/veqta/veqta.min.css"]);
+  const coreStyles = actual.styles.filter(path => path !== "/static/veqta/accessibility.css");
+  assert.deepEqual(coreStyles, ["/static/veqta/veqta.min.css"]);
+  assert.ok(actual.styles.includes("/static/veqta/accessibility.css"),
+    "WCAG accessibility stylesheet must be loaded after the core theme");
   // Прозрачная шапка при прокрутке накладывает текст строк на подписи столбцов.
   const stickyHeaders = await page.locator("thead.sticky-top").evaluateAll(headers =>
     headers.map(header => getComputedStyle(header).backgroundColor));
