@@ -92,6 +92,7 @@ def worker(path, variant):
         wall, elapsed_cpu = perf_counter_ns()-start, process_time_ns()-cpu
         assert response.status_code in (200, 302), (response.status_code, response.content[:200])
         sql = [q["sql"] for q in captured.captured_queries]
+        assert sql, "Missing SQL trace for database-backed HTTP request"
         tx = {key: sum(q.upper().startswith(key) for q in sql) for key in ("BEGIN", "COMMIT", "SAVEPOINT", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT")}
         tx["FOR UPDATE"] = sum("FOR UPDATE" in q.upper() for q in sql)
         tx["DISTINCT ACTIVE"] = sum("SELECT DISTINCT" in q.upper() and "is_active" in q and "LIMIT 2" in q for q in sql)
@@ -184,7 +185,23 @@ def orchestrate(base, candidate, evidence):
                         process.stdin.flush()
                         results[name]=json.loads(process.stdout.readline())
                     for key in results["baseline"]:
-                        assert results["baseline"][key]["sig"]==results["candidate"][key]["sig"],(key,results["baseline"][key]["sig"],results["candidate"][key]["sig"])
+                        a, b = results["baseline"][key], results["candidate"][key]
+                        assert a["sig"] == b["sig"], (key,a["sig"],b["sig"])
+                        assert a["sql_count"] > 0 and b["sql_count"] > 0, (key,a,b)
+                        at, bt = a["tx"], b["tx"]
+                        assert at["FOR UPDATE"] == bt["FOR UPDATE"], (key,at,bt)
+                        assert at["ROLLBACK TO SAVEPOINT"] == bt["ROLLBACK TO SAVEPOINT"] == 0, (key,at,bt)
+                        if key.startswith(("F10/","F23/")):
+                            assert (at["BEGIN"],at["COMMIT"],bt["BEGIN"],bt["COMMIT"]) == (1,1,0,0), (key,at,bt)
+                            assert a["sql_count"] - b["sql_count"] == 2, (key,a,b)
+                        elif key.startswith("F09/"):
+                            expected = {"F09/two_originals":2,"F09/direct_attachment":1,"F09/standalone_control":0}[key]
+                            commits = 2 if key.endswith("direct_attachment") else 1
+                            assert at["BEGIN"] == bt["BEGIN"] == at["COMMIT"] == bt["COMMIT"] == commits, (key,at,bt)
+                            assert at["SAVEPOINT"] - bt["SAVEPOINT"] == at["RELEASE SAVEPOINT"] - bt["RELEASE SAVEPOINT"] == expected, (key,at,bt)
+                            assert a["sql_count"] - b["sql_count"] == 2*expected, (key,a,b)
+                        else:
+                            assert a["sql_count"] == b["sql_count"], (key,a,b)
                     if round_id>=0:
                         row={"round":round_id+1,**results}
                         for name in names:
