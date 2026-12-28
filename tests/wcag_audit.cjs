@@ -13,7 +13,7 @@ const criteria = JSON.parse(
   fs.readFileSync(path.join(__dirname, "wcag-criteria.json"), "utf8")
 ).map(item => item.id);
 const tags = ["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22a","wcag22aa"];
-const report = {standard:"WCAG 2.2 AA",axe:axe.version,states:[],gaps:[],focus:[],spacing:[],functional:[]};
+const report = {standard:"WCAG 2.2 AA",axe:axe.version,states:[],gaps:[],focus:[],spacing:[],functional:[],visual:[]};
 const viewport = {width:1366,height:768};
 const narrow = {width:320,height:768};
 const middle = {width:640,height:768};
@@ -136,10 +136,40 @@ async function manualReviewEvidence(page, incomplete) {
       return {x:px,y:py,inside:hit===el||el.contains(hit),hit:hit?{tag:hit.tagName,id:hit.id,
         classes:typeof hit.className==="string"?hit.className.slice(0,150):""}:null};
     }));
+    let contrast=null;
+    if (rule.id==="color-contrast") {
+      const fragments=[];
+      const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+      for(let node=walker.nextNode();node&&fragments.length<24;node=walker.nextNode()){
+        if(!node.textContent.trim()) continue;
+        const range=document.createRange();
+        range.selectNodeContents(node);
+        const style=getComputedStyle(node.parentElement);
+        for(const box of range.getClientRects()){
+          if(box.width>0&&box.height>0) fragments.push({
+            text:node.textContent.trim().slice(0,120),rect:box.toJSON(),
+            foreground:style.color,fontSize:style.fontSize,fontWeight:style.fontWeight});
+          if(fragments.length>=24)break;
+        }
+      }
+      const layers=[];
+      for(let ancestor=el;ancestor;ancestor=ancestor.parentElement){
+        const style=getComputedStyle(ancestor);
+        layers.push({tag:ancestor.tagName,id:ancestor.id,backgroundColor:style.backgroundColor,
+          image:style.backgroundImage,position:style.backgroundPosition,size:style.backgroundSize,
+          repeat:style.backgroundRepeat,opacity:style.opacity,filter:style.filter,
+          mixBlendMode:style.mixBlendMode});
+      }
+      contrast={fragments,layers,placeholder:el.matches("input,textarea")?
+        {shown:el.matches(":placeholder-shown"),color:getComputedStyle(el,"::placeholder").color,
+          opacity:getComputedStyle(el,"::placeholder").opacity}:null,
+        nativeSelect:el instanceof HTMLSelectElement?
+          {selected:[...el.selectedOptions].map(x=>x.textContent.trim())}:null};
+    }
     return {rule:rule.id,target,resolution:"UNIQUE",tag:el.tagName,role:el.getAttribute("role"),
       text:el.innerText?.trim().slice(0,200)||null,rect:rect.toJSON(),foreground:cs.color,
       fontSize:cs.fontSize,fontWeight:cs.fontWeight,background,refs,
-      expanded:el.getAttribute("aria-expanded"),hitSamples:points,
+      expanded:el.getAttribute("aria-expanded"),hitSamples:points,contrast,
       table:el instanceof HTMLTableElement?{
         caption:el.caption?.textContent?.trim()||null,rows:[...el.rows].map(row=>
           [...row.cells].map(cell=>({tag:cell.tagName,scope:cell.scope,headers:cell.headers,
@@ -240,13 +270,16 @@ async function scan(page, name, options={}) {
   state.structural = await structuralEvidence(page);
   const reviewCount = state.incomplete.reduce((n,rule)=>n+rule.nodes.length,0);
   assert.equal(state.manualReview.length,reviewCount,name+" incomplete evidence count");
-  if (state.manualReview.length && (
+  const keyReview=state.manualReview.length && (
       ["home","documents","category-dropdown","admin","admin-import","admin-detail-/admin/accounts/user/","admin-add-/admin/accounts/user/"].includes(name) ||
-      state.manualReview.some(item=>item.refs?.some(ref=>ref.count!==1)))) {
+      state.manualReview.some(item=>item.refs?.some(ref=>ref.count!==1)));
+  const visualContrast=state.manualReview.some(item=>item.rule==="color-contrast");
+  if (keyReview||visualContrast) {
     const stem="wcag-manual-"+(report.states.length+1);
     state.manualScreenshot=stem+".png";
-    await page.screenshot({path:path.join(evidence,state.manualScreenshot)});
-    if (typeof page.locator("body").ariaSnapshot==="function") {
+    await page.screenshot({path:path.join(evidence,state.manualScreenshot),scale:"css"});
+    if (visualContrast) state.visualContrastScreenshot=state.manualScreenshot;
+    if (keyReview&&typeof page.locator("body").ariaSnapshot==="function") {
       state.manualAriaSnapshot=stem+".yaml";
       fs.writeFileSync(path.join(evidence,state.manualAriaSnapshot),await page.locator("body").ariaSnapshot());
     }
@@ -487,6 +520,45 @@ async function functionalJourneys(page,w) {
 // representative desktop geometries. Every mutation here is a failed form or
 // a selection preview on disposable CI fixtures, never a successful write.
 async function expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req) {
+  await functional("F733C-popup-target-recovery",["2.1.1","2.5.8"],async(check,item)=>{
+    await go(page,"/works/new/");
+    const wrapper=page.locator("#id_direction_leaf + .ts-wrapper");
+    const control=wrapper.locator(".ts-control[role=combobox]");
+    const search=wrapper.locator(".dropdown-input");
+    const probe=()=>page.evaluate(()=>{
+      return ['button[data-period="previous"]','#id_period_start'].map(selector=>{
+        const el=document.querySelector(selector);
+        const r=el.getBoundingClientRect();
+        const hits=[.2,.5,.8].flatMap(x=>[.2,.5,.8].map(y=>{
+          const hit=document.elementFromPoint(r.left+r.width*x,r.top+r.height*y);
+          return Boolean(hit&&(hit===el||el.contains(hit)));
+        }));
+        return {selector,rect:r.toJSON(),hits:hits.filter(Boolean).length};
+      });
+    });
+    item.samples=[];
+    const capture=async stage=>{
+      const targets=await probe();
+      const screenshot="wcag-visual-popup-"+stage+".png";
+      await page.screenshot({path:path.join(evidence,screenshot),scale:"css"});
+      item.samples.push({stage,targets,screenshot});
+      return targets;
+    };
+    const before=await capture("closed");
+    for(const t of before)check(t.selector+" closed target geometry and samples",t.rect.width>=24&&t.rect.height>=24&&t.hits===9);
+    await control.focus();
+    await page.keyboard.press("ArrowDown");
+    await search.waitFor({state:"visible"});
+    check("category popup opened",await control.getAttribute("aria-expanded")==="true");
+    await capture("open");
+    await page.keyboard.press("Escape");
+    await search.waitFor({state:"hidden"});
+    check("Escape closes popup",await control.getAttribute("aria-expanded")==="false");
+    check("focus returned",await control.evaluate(el=>document.activeElement===el));
+    const after=await capture("dismissed");
+    for(const t of after)check(t.selector+" restored geometry and samples",t.rect.width>=24&&t.rect.height>=24&&t.hits===9);
+  });
+
   await functional("F733B-combobox-lifecycle",["2.1.1","4.1.2"],async(check)=>{
     await go(page,"/works/new/");
     const wrapper=page.locator("#id_departments + .ts-wrapper");
@@ -704,6 +776,101 @@ async function expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req
     }
   });
 }
+// Diagnostic viewport/text stress matrix. It is not native browser tab zoom,
+// not exhaustive keyboard traversal, and does not itself assign WCAG PASS.
+async function visualGeometry(page) {
+  return page.evaluate(()=>{
+    const off=el=>!el.getClientRects().length||getComputedStyle(el).visibility==="hidden"||
+      Boolean(el.closest(".visually-hidden,[hidden],.offcanvas:not(.show),.modal:not(.show),.dropdown-menu:not(.show)"));
+    const selector="a[href],button,input:not([type=hidden]),select,textarea,[role=combobox],[role=button],[tabindex]";
+    const controls=[...document.querySelectorAll(selector)].filter(el=>!off(el)&&!el.disabled&&
+      el.getAttribute("aria-disabled")!=="true"&&el.getAttribute("aria-hidden")!=="true"&&
+      !el.closest('[aria-hidden="true"]')).map(el=>{
+      const r=el.getBoundingClientRect(),labels=[...(el.labels||[])].map(label=>label.getBoundingClientRect().toJSON());
+      return {id:el.id,tag:el.tagName,role:el.getAttribute("role"),name:(el.getAttribute("aria-label")||el.innerText||el.name||"").trim().slice(0,100),
+        rect:r.toJSON(),labels,small:r.width>0&&r.height>0&&(r.width<24||r.height<24)};
+    });
+    const clipped=[...document.querySelectorAll("body *")].filter(el=>{
+      if(off(el)||el.matches("svg,svg *,input,select,textarea")||!el.clientWidth||!el.clientHeight||
+          !el.textContent?.trim()||el.children.length>0)return false;
+      const style=getComputedStyle(el);
+      return (["hidden","clip"].includes(style.overflowX)&&el.scrollWidth>el.clientWidth+2)||
+        (["hidden","clip"].includes(style.overflowY)&&el.scrollHeight>el.clientHeight+2);
+    }).map(el=>({tag:el.tagName,id:el.id,text:el.innerText?.trim().slice(0,160)||null,
+      rect:el.getBoundingClientRect().toJSON(),scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,
+      scrollHeight:el.scrollHeight,clientHeight:el.clientHeight}));
+    return {width:innerWidth,height:innerHeight,documentWidth:document.documentElement.scrollWidth,
+      available:document.documentElement.clientWidth,controls,clipped};
+  });
+}
+async function visualFocusSample(page) {
+  return page.evaluate(()=>{
+    const el=document.activeElement;
+    if(!el||el===document.body)return {body:true};
+    const r=el.getBoundingClientRect(),css=getComputedStyle(el);
+    const left=Math.max(0,r.left),right=Math.min(innerWidth,r.right),top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom);
+    let hits=0;
+    if(right>left&&bottom>top)for(const x of [.15,.5,.85])for(const y of [.15,.5,.85]){
+      const hit=document.elementFromPoint(left+(right-left)*x,top+(bottom-top)*y);
+      if(hit&&(el===hit||el.contains(hit)))hits++;
+    }
+    return {tag:el.tagName,id:el.id,role:el.getAttribute("role"),rect:r.toJSON(),hits,
+      focusVisible:el.matches(":focus-visible"),outline:css.outline,boxShadow:css.boxShadow,
+      borderColor:css.borderColor,background:css.backgroundColor};
+  });
+}
+async function visualMatrix(browser,page,ww,superadmin,w,req) {
+  const anonymous=await browser.newPage({viewport,locale:"ru-RU"});
+  try {
+    const targets=[
+      [anonymous,"login","/login/"],[page,"works","/works/?scope=all"],[page,"work-form","/works/new/"],
+      [page,"documents","/documents/"],[page,"document-form","/documents/new/"],
+      [page,"work-card",w],[page,"control","/control/"],
+      [ww,"workwear-selection",req+"preview/"],[superadmin,"admin-employee","/admin/catalogs/employee/"],
+    ];
+    const modes=[
+      {name:"desktop-reference",width:1280,height:1024},
+      {name:"viewport-200-proxy",width:640,height:512},
+      {name:"viewport-400-proxy",width:320,height:256},
+      {name:"text-spacing",width:1280,height:1024,spacing:true},
+      {name:"text-200-css-stress",width:1280,height:1024,textScale:true},
+    ];
+    for(const [p,name,route] of targets)for(const mode of modes){
+      await safe("visual-"+name+"-"+mode.name,async()=>{
+        await go(p,route);
+        await p.setViewportSize({width:mode.width,height:mode.height});
+        let textScale=null;
+        if(mode.spacing)await p.addStyleTag({content:"* {line-height:1.5 !important; letter-spacing:.12em !important; word-spacing:.16em !important;} p {margin-bottom:2em !important;}"});
+        if(mode.textScale)textScale=await p.evaluate(()=>{
+          // Freeze original computed font-sizes before applying the 2x override.
+          // This is a deliberately artificial text-only stress condition.
+          const list=[...document.querySelectorAll("body,body *")].filter(el=>el instanceof HTMLElement)
+            .map(el=>[el,parseFloat(getComputedStyle(el).fontSize)]).filter(([,n])=>Number.isFinite(n)&&n>0);
+          for(const [el,n] of list)el.style.setProperty("font-size",2*n+"px","important");
+          return {count:list.length,verified:list.filter(([el,n])=>Math.abs(parseFloat(getComputedStyle(el).fontSize)-2*n)<.1).length};
+        });
+        await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const geometry=await visualGeometry(p);
+        const stem="wcag-visual-"+name+"-"+mode.name;
+        const screenshot=stem+".png";
+        await p.screenshot({path:path.join(evidence,screenshot),scale:"css"});
+        const focus=[];
+        for(let i=0;i<6;i++){
+          await p.keyboard.press("Tab");
+          focus.push(await visualFocusSample(p));
+        }
+        let focusScreenshot=null;
+        if(mode.name==="viewport-400-proxy"||mode.spacing){
+          focusScreenshot=stem+"-focus.png";
+          await p.screenshot({path:path.join(evidence,focusScreenshot),scale:"css"});
+        }
+        report.visual.push({name,route,mode:mode.name,geometry,textScale,focus,screenshot,focusScreenshot});
+        save();
+      });
+    }
+  } finally {await anonymous.close();}
+}
+
 async function spacing(page,name) {
   await page.setViewportSize(viewport);
   await page.addStyleTag({content:"* {line-height:1.5 !important; letter-spacing:.12em !important; word-spacing:.16em !important;} p {margin-bottom:2em !important;}"});
@@ -805,6 +972,7 @@ async function main(){
       });
     }
     await expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req);
+    await visualMatrix(browser,page,ww,superadmin,w,req);
   }finally{
     await browser.close();
     report.criteria=criteria.map(id=>{
@@ -822,19 +990,30 @@ async function main(){
         sidebarTables:report.states.reduce((n,s)=>n+s.structural.tables.length,0),
         accountHelp:report.states.reduce((n,s)=>n+s.structural.help.length,0),
         issues:report.states.flatMap(s=>s.structural.issues.map(issue=>({state:s.name,...issue})))},
+      visual:{matrixSamples:report.visual.length,contrastStates:report.states.filter(s=>s.visualContrastScreenshot).length,
+        contrastOccurrences:report.states.reduce((n,s)=>n+s.manualReview.filter(x=>x.rule==="color-contrast"&&x.contrast).length,0),
+        viewportOverflowCandidates:report.visual.filter(x=>x.geometry.documentWidth>x.geometry.available+2).length,
+        clippedTextCandidates:report.visual.reduce((n,x)=>n+x.geometry.clipped.length,0),
+        focusHitCandidates:report.visual.reduce((n,x)=>n+x.focus.filter(f=>!f.body&&!f.hits).length,0),
+        smallTargetCandidates:report.visual.reduce((n,x)=>n+x.geometry.controls.filter(c=>c.small).length,0)},
       criteria:criteria.length,functional: {total:report.functional.length,passed:report.functional.filter(x=>x.status==="PASS").length,failed:report.functional.filter(x=>x.status==="FAIL").length},conformance:"NOT_ESTABLISHED"};
     save();
     console.log("WCAG BASELINE SUMMARY",JSON.stringify(report.summary));
     assert.ok(report.states.length>=73,"Audit coverage regressed below accepted F07.2 baseline");
     assert.equal(report.summary.violations,0,"New automatic WCAG findings: "+JSON.stringify(report.summary.failedRules));
     assert.equal(report.summary.overflowStates,0,"Document overflow regressed");
-    assert.equal(report.functional.length,15,"Functional journey inventory is incomplete");
-    assert.equal(new Set(report.functional.map(item=>item.name)).size,15,"Duplicate functional journey ID");
+    assert.equal(report.functional.length,16,"Functional journey inventory is incomplete");
+    assert.equal(new Set(report.functional.map(item=>item.name)).size,16,"Duplicate functional journey ID");
     assert.equal(report.summary.functional.failed,0,"Functional accessibility checks failed");
     assert.ok(report.summary.structural.combos>=47,"Missing combobox structural coverage");
     assert.ok(report.summary.structural.sidebarTables>=132,"Missing sidebar table coverage");
     assert.equal(report.summary.structural.accountHelp,2,"Missing account help coverage");
     assert.equal(report.summary.structural.issues.length,0,"Structural accessibility issues: "+JSON.stringify(report.summary.structural.issues));
+    assert.equal(report.visual.length,45,"Visual matrix coverage incomplete");
+    assert.equal(new Set(report.visual.map(x=>x.name+":"+x.mode)).size,45,"Duplicate visual matrix sample");
+    assert.ok(report.summary.visual.contrastStates>=59,"Contrast state coverage regressed");
+    assert.ok(report.summary.visual.contrastOccurrences>=463,"Contrast node evidence incomplete");
+    assert.ok(report.visual.filter(x=>x.mode==="text-200-css-stress").every(x=>x.textScale.count>0&&x.textScale.count===x.textScale.verified),"Text stress override incomplete");
     assert.equal(report.gaps.length,0,"WCAG audit contains incomplete states: "+JSON.stringify(report.gaps));
   }
 }
