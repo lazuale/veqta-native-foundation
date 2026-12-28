@@ -1,0 +1,4 @@
+/* WCAG 2.2 AA: contrast correction for grouped catalog options. */
+.ts-dropdown .optgroup-header {
+  color: #626b73;
+}
