@@ -102,6 +102,20 @@ async function inspectWidgetNames(page) {
 }
 async function scan(page, name, options={}) {
   await page.setViewportSize(viewport);
+  // Wait until Bootstrap modal/offcanvas transitions have reached their final
+  // visual state. Running axe mid-fade samples blended foreground/background
+  // colours and produces misleading contrast findings.
+  await page.waitForFunction(() => {
+    const active = [...document.querySelectorAll(".modal.show, .offcanvas.show")];
+    return active.every(element => {
+      const style = getComputedStyle(element);
+      const opacity = Number.parseFloat(style.opacity || "1");
+      return opacity >= 0.999 && !element.classList.contains("showing");
+    });
+  });
+  await page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+  ));
   await page.evaluate(axe.source);
   const results = await page.evaluate(async tags => window.axe.run(document,{runOnly:{type:"tag",values:tags}}),tags);
   const documentTitle = await page.title();
