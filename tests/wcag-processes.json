@@ -36,7 +36,6 @@
       ],
       "roles": [
         "work_user",
-        "staff_admin",
         "superuser"
       ]
     },
