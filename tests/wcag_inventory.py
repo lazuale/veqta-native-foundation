@@ -3,6 +3,7 @@
 This command is discovery evidence only. It never labels a WCAG criterion PASS.
 Run after the synthetic browser fixtures have been created.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -123,10 +124,18 @@ def main():
     roles = role_inventory(process_data["roles"])
     processes = process_data["processes"]
 
-    (output / "routes.json").write_text(json.dumps(routes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (output / "roles.json").write_text(json.dumps(roles, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (output / "processes.json").write_text(json.dumps(processes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (output / "criteria.json").write_text(json.dumps(criteria, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (output / "routes.json").write_text(
+        json.dumps(routes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    (output / "roles.json").write_text(
+        json.dumps(roles, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    (output / "processes.json").write_text(
+        json.dumps(processes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    (output / "criteria.json").write_text(
+        json.dumps(criteria, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
     summary = {
         "standard": "WCAG 2.2 AA",
@@ -154,7 +163,9 @@ def main():
             "Axe results and route discovery cannot independently establish WCAG conformance.",
         ],
     }
-    (output / "manifest.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (output / "manifest.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(json.dumps(summary, ensure_ascii=False, sort_keys=True))
     if summary["role_fixtures_missing"]:
         raise SystemExit(
