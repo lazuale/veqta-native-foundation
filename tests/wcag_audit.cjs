@@ -64,6 +64,42 @@ function rules(results) {
   return results.map(rule=>({id:rule.id,impact:rule.impact,tags:rule.tags,help:rule.help,helpUrl:rule.helpUrl,
     nodes:rule.nodes.map(node=>({target:node.target,html:node.html,failureSummary:node.failureSummary}))}));
 }
+async function inspectWidgetNames(page) {
+  return page.evaluate(() => {
+    const widgets = [];
+    for (const wrapper of document.querySelectorAll(".ts-wrapper")) {
+      if (!wrapper.getClientRects().length) continue;
+      const control = wrapper.querySelector(".ts-control[role='combobox']");
+      const labelledBy = control?.getAttribute("aria-labelledby");
+      const label = labelledBy ? document.getElementById(labelledBy) : null;
+      const explicitName = control?.getAttribute("aria-label");
+      widgets.push({
+        type: "tom-select",
+        id: wrapper.previousElementSibling?.id || null,
+        role: control?.getAttribute("role") || null,
+        labelledBy,
+        labelText: label?.textContent?.trim() || null,
+        ariaLabel: explicitName,
+        named: Boolean((label?.textContent?.trim()) || explicitName?.trim()),
+      });
+    }
+    for (const select of document.querySelectorAll("select.select2-hidden-accessible")) {
+      const selection = select.nextElementSibling?.querySelector(".select2-selection");
+      const labelledBy = selection?.getAttribute("aria-labelledby");
+      const label = labelledBy ? document.getElementById(labelledBy) : null;
+      widgets.push({
+        type: "django-select2",
+        id: select.id || null,
+        role: selection?.getAttribute("role") || null,
+        labelledBy,
+        labelText: label?.textContent?.trim() || null,
+        ariaLabel: selection?.getAttribute("aria-label") || null,
+        named: Boolean((label?.textContent?.trim()) || selection?.getAttribute("aria-label")?.trim()),
+      });
+    }
+    return widgets;
+  });
+}
 async function scan(page, name, options={}) {
   await page.setViewportSize(viewport);
   await page.evaluate(axe.source);
@@ -72,7 +108,15 @@ async function scan(page, name, options={}) {
     violations:rules(results.violations),incomplete:rules(results.incomplete),
     passes:results.passes.map(r=>({id:r.id,tags:r.tags,nodes:r.nodes.length})),
     inapplicable:results.inapplicable.map(r=>({id:r.id,tags:r.tags})),layout:[]};
+  state.widgetNames = await inspectWidgetNames(page);
   report.states.push(state);
+  save();
+  const unnamedWidgets = state.widgetNames.filter(widget => !widget.named);
+  assert.equal(
+    unnamedWidgets.length,
+    0,
+    name + " contains controls without an accessible name: " + JSON.stringify(unnamedWidgets)
+  );
   if (!options.noReflow) {
     for (const size of [middle,narrow]) {
       await page.setViewportSize(size);
