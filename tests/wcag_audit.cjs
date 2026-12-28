@@ -263,11 +263,33 @@ async function main(){
         modal.addEventListener("hidden.bs.modal", () => window.__veqtaDialogEvents.push("hidden"));
       });
       const close=dialog.getByRole("button",{name:"Закрыть",exact:true});
+      const before=await page.evaluate(() => {
+        const modal=document.querySelector("#action-modal");
+        const instance=bootstrap.Modal.getInstance(modal);
+        const button=modal.querySelector('[data-bs-dismiss="modal"]');
+        return {
+          modalClass:modal.className,
+          instanceExists:Boolean(instance),
+          isShown:instance?._isShown,
+          isTransitioning:instance?._isTransitioning,
+          buttonDisabled:Boolean(button?.disabled),
+          buttonClass:button?.className,
+          dismissValue:button?.getAttribute("data-bs-dismiss"),
+          bootstrapVersion:bootstrap.Modal.VERSION
+        };
+      });
       await close.focus();
       await page.keyboard.press("Enter");
+      await page.waitForTimeout(100);
       const events=await page.evaluate(()=>window.__veqtaDialogEvents);
+      const after=await page.evaluate(() => {
+        const modal=document.querySelector("#action-modal");
+        const instance=bootstrap.Modal.getInstance(modal);
+        return {modalClass:modal.className,isShown:instance?._isShown,isTransitioning:instance?._isTransitioning};
+      });
       if (!events.includes("hidden")) {
-        throw new Error("Keyboard close did not dismiss modal; events="+JSON.stringify(events));
+        throw new Error("Keyboard close did not dismiss modal; events="+JSON.stringify(events)+
+          "; before="+JSON.stringify(before)+"; after="+JSON.stringify(after));
       }
       await dialog.waitFor({state:"hidden"});
       const restored=await page.evaluate(()=>document.activeElement?.tagName!=="BODY");
