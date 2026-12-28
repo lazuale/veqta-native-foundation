@@ -250,50 +250,32 @@ async function main(){
       const cancel=page.getByRole("link",{name:"Отменить работу",exact:true});
       await cancel.waitFor({state:"visible"});
       await cancel.focus();
+      // A visible .modal is not yet a ready dialog: Bootstrap ignores hide()
+      // during its opening transition. Observe the public lifecycle events.
+      await page.evaluate(() => {
+        const modal = document.querySelector("#action-modal");
+        window.__veqtaDialogEvents = [];
+        for (const [type, name] of [
+          ["shown.bs.modal", "shown"],
+          ["hide.bs.modal", "hide"],
+          ["hidden.bs.modal", "hidden"],
+        ]) {
+          modal.addEventListener(type, () => window.__veqtaDialogEvents.push(name), {once:true});
+        }
+      });
       await page.keyboard.press("Enter");
       const dialog=page.locator("#action-modal");
+      await page.waitForFunction(() => window.__veqtaDialogEvents.includes("shown"));
       await dialog.waitFor({state:"visible"});
-      await page.evaluate(() => {
-        window.__veqtaDialogEvents = [];
-        const modal = document.querySelector("#action-modal");
-        modal.addEventListener("click", event => {
-          if (event.target.closest('[data-bs-dismiss="modal"]')) window.__veqtaDialogEvents.push("dismiss-click");
-        });
-        modal.addEventListener("hide.bs.modal", () => window.__veqtaDialogEvents.push("hide"));
-        modal.addEventListener("hidden.bs.modal", () => window.__veqtaDialogEvents.push("hidden"));
-      });
       const close=dialog.getByRole("button",{name:"Закрыть",exact:true});
-      const before=await page.evaluate(() => {
-        const modal=document.querySelector("#action-modal");
-        const instance=bootstrap.Modal.getInstance(modal);
-        const button=modal.querySelector('[data-bs-dismiss="modal"]');
-        return {
-          modalClass:modal.className,
-          instanceExists:Boolean(instance),
-          isShown:instance?._isShown,
-          isTransitioning:instance?._isTransitioning,
-          buttonDisabled:Boolean(button?.disabled),
-          buttonClass:button?.className,
-          dismissValue:button?.getAttribute("data-bs-dismiss"),
-          bootstrapVersion:bootstrap.Modal.VERSION
-        };
-      });
       await close.focus();
       await page.keyboard.press("Enter");
-      await page.waitForTimeout(100);
-      const events=await page.evaluate(()=>window.__veqtaDialogEvents);
-      const after=await page.evaluate(() => {
-        const modal=document.querySelector("#action-modal");
-        const instance=bootstrap.Modal.getInstance(modal);
-        return {modalClass:modal.className,isShown:instance?._isShown,isTransitioning:instance?._isTransitioning};
-      });
-      if (!events.includes("hidden")) {
-        throw new Error("Keyboard close did not dismiss modal; events="+JSON.stringify(events)+
-          "; before="+JSON.stringify(before)+"; after="+JSON.stringify(after));
-      }
+      await page.waitForFunction(() => window.__veqtaDialogEvents.includes("hidden"));
       await dialog.waitFor({state:"hidden"});
-      const restored=await page.evaluate(()=>document.activeElement?.tagName!=="BODY");
-      assert.ok(restored,"Keyboard close did not restore focus");
+      const events=await page.evaluate(() => window.__veqtaDialogEvents);
+      assert.deepEqual(events, ["shown", "hide", "hidden"], "Unexpected modal lifecycle");
+      assert.ok(await menu.evaluate(element => document.activeElement === element),
+        "Keyboard close did not restore focus to the visible dropdown trigger");
     });
     await safe("category-dropdown",async()=>{await go(page,"/works/new/");await page.locator("#id_direction_leaf + .ts-wrapper .ts-control").click();await page.locator("#id_direction_leaf + .ts-wrapper .ts-dropdown").waitFor();await scan(page,"category-dropdown",{noReflow:true});});
     for(const [name,url] of [["work-form","/works/new/"],["document-form","/documents/new/"],["registry","/works/?scope=all"]]) {
