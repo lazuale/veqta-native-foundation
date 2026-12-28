@@ -140,4 +140,3 @@ def archive_queryset(data):
     else:
         qs = qs.none()
     return qs
-

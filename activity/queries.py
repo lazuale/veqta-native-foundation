@@ -352,4 +352,3 @@ def completion_responsibility(base, filters):
         {**row, "name": labels.get(row["responsible"], "Неизвестный ответственный")}
         for row in groups
     ]
-

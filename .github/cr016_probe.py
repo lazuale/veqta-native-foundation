@@ -63,6 +63,8 @@ def worker(fixture, evidence, variant):
     from activity.queries import work_search, work_queryset
     from activity.forms import AttachmentForm
     from documents.queries import documents_for_choice, document_choice_labels
+    from catalogs.models import Employee
+    from catalogs.search import search_employees
     from django import forms
     from django.contrib.auth import get_user_model
     from django.db import connection, reset_queries, transaction
@@ -87,11 +89,20 @@ def worker(fixture, evidence, variant):
     def search(term,access):
         qs=work_search(work_queryset(),term,access).order_by("pk")
         return [qs.count(),[(w.pk,getattr(w,"direct_match",False),getattr(w,"history_match",False),getattr(w,"document_match",False),w.registry_name) for w in qs[:25]]]
+    def catalog_search(term):
+        qs=search_employees(Employee.objects.filter(is_active=True),term)
+        return [qs.count(),list(qs.values_list("pk","full_name")[:25])]
     def picker():
         response=user.get(route("attachment_create",f["work"],"material"),{"document_q":"CR016","document_page":"2"})
         assert response.status_code==200
         field=response.context["form"].fields["document"]
         return list(field.widget.choices)
+    def invalid_attach():
+        response=user.post(route("attachment_create",f["work"],"material"),{"document":"0"})
+        assert response.status_code==200
+        form=response.context["form"]
+        assert form.errors
+        return [str(form.errors),list(form.fields["document"].widget.choices)]
     def selected_labels():
         qs=document_choice_labels(documents_for_choice().filter(pk__in=f["selected"]))
         return [(d.pk,str(d)) for d in qs]
@@ -120,6 +131,14 @@ def worker(fixture, evidence, variant):
     if variant=="baseline":
         inv=index_inventory()
         (evidence/"indexes.json").write_text(json.dumps(inv,default=str))
+        overlaps=[]
+        for a in inv:
+            if a[2] or a[3] or not a[4] or a[9] or a[12] or len(a[5].split())!=1:
+                continue
+            for b in inv:
+                if a[0]==b[0] and a[1]!=b[1] and b[4] and not b[9] and len(b[5].split())>1 and all(a[j].split()[0]==b[j].split()[0] for j in (5,6,7,8)) and "USING btree" in a[10] and "USING btree" in b[10]:
+                    overlaps.append({"table":a[0],"single":a[1],"cover":b[1],"single_bytes":a[11],"cover_bytes":b[11]})
+        (evidence/"index-overlaps.json").write_text(json.dumps(overlaps,indent=2))
         rows=[r for r in inv if r[0]=="activity_workemployee" and not r[2] and "USING btree (employee_id)" in r[10]]
         assert len(rows)==1,rows
         index=rows[0][1]
@@ -155,17 +174,28 @@ def worker(fixture, evidence, variant):
         (evidence/"index-trial.json").write_text(json.dumps({"removed_in_rollback_only":index,"rounds":plans}))
         assert index_inventory()==inv
     explain={}
+    functional={}
     for k,t in term_cases.items():
         for access in (True,False):
-            qs=work_search(work_queryset(),t,access).order_by("pk")[:25]
-            explain[k+str(access)]=json.loads(qs.explain(analyze=True,buffers=True,format="json"))[0]
+            qs=work_search(work_queryset(),t,access).order_by("pk")
+            flags=[x for x in ("direct_match","history_match","document_match") if x in qs.query.annotations]
+            rows=list(qs.values_list("pk",*flags))
+            functional[k+str(access)]={"rows":len(rows),"flags":flags,"signature":digest(rows)}
+            explain[k+str(access)]=json.loads(qs[:25].explain(analyze=True,buffers=True,format="json"))[0]
+    for key,term in (("employee_name","Иванов Тест"),("employee_number","CR016-123"),("employee_reverse","Тест Иванов")):
+        qs=search_employees(Employee.objects.filter(is_active=True),term)
+        functional[key]={"signature":digest(list(qs.values_list("pk",flat=True))),"rows":qs.count()}
+        explain[key]=json.loads(qs[:25].explain(analyze=True,buffers=True,format="json"))[0]
     (evidence/(variant+"-plans.json")).write_text(json.dumps(explain))
+    (evidence/(variant+"-functional.json")).write_text(json.dumps(functional,sort_keys=True))
     def batch():
         result={}
         for k,t in term_cases.items():
             for access in (True,False):
                 result["F25/"+k+"/"+str(access)]=trace(lambda:search(t,access))
-        for key,fn in [("single",lambda:validate(True)),("multiple",lambda:validate(False)),("picker",picker),("selected_labels",selected_labels),("attach",attach),("denied",denied)]:
+        for key,term in (("employee_name","Иванов Тест"),("employee_number","CR016-123"),("employee_reverse","Тест Иванов")):
+            result["F25/control/"+key]=trace(lambda:catalog_search(term))
+        for key,fn in [("single",lambda:validate(True)),("multiple",lambda:validate(False)),("picker",picker),("selected_labels",selected_labels),("attach",attach),("invalid_attach",invalid_attach),("denied",denied)]:
             result["F26/"+key]=trace(fn)
         return result
     print("READY",flush=True)
@@ -183,6 +213,7 @@ def orchestrate(base,candidate,out):
             p=subprocess.Popen([sys.executable,str(SCRIPT),"worker",str(fixture),str(out),k],cwd=root,text=True,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
             workers[k]=p
             assert p.stdout.readline().strip()=="READY"
+        assert (out/"baseline-functional.json").read_bytes()==(out/"candidate-functional.json").read_bytes()
         with (out/"pairs.jsonl").open("w") as stream:
             for i in range(-2,30):
                 pair={}
