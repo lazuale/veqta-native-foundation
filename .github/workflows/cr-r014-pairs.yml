@@ -1,0 +1,124 @@
+name: CR-R01.4 paired history projection
+on:
+  push:
+    branches: ["cr-r01-4/clean-code-maintainability"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: nf-ci-ephemeral-admin
+          POSTGRES_DB: veqta_dev
+        ports:
+          - 127.0.0.1:55440:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d veqta_dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      VEQTA_NF_ENV: isolated
+      VEQTA_NF_MODE: migration
+      DJANGO_SECRET_KEY: nf-ci-ephemeral-synthetic-key-not-for-any-other-environment-0123456789
+      DB_HOST: 127.0.0.1
+      DB_PORT: "55440"
+      DB_NAME: veqta_dev
+      DB_USER: veqta_dev_migrator
+      DB_PASSWORD: nf-ci-ephemeral-migrator
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pinned Python and dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends python3.14 python3.14-venv
+          test "$(python3.14 -c 'import platform; print(platform.python_version())')" = "$(cat .python-version)"
+          python3.14 -m venv "$RUNNER_TEMP/nf-python"
+          "$RUNNER_TEMP/nf-python/bin/python" -m pip install --require-hashes -r requirements.lock
+          echo "$RUNNER_TEMP/nf-python/bin" >> "$GITHUB_PATH"
+      - name: Isolated roles and migrations
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+          CREATE ROLE veqta_dev_migrator LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-migrator';
+          ALTER DATABASE veqta_dev OWNER TO veqta_dev_migrator;
+          SQL
+          test "$(docker exec "$PG_CONTAINER" psql -XAt -U postgres -d veqta_dev -c 'SHOW server_version_num')" = 190000
+          python manage.py migrate --noinput
+      - name: Paired projection measurements
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/cr-r014"
+          git rev-parse HEAD > "$RUNNER_TEMP/cr-r014/REVISION"
+          git show 99e3313035b8980c5ca3756348ea1c188a57c281:activity/history_display.py > "$RUNNER_TEMP/cr-r014/baseline.py"
+          python manage.py shell <<'PY' | tee "$RUNNER_TEMP/cr-r014/pairs.jsonl"
+          import hashlib
+          import json
+          import os
+          import statistics
+          from pathlib import Path
+          from time import perf_counter_ns, process_time_ns
+          from types import SimpleNamespace
+          from django.db import connection
+          from django.test.utils import CaptureQueriesContext
+          from activity.history_display import _address_names as candidate
+          from catalogs.models import Department, Employee, Equipment, Organization
+          source = Path(os.environ["RUNNER_TEMP"]) / "cr-r014" / "baseline.py"
+          namespace = {"__name__": "activity.history_display_baseline", "__package__": "activity"}
+          exec(compile(source.read_text(), str(source), "exec"), namespace)
+          baseline = namespace["_address_names"]
+          org = Organization.objects.create(name="Synthetic organization")
+          dep = Department.objects.create(name="Synthetic department")
+          employee = Employee.objects.create(full_name="Synthetic employee", personnel_number="CR14", organization=org)
+          equipment = Equipment.objects.create(name="Synthetic equipment", organization=org, department=dep)
+          snap = {
+              "employees": [{"object_id": employee.pk, "organization_at_id": org.pk, "department_at_id": dep.pk}, {"object_id": 0}],
+              "equipment": [{"object_id": equipment.pk, "organization_at_id": org.pk, "department_at_id": dep.pk}],
+          }
+          entries = [SimpleNamespace(changes={"card_context_v2": {"before": None, "after": snap}}), SimpleNamespace(changes={"card_context_v2": {"before": snap, "after": None}})] * 250
+          scopes = ({}, {"employees": Employee}, {"employees": Employee, "equipment": Equipment})
+          samples = []
+          def run(fn):
+              start_wall, start_cpu = perf_counter_ns(), process_time_ns()
+              with CaptureQueriesContext(connection) as captured:
+                  outputs = [fn(entries, scope) for scope in scopes]
+              wall, cpu = perf_counter_ns() - start_wall, process_time_ns() - start_cpu
+              sql = [q["sql"] for q in captured.captured_queries]
+              digest = hashlib.sha256(json.dumps(outputs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+              return {"wall_ns": wall, "cpu_ns": cpu, "queries": len(sql), "sql_bytes": sum(len(q.encode()) for q in sql), "sha256": digest}, sql
+          for _ in range(3):
+              run(baseline)
+              run(candidate)
+          for round_id in range(30):
+              values = {}
+              order = (("baseline", baseline), ("candidate", candidate))
+              if round_id % 2:
+                  order = order[::-1]
+              for name, fn in order:
+                  values[name], sql = run(fn)
+                  if name == order[0][0]:
+                      first_sql = sql
+                  else:
+                      assert first_sql == sql
+              assert values["baseline"]["sha256"] == values["candidate"]["sha256"]
+              assert values["baseline"]["queries"] == values["candidate"]["queries"] == 7
+              samples.append(values)
+              print(json.dumps({"round": round_id + 1, **values}, sort_keys=True))
+          print(json.dumps({"median": {name: {metric: statistics.median(row[name][metric] for row in samples) for metric in ("wall_ns", "cpu_ns", "queries", "sql_bytes")} for name in ("baseline", "candidate")}}, sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cr-r014-pairs
+          path: ${{ runner.temp }}/cr-r014
+          if-no-files-found: error

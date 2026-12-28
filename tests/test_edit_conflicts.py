@@ -448,3 +448,35 @@ class HistoryBatch(TestCase):
                 self.assertIn(str(equipment), line)
             else:
                 self.assertNotIn(str(equipment), line)
+
+    def test_address_history_skips_false_ids_and_restricted_affiliations(self):
+        user = actor("history-false-ids", "view_employee")
+        user.get_all_permissions()
+        row = SimpleNamespace(
+            changes={
+                "card_context_v2": {
+                    "before": {
+                        "employees": [
+                            {
+                                "object_id": 0,
+                                "organization_at_id": 0,
+                                "department_at_id": None,
+                            }
+                        ],
+                        "equipment": [
+                            {
+                                "object_id": 100,
+                                "organization_at_id": 200,
+                                "department_at_id": 300,
+                            }
+                        ],
+                    },
+                    "after": None,
+                }
+            }
+        )
+        with self.assertNumQueries(0):
+            change_lines([row], user=user)
+        self.assertEqual(
+            row.change_lines, ["Предметный контекст: Недоступное значение → —"]
+        )
