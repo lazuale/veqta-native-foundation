@@ -130,6 +130,26 @@ def main():
     assert all(row["roles"] for row in processes), "Every process must reference at least one role"
     unknown_roles = sorted({role for row in processes for role in row["roles"]} - role_ids)
     assert not unknown_roles, f"Process registry references undefined role profiles: {unknown_roles}"
+    required_permissions = {
+        "WORK-01": {"activity.add_work", "activity.change_work", "activity.view_work"},
+        "DOC-01": {"documents.add_document", "documents.change_document", "documents.view_document"},
+        "CTRL-01": {"activity.read_control"},
+        "PPE-01": {
+            "workwear.add_workwearrequest",
+            "workwear.change_workwearrequest",
+            "workwear.view_workwearrequest",
+        },
+        "ADMIN-01": {"catalogs.view_employee"},
+    }
+    role_by_id = {row["id"]: row for row in roles}
+    for process in processes:
+        required = required_permissions.get(process["id"], set())
+        for role_id in process["roles"]:
+            actual = set(role_by_id[role_id]["effective_permissions"] or [])
+            assert required <= actual, (
+                f"Role {role_id} lacks permissions for {process['id']}: "
+                f"{sorted(required - actual)}"
+            )
     anonymous = next((row for row in roles if row["id"] == "anonymous"), None)
     assert anonymous is not None and anonymous["fixture"] is None, "Anonymous profile must not require a user fixture"
     assert sum(row["fixture_found"] is True for row in roles) == 4, "Expected four authenticated synthetic role fixtures"
