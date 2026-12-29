@@ -127,6 +127,16 @@ class TypedCardWrites(TransactionTestCase):
             data.update(priority="normal", card_action="correct")
         return data
 
+    def typed_ids(self, owner):
+        result = []
+        for name in ("subjects", "employee_links", "equipment_links"):
+            manager = getattr(owner, name)
+            result.append(sorted(manager.values_list("pk", flat=True)))
+            if name != "subjects":
+                mapping_ids = set(manager.values_list("subject_links__pk", flat=True))
+                result.append(sorted(mapping_ids - {None}))
+        return result
+
     def test_competing_typed_edits_preserve_winner_and_history(self):
         for document, replace, route_name in (
             (False, replace_criteria, "work_edit"),
@@ -151,7 +161,7 @@ class TypedCardWrites(TransactionTestCase):
                 ]
                 barrier = Barrier(2)
 
-                def submit(client, post):
+                def submit(client, post, *, barrier=barrier, url=url):
                     close_old_connections()
                     try:
                         barrier.wait(timeout=15)
@@ -172,14 +182,13 @@ class TypedCardWrites(TransactionTestCase):
                     {"before": before, "after": payloads[winner]},
                 )
                 # Another stale submission must not alter typed rows or history.
-                ids = list(owner.employee_links.values_list("pk", flat=True))
+                ids = self.typed_ids(owner)
+                history = list(owner.entries.values().order_by("pk"))
                 self.assertEqual(
                     clients[loser].post(url, posts[loser]).status_code, 409
                 )
-                self.assertEqual(
-                    list(owner.employee_links.values_list("pk", flat=True)), ids
-                )
-                self.assertEqual(owner.entries.count(), 1)
+                self.assertEqual(self.typed_ids(owner), ids)
+                self.assertEqual(list(owner.entries.values().order_by("pk")), history)
                 posts[loser]["edit_token"] = fresh_edit_token(clients[loser], url)
                 self.assertEqual(
                     clients[loser].post(url, posts[loser]).status_code, 302
@@ -187,6 +196,10 @@ class TypedCardWrites(TransactionTestCase):
                 owner.refresh_from_db()
                 self.assertEqual(snapshot(owner, document=document), payloads[loser])
                 self.assertEqual(owner.entries.count(), 2)
+                self.assertEqual(
+                    owner.entries.order_by("pk").last().changes["card_context_v2"],
+                    {"before": payloads[winner], "after": payloads[loser]},
+                )
 
     def test_writer_waits_for_owner_and_validates_current_classification(self):
         for document, replace in (
@@ -209,7 +222,9 @@ class TypedCardWrites(TransactionTestCase):
                 self.assertEqual(owner.direction, self.direction)
                 started = Queue()
 
-                def submit():
+                def submit(
+                    started=started, replace=replace, owner=owner, invalid=invalid
+                ):
                     close_old_connections()
                     try:
                         with connection.cursor() as cursor:
@@ -293,27 +308,19 @@ class TypedCardWrites(TransactionTestCase):
                 replace(owner, before)
                 changed = self.payload(self.people[1], document)
                 changed["systems"] = "mstroi"
-                managers = (owner.subjects, owner.employee_links, owner.equipment_links)
-
-                def ids():
-                    return [
-                        list(manager.values_list("pk", flat=True))
-                        for manager in managers
-                    ]
-
-                old_ids = ids()
+                old_ids = self.typed_ids(owner)
 
                 def fail_second(*args, **kwargs):
                     if args[4] == "equipment":
                         raise RuntimeError("Synthetic late failure")
                     return create_addresses(*args, **kwargs)
 
-                with patch(f"{module}.create_addresses", side_effect=fail_second):
-                    with self.assertRaisesMessage(
-                        RuntimeError, "Synthetic late failure"
-                    ):
-                        replace(owner, changed)
+                with (
+                    patch(f"{module}.create_addresses", side_effect=fail_second),
+                    self.assertRaisesMessage(RuntimeError, "Synthetic late failure"),
+                ):
+                    replace(owner, changed)
                 owner.refresh_from_db()
                 self.assertEqual(snapshot(owner, document=document), before)
-                self.assertEqual(ids(), old_ids)
+                self.assertEqual(self.typed_ids(owner), old_ids)
                 self.assertFalse(owner.entries.exists())
