@@ -39,7 +39,6 @@ jobs:
       DB_USER: veqta_dev_migrator
       DB_PASSWORD: nf-ci-ephemeral-migrator
       PGOPTIONS: "-c lock_timeout=5000 -c statement_timeout=15000"
-      CR037_EVIDENCE: ${{ runner.temp }}/cr037
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -48,6 +47,8 @@ jobs:
       - name: Scope and base guard
         run: |
           set -euo pipefail
+          export CR037_EVIDENCE="$RUNNER_TEMP/cr037"
+          echo "CR037_EVIDENCE=$CR037_EVIDENCE" >> "$GITHUB_ENV"
           mkdir -p "$CR037_EVIDENCE"
           git rev-parse HEAD | tee "$CR037_EVIDENCE/HEAD"
           git merge-base --is-ancestor 7173ec774708978742a62d85346203e3f543674d HEAD
@@ -83,6 +84,7 @@ jobs:
       - name: Evidence hashes
         if: always()
         run: |
+          export CR037_EVIDENCE="$RUNNER_TEMP/cr037"
           mkdir -p "$CR037_EVIDENCE"
           cd "$CR037_EVIDENCE"
           find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
