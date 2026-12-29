@@ -199,7 +199,9 @@ class CatalogTests(TestCase):
             department=manual_department, organization=manual_organization
         )
         self.accept()
-        self.assertIsNone(Employee.objects.get(employee_guid=self.person2).department_id)
+        self.assertIsNone(
+            Employee.objects.get(employee_guid=self.person2).department_id
+        )
         self.assertIsNone(Department.objects.get(external_id=self.root).parent_id)
         equipment = Equipment.objects.get(external_id=self.machine2)
         self.assertIsNone(equipment.organization_id)
