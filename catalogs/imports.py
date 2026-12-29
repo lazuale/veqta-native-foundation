@@ -282,7 +282,7 @@ def plan(model, source, key_field, *, name_field="name"):
         for key, obj in linked.items()
         if obj.last_seen_import_id is not None and key not in source
     }
-    return targets, absent
+    return targets, absent, records
 
 
 RELATIONS = {
@@ -472,15 +472,30 @@ def confirmation_digest(package, source_date, report):
 
 
 def write(model, targets, source, batch, fields):
-    new, existing = [], []
+    new, changed, unchanged = [], [], []
     for identifier, obj in targets.items():
         attrs = source[identifier]
+        # Compare physical FK values, not external GUIDs: a manual reference
+        # without a GUID is different from an empty reference.
+        if obj.pk is not None and not any(
+            getattr(obj, name + "_id")
+            != (attrs[name].pk if attrs[name] is not None else None)
+            if name in RELATIONS
+            else getattr(obj, name) != attrs[name]
+            for name in fields
+        ):
+            unchanged.append(obj.pk)
+            continue
         for name in fields:
             setattr(obj, name, attrs[name])
         obj.last_seen_import = batch
-        (existing if obj.pk else new).append(obj)
+        (changed if obj.pk else new).append(obj)
     model.objects.bulk_create(new, batch_size=500)
-    model.objects.bulk_update(existing, [*fields, "last_seen_import"], batch_size=500)
+    model.objects.bulk_update(changed, [*fields, "last_seen_import"], batch_size=500)
+    for offset in range(0, len(unchanged), 500):
+        model.objects.filter(pk__in=unchanged[offset : offset + 500]).update(
+            last_seen_import=batch
+        )
 
 
 @transaction.atomic
@@ -496,6 +511,7 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
     package = {**package, "departments": departments}
     report = {"projection": package["projection"], "details": {}}
     sources, absent = {}, {}
+    employee_records = []
     specs = (
         ("organizations", Organization, "external_id", "name"),
         ("positions", Position, "external_id", "name"),
@@ -506,11 +522,15 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
     # Employee: ключ организации + табельный — дополнительный конфликтный ключ.
     # Сопоставление вручную производится присвоением проверенного GUID в Admin.
     for name, model, key, label in specs:
-        sources[name], absent[name] = plan(model, package[name], key, name_field=label)
+        sources[name], absent[name], records = plan(
+            model, package[name], key, name_field=label
+        )
+        if model is Employee:
+            employee_records = records
     organizations = sources["organizations"]
     existing_keys = {
         (obj.organization_id, normalized(obj.personnel_number)): obj
-        for obj in Employee.objects.all()
+        for obj in employee_records
     }
     for identifier, row in package["employees"].items():
         obj = sources["employees"][identifier]
@@ -570,11 +590,13 @@ def accept(package, source_date, *, apply=False, actor=None, expected=None):
         batch,
         ["name", "code", "is_active"],
     )
+    parent_updates = []
     for identifier, obj in departments.items():
-        obj.parent = departments.get(package["departments"][identifier]["parent"])
-    Department.objects.bulk_update(
-        list(departments.values()), ["parent"], batch_size=500
-    )
+        parent = departments.get(package["departments"][identifier]["parent"])
+        if obj.parent_id != (parent.pk if parent is not None else None):
+            obj.parent = parent
+            parent_updates.append(obj)
+    Department.objects.bulk_update(parent_updates, ["parent"], batch_size=500)
     for name, model in (("employees", Employee), ("equipment", Equipment)):
         values = {}
         for identifier, source in package[name].items():
