@@ -184,3 +184,51 @@ class SharedCatalogSearchTests(TestCase):
         self.assertEqual(
             self.client.get(url + "employees/", {"q": "AV01"}).status_code, 200
         )
+
+    def test_multitoken_union_preserves_rank_multiplicity_and_literals(self):
+        rows = Employee.objects.bulk_create(
+            [
+                Employee(organization=self.org, full_name=name, personnel_number=number)
+                for name, number in (
+                    ("Посторонний", "Иванов А Д"),
+                    ("Иванов А Д", "CR110-1"),
+                    ("Иванов А Д", "CR110-2"),
+                    ("Иванов Александр Дмитриевич", "CR110-3"),
+                    ("Дмитриевич Иванов Александр", "CR110-4"),
+                    ("Посторонний", "XX Иванов А Д YY"),
+                    ("Иванов Алексей", "CR110-6"),
+                    ("Иванов", "CR110-7"),
+                    ("Ив Иванов", "CR110-8"),
+                    ("Альфа Бета Гамма Дельта", "CR110-9"),
+                    ("Дельта Гамма Бета Альфа", "CR110-10"),
+                    ("A%_ B| C*", "CR110-11"),
+                    ("AXX BY CZ", "CR110-12"),
+                )
+            ]
+        )
+        qs = Employee.objects.filter(pk__in=[row.pk for row in rows])
+        self.assertEqual(
+            list(search_employees(qs, "Иванов А Д")),
+            rows[:6],
+        )
+        sql, _ = search_employees(qs, "Иванов А Д").query.sql_with_params()
+        self.assertEqual(sql.count(" ~ "), 3)
+        self.assertEqual(list(search_employees(qs, "Ив Ив")), [rows[8]])
+        self.assertEqual(
+            list(search_employees(qs, "Альфа Бета Гамма Дельта")), [rows[9]]
+        )
+        self.assertEqual(
+            list(search_employees(qs, "Дельта Гамма Бета Альфа")), [rows[10]]
+        )
+        self.assertEqual(list(search_employees(qs, "A%_ B| C*")), [rows[11]])
+
+    def test_long_normalized_admin_input_preserves_search(self):
+        name = "А" * 100 + " " + "Б" * 100 + " В"
+        person = Employee.objects.create(
+            organization=self.org, full_name=name, personnel_number="CR110-long"
+        )
+        qs = Employee.objects.filter(pk=person.pk)
+        self.assertEqual(list(search_employees(qs, name)), [person])
+        sql, _ = search_employees(qs, name).query.sql_with_params()
+        self.assertEqual(sql.count(" ~ "), 13)
+        self.assertEqual(list(search_employees(qs, "В " + name[:-2])), [person])
