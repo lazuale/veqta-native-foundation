@@ -44,9 +44,13 @@ def search_employees(qs, query):
     else:
         # Preserve multi-token lookup in any order (up to standard three-part FIO).
         orders = permutations(tokens) if len(tokens) <= 3 else [tokens]
+        patterns = [name_pattern(order) for order in orders]
+        # Keep the existing separate regexes for unbounded Admin inputs.
+        if len(term) <= 200:
+            patterns = ["|".join(patterns)]
         match = Q()
-        for order in orders:
-            match |= Q(lookup_name__regex=name_pattern(order))
+        for pattern in patterns:
+            match |= Q(lookup_name__regex=pattern)
         ordered = Q(lookup_name__regex=r"^\s*" + r"\S*\s+".join(map(re.escape, tokens)))
         ranks = [When(ordered, then=Value(2))]
     number_match = Q(personnel_number__icontains=number)
