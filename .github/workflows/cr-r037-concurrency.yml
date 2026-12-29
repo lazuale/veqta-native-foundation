@@ -1,0 +1,94 @@
+name: CR-R03.7 Concurrency Integrity
+on:
+  push:
+    branches: ["cr-r03-7/concurrency-verification"]
+permissions:
+  contents: read
+concurrency:
+  group: cr037-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  isolated:
+    strategy:
+      fail-fast: false
+      matrix:
+        probe: [G01, G02_links, G02_revision, G02_split, G04, G05, G06, G08, G09]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: nf-ci-ephemeral-admin
+          POSTGRES_DB: veqta_dev
+        ports:
+          - 127.0.0.1:55440:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d veqta_dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      VEQTA_NF_ENV: isolated
+      VEQTA_NF_MODE: migration
+      DJANGO_SECRET_KEY: nf-ci-ephemeral-synthetic-key-not-for-any-other-environment-0123456789
+      DB_HOST: 127.0.0.1
+      DB_PORT: "55440"
+      DB_NAME: veqta_dev
+      DB_USER: veqta_dev_migrator
+      DB_PASSWORD: nf-ci-ephemeral-migrator
+      PGOPTIONS: "-c lock_timeout=5000 -c statement_timeout=15000"
+      CR037_EVIDENCE: ${{ runner.temp }}/cr037
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scope and base guard
+        run: |
+          set -euo pipefail
+          mkdir -p "$CR037_EVIDENCE"
+          git rev-parse HEAD | tee "$CR037_EVIDENCE/HEAD"
+          git merge-base --is-ancestor 7173ec774708978742a62d85346203e3f543674d HEAD
+          git diff --name-status 7173ec774708978742a62d85346203e3f543674d HEAD | tee "$CR037_EVIDENCE/changed-files.txt"
+          git diff --name-only 7173ec774708978742a62d85346203e3f543674d HEAD | awk '!/^\.github\/(cr037\/|workflows\/cr-r037-concurrency\.yml$)/ {print; bad=1} END {exit bad}'
+      - name: Pinned Python and Django
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends python3.14 python3.14-venv
+          test "$(python3.14 -c 'import platform; print(platform.python_version())')" = "$(cat .python-version)"
+          python3.14 -m venv "$RUNNER_TEMP/nf-python"
+          "$RUNNER_TEMP/nf-python/bin/python" -m pip install --require-hashes -r requirements.lock
+          echo "$RUNNER_TEMP/nf-python/bin" >> "$GITHUB_PATH"
+      - name: Dedicated role, PostgreSQL version and environment
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+          CREATE ROLE veqta_dev_migrator LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-migrator';
+          ALTER DATABASE veqta_dev OWNER TO veqta_dev_migrator;
+          SQL
+          test "$(docker exec "$PG_CONTAINER" psql -XAt -U postgres -d veqta_dev -c 'SHOW server_version_num')" = 190000
+          docker exec "$PG_CONTAINER" psql -X -U postgres -d veqta_dev -c "SELECT version(), current_database(), current_setting('transaction_isolation');" | tee "$CR037_EVIDENCE/postgresql.txt"
+          python --version | tee "$CR037_EVIDENCE/python.txt"
+          python -m django --version | tee "$CR037_EVIDENCE/django.txt"
+      - name: Run only residual scenario
+        env:
+          PROBE: ${{ matrix.probe }}
+        run: |
+          set -eo pipefail
+          export PYTHONPATH="$PWD/.github/cr037:$PWD"
+          timeout 32m python manage.py test "cr037_probe.Probe.test_$PROBE" --noinput --verbosity 2 2>&1 | tee "$CR037_EVIDENCE/test.log"
+      - name: Evidence hashes
+        if: always()
+        run: |
+          mkdir -p "$CR037_EVIDENCE"
+          cd "$CR037_EVIDENCE"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cr037-${{ matrix.probe }}
+          path: ${{ runner.temp }}/cr037
+          if-no-files-found: error
