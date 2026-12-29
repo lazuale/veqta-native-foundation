@@ -12,7 +12,9 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -89,6 +91,145 @@ class CatalogTests(TestCase):
             expected=imports.confirmation_digest(package, self.today, preview),
             **kwargs,
         )
+
+    def test_employee_plan_reuses_single_loaded_record_set(self):
+        self.accept()
+        package = imports.parse_files(self.files())
+        with CaptureQueriesContext(connection) as captured:
+            imports.accept(package, self.today)
+        employee_selects = [
+            query["sql"]
+            for query in captured.captured_queries
+            if query["sql"].lstrip().upper().startswith("SELECT")
+            and "catalogs_employee" in query["sql"]
+        ]
+        self.assertEqual(len(employee_selects), 1)
+
+    def test_unchanged_import_updates_only_import_marker(self):
+        self.accept()
+        package = imports.parse_files(self.files())
+        with CaptureQueriesContext(connection) as captured:
+            self.apply_package(package)
+        employee_updates = [
+            query["sql"]
+            for query in captured.captured_queries
+            if query["sql"].lstrip().upper().startswith("UPDATE")
+            and "catalogs_employee" in query["sql"]
+        ]
+        self.assertEqual(len(employee_updates), 1)
+        self.assertIn("last_seen_import_id", employee_updates[0])
+        self.assertNotIn("full_name", employee_updates[0])
+        self.assertNotIn("personnel_number", employee_updates[0])
+        self.assertEqual(Employee.objects.count(), 2)
+        self.assertEqual(CatalogImport.objects.count(), 2)
+
+    def test_changed_employee_is_updated_selectively(self):
+        self.accept()
+        files = self.files()
+        files["Employees.csv"] = files["Employees.csv"].replace(
+            "Тестовый сотрудник".encode(), "Новое ФИО".encode()
+        )
+        package = imports.parse_files(files)
+        with CaptureQueriesContext(connection) as captured:
+            self.apply_package(package)
+        employee_updates = [
+            query["sql"]
+            for query in captured.captured_queries
+            if query["sql"].lstrip().upper().startswith("UPDATE")
+            and "catalogs_employee" in query["sql"]
+        ]
+        self.assertEqual(len(employee_updates), 2)
+        self.assertTrue(any("full_name" in sql for sql in employee_updates))
+        self.assertTrue(any("last_seen_import_id" in sql for sql in employee_updates))
+        employee = Employee.objects.get(employee_guid=self.person)
+        self.assertEqual(employee.full_name, "Новое ФИО")
+        self.assertEqual(employee.personnel_number, "001")
+
+    def test_unchanged_department_parent_is_not_updated(self):
+        self.accept()
+        package = imports.parse_files(self.files())
+        with CaptureQueriesContext(connection) as captured:
+            self.apply_package(package)
+        department_updates = [
+            query["sql"]
+            for query in captured.captured_queries
+            if query["sql"].lstrip().upper().startswith("UPDATE")
+            and "catalogs_department" in query["sql"]
+        ]
+        self.assertTrue(department_updates)
+        self.assertTrue(all("parent_id" not in sql for sql in department_updates))
+
+    def test_changed_department_parent_is_updated(self):
+        self.accept()
+        new_root = uuid4()
+        files = self.files()
+        old_root = f"{self.root};01;Корень;NULL;NULL;NULL".encode()
+        new_roots = old_root + f"\n{new_root};03;Новый корень;NULL;NULL;NULL".encode()
+        files["Units.csv"] = files["Units.csv"].replace(old_root, new_roots)
+        old_parent = f"{self.unit};02;Участок;{self.root};".encode()
+        new_parent = f"{self.unit};02;Участок;{new_root};".encode()
+        files["Units.csv"] = files["Units.csv"].replace(old_parent, new_parent)
+        package = imports.parse_files(files)
+        self.apply_package(package)
+        unit = Department.objects.get(external_id=self.unit)
+        self.assertEqual(unit.parent.external_id, new_root)
+
+    def test_changed_department_parent_can_be_cleared(self):
+        self.accept()
+        files = self.files()
+        old_parent = f"{self.unit};02;Участок;{self.root};".encode()
+        new_parent = f"{self.unit};02;Участок;NULL;".encode()
+        files["Units.csv"] = files["Units.csv"].replace(old_parent, new_parent)
+        package = imports.parse_files(files)
+        self.apply_package(package)
+        unit = Department.objects.get(external_id=self.unit)
+        self.assertIsNone(unit.parent_id)
+
+    def test_manual_nullable_relations_are_cleared_on_import(self):
+        self.accept()
+        manual_department = Department.objects.create(name="Ручное подразделение")
+        manual_organization = Organization.objects.create(name="Ручная организация")
+        Employee.objects.filter(employee_guid=self.person2).update(
+            department=manual_department
+        )
+        Department.objects.filter(external_id=self.root).update(
+            parent=manual_department
+        )
+        Equipment.objects.filter(external_id=self.machine2).update(
+            department=manual_department, organization=manual_organization
+        )
+        self.accept()
+        self.assertIsNone(Employee.objects.get(employee_guid=self.person2).department_id)
+        self.assertIsNone(Department.objects.get(external_id=self.root).parent_id)
+        equipment = Equipment.objects.get(external_id=self.machine2)
+        self.assertIsNone(equipment.organization_id)
+        self.assertIsNone(equipment.department_id)
+        self.assertEqual(
+            equipment.last_seen_import_id, CatalogImport.objects.first().pk
+        )
+        self.assertTrue(Department.objects.filter(pk=manual_department.pk).exists())
+        self.assertTrue(Organization.objects.filter(pk=manual_organization.pk).exists())
+
+    def test_unrelated_duplicate_personnel_number_does_not_block_import(self):
+        self.accept()
+        employee = Employee.objects.get(employee_guid=self.person)
+        other_org = Organization.objects.create(
+            name="Другая организация", external_id=uuid4()
+        )
+        for name, number in (
+            ("Дубликат один", "777"),
+            ("Дубликат два", " 777 "),
+        ):
+            Employee.objects.create(
+                organization=other_org,
+                full_name=name,
+                personnel_number=number,
+                employee_guid=None,
+                position=employee.position,
+                department=None,
+            )
+        report = self.accept(apply=False)
+        self.assertEqual(report["employees"]["unchanged"], 2)
 
     def test_preview_apply_and_absence(self):
         files = self.files()

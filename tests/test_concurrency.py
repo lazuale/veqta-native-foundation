@@ -1,10 +1,12 @@
 """Конкурентные проверки PostgreSQL в одноразовом контуре CI."""
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
-from django.db import close_old_connections, connections
+from django.core.exceptions import ValidationError
+from django.db import close_old_connections, connection, connections, transaction
 from django.test import Client, TransactionTestCase
 from django.utils import timezone
 
@@ -16,7 +18,8 @@ from activity.models import (
     WorkKind,
     WorkStatus,
 )
-from catalogs.models import Direction, OperationKind
+from catalogs import imports
+from catalogs.models import CatalogImport, Direction, Employee, OperationKind
 
 from .test_workflows import REGULAR, actor, route
 
@@ -131,3 +134,88 @@ class ConcurrentTransitions(TransactionTestCase):
                 (WorkStatus.OPEN, RequestStatus.PENDING),
             ],
         )
+
+
+class ConcurrentCatalogImports(TransactionTestCase):
+    """Проверяем одноразовое применение подтверждения на PostgreSQL."""
+
+    def setUp(self):
+        self.today = timezone.localdate()
+        organization, position, root, department, employee, equipment = (
+            uuid4() for _ in range(6)
+        )
+        files = {
+            "Positions.csv": (f"extId;name\n{position};Водитель\n".encode()),
+            "Units.csv": (
+                "extId;code;name;parentExtId;orgExtId;orgName\n"
+                f"{root};01;Корень;NULL;NULL;NULL\n"
+                f"{department};02;Участок;{root};{organization};Организация\n"
+            ).encode(),
+            "Employees.csv": (
+                "extId;tabNumber;name;schedule;positionExtId;unitExtId;orgExtId;orgName\n"
+                f"{employee};001;Сотрудник;Вахта;{position};{department};{organization};Организация\n"
+            ).encode(),
+            "Equipment.csv": (
+                "extId;name;type;govNumber;invNumber;unitExtId;orgExtId;orgName\n"
+                f"{equipment};Машина;Самосвал;А001;42;NULL;NULL;NULL\n"
+            ).encode(),
+        }
+        self.package = imports.parse_files(files)
+        report = imports.accept(self.package, self.today)
+        self.expected = imports.confirmation_digest(self.package, self.today, report)
+
+    def test_same_confirmation_is_applied_only_once(self):
+        barrier = Barrier(2)
+
+        def apply():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=15)
+                imports.accept(
+                    self.package,
+                    self.today,
+                    apply=True,
+                    expected=self.expected,
+                )
+                return "applied"
+            except ValidationError:
+                return "rejected"
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: apply(), range(2)))
+
+        self.assertCountEqual(results, ["applied", "rejected"])
+        self.assertEqual(CatalogImport.objects.count(), 1)
+        self.assertEqual(Employee.objects.count(), 1)
+
+    def test_catalog_advisory_lock_serializes_writers(self):
+        lock_acquired = Event()
+        release_lock = Event()
+
+        def first_writer():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    imports.lock_catalogs()
+                    lock_acquired.set()
+                    if not release_lock.wait(timeout=15):
+                        raise TimeoutError("Не освобождена тестовая блокировка.")
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            first = executor.submit(first_writer)
+            try:
+                self.assertTrue(lock_acquired.wait(timeout=15))
+                with transaction.atomic(), connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [2026122204])
+                    self.assertFalse(cursor.fetchone()[0])
+            finally:
+                release_lock.set()
+            first.result(timeout=15)
+
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [2026122204])
+            self.assertTrue(cursor.fetchone()[0])

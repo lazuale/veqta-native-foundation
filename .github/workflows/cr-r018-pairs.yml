@@ -1,0 +1,290 @@
+name: CR-R01.8 paired catalog benchmark
+on:
+  push:
+    branches: ["cr-r01-8/catalog-import-integration"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cr-r018-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  paired-benchmark:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    services:
+      baseline_db:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: cr-r01-ephemeral-admin
+          POSTGRES_DB: veqta_dev
+        ports:
+          - 127.0.0.1:55440:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d veqta_dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+      candidate_db:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: cr-r01-ephemeral-admin
+          POSTGRES_DB: veqta_dev
+        ports:
+          - 127.0.0.1:55441:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d veqta_dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      VEQTA_NF_ENV: isolated
+      VEQTA_NF_MODE: migration
+      DJANGO_SECRET_KEY: cr-r01-ephemeral-synthetic-key-not-for-any-other-environment-0123456789
+      DB_HOST: 127.0.0.1
+      DB_PORT: "55440"
+      DB_NAME: veqta_dev
+      DB_USER: veqta_dev_migrator
+      DB_PASSWORD: nf-ci-ephemeral-migrator
+      CR_R01_SOURCE_DATE: "2026-12-28"
+    steps:
+      - name: Evidence directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/cr-r01-evidence"
+          echo "EVIDENCE=$RUNNER_TEMP/cr-r01-evidence" >> "$GITHUB_ENV"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Checkout exact baseline
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 95edc2d2f774c8106409df7bb4bb3ea518b925f8
+          path: .cr-r01-baseline
+          persist-credentials: false
+      - name: Checkout exact candidate implementation
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          path: .cr-r01-candidate
+          persist-credentials: false
+      - name: Runtime fingerprint
+        run: |
+          set -euo pipefail
+          {
+            date -u +%FT%TZ
+            uname -a
+            lscpu
+            free -h
+            python3 --version || true
+            cat /etc/os-release
+            docker exec "${{ job.services.baseline_db.id }}" psql -XAt -U postgres -d veqta_dev -c 'SELECT version()'
+            docker exec "${{ job.services.candidate_db.id }}" psql -XAt -U postgres -d veqta_dev -c 'SELECT version()'
+            git rev-parse HEAD
+            git -C .cr-r01-baseline rev-parse HEAD
+            git -C .cr-r01-candidate rev-parse HEAD
+          } > "$EVIDENCE/runner.txt"
+          test "$(git -C .cr-r01-baseline rev-parse HEAD)" = 95edc2d2f774c8106409df7bb4bb3ea518b925f8
+          test "$(git -C .cr-r01-candidate rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install pinned Python and dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends python3.14 python3.14-venv
+          test "$(python3.14 -c 'import platform; print(platform.python_version())')" = "$(cat .python-version)"
+          python3.14 -m venv "$RUNNER_TEMP/cr-r01-python"
+          echo "$RUNNER_TEMP/cr-r01-python/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/cr-r01-python/bin/python" -m pip install --require-hashes -r requirements.lock
+          "$RUNNER_TEMP/cr-r01-python/bin/python" -m pip check
+      - name: Create isolated paired databases
+        env:
+          BASELINE_CONTAINER: ${{ job.services.baseline_db.id }}
+          CANDIDATE_CONTAINER: ${{ job.services.candidate_db.id }}
+        run: |
+          set -euo pipefail
+          for container in "$BASELINE_CONTAINER" "$CANDIDATE_CONTAINER"; do
+            docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_dev <<'SQL'
+          CREATE ROLE veqta_dev_migrator LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-migrator';
+          CREATE ROLE veqta_dev_runtime LOGIN NOCREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-runtime';
+          ALTER DATABASE veqta_dev OWNER TO veqta_dev_migrator;
+          SQL
+          done
+          for port in 55440 55441; do
+            DB_PORT="$port" python - <<'PY'
+          import os
+          import psycopg
+          with psycopg.connect(host=os.environ["DB_HOST"], port=os.environ["DB_PORT"],
+                               dbname=os.environ["DB_NAME"], user=os.environ["DB_USER"],
+                               password=os.environ["DB_PASSWORD"]) as conn:
+              row = conn.execute("SELECT current_database(), current_user, rolsuper, rolcreatedb FROM pg_roles WHERE rolname=current_user").fetchone()
+              assert row == ("veqta_dev", "veqta_dev_migrator", False, True), row
+              print(row)
+          PY
+          done
+      - name: Migrate baseline and candidate on the same PostgreSQL 19 runner
+        run: |
+          set -euo pipefail
+          (cd .cr-r01-baseline && DB_PORT=55440 python manage.py migrate --noinput)
+          (cd .cr-r01-candidate && DB_PORT=55441 python manage.py migrate --noinput)
+          (cd .cr-r01-baseline && DB_PORT=55440 python manage.py check)
+          (cd .cr-r01-candidate && DB_PORT=55441 python manage.py check)
+      - name: Prepare identical synthetic catalog states
+        run: |
+          set -euo pipefail
+          for variant in baseline candidate; do
+            if [ "$variant" = baseline ]; then
+              directory="$GITHUB_WORKSPACE/.cr-r01-baseline"
+              port=55440
+              revision=95edc2d2f774c8106409df7bb4bb3ea518b925f8
+            else
+              directory="$GITHUB_WORKSPACE/.cr-r01-candidate"
+              port=55441
+              revision="$GITHUB_SHA"
+            fi
+            (cd "$directory" && DB_PORT="$port" CR_R01_ACTION=prepare CR_R01_VARIANT="$variant" CR_R01_REVISION="$revision" python manage.py shell < "$GITHUB_WORKSPACE/.github/cr018_probe.py") | tee -a "$EVIDENCE/prepare.jsonl"
+            if [ "$variant" = baseline ]; then container="${{ job.services.baseline_db.id }}"; else container="${{ job.services.candidate_db.id }}"; fi
+            docker exec "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_dev -c 'ANALYZE'
+          done
+      - name: Warm up both variants (excluded from measurements)
+        run: |
+          set -euo pipefail
+          for variant in baseline candidate; do
+            if [ "$variant" = baseline ]; then directory="$GITHUB_WORKSPACE/.cr-r01-baseline"; port=55440; revision=95edc2d2f774c8106409df7bb4bb3ea518b925f8; else directory="$GITHUB_WORKSPACE/.cr-r01-candidate"; port=55441; revision="$GITHUB_SHA"; fi
+            (cd "$directory" && DB_PORT="$port" CR_R01_ACTION=measure CR_R01_VARIANT="$variant" CR_R01_REVISION="$revision" CR_R01_ROUND=0 python manage.py shell < "$GITHUB_WORKSPACE/.github/cr018_probe.py") >> "$EVIDENCE/warmup.jsonl"
+          done
+      - name: 30 alternating paired repetitions
+        run: |
+          set -euo pipefail
+          for round in $(seq 1 30); do
+            if [ $((round % 2)) -eq 1 ]; then order="baseline candidate"; else order="candidate baseline"; fi
+            for variant in $order; do
+              if [ "$variant" = baseline ]; then directory="$GITHUB_WORKSPACE/.cr-r01-baseline"; port=55440; revision=95edc2d2f774c8106409df7bb4bb3ea518b925f8; else directory="$GITHUB_WORKSPACE/.cr-r01-candidate"; port=55441; revision="$GITHUB_SHA"; fi
+              (cd "$directory" && DB_PORT="$port" CR_R01_ACTION=measure CR_R01_VARIANT="$variant" CR_R01_REVISION="$revision" CR_R01_ROUND="$round" python manage.py shell < "$GITHUB_WORKSPACE/.github/cr018_probe.py") >> "$EVIDENCE/pairs.jsonl"
+            done
+          done
+      - name: 10 additional uninstrumented paired repetitions
+        run: |
+          set -euo pipefail
+          for round in $(seq 1 10); do
+            if [ $((round % 2)) -eq 1 ]; then order="candidate baseline"; else order="baseline candidate"; fi
+            for variant in $order; do
+              if [ "$variant" = baseline ]; then directory="$GITHUB_WORKSPACE/.cr-r01-baseline"; port=55440; revision=95edc2d2f774c8106409df7bb4bb3ea518b925f8; else directory="$GITHUB_WORKSPACE/.cr-r01-candidate"; port=55441; revision="$GITHUB_SHA"; fi
+              (cd "$directory" && DB_PORT="$port" CR_R01_ACTION=plain CR_R01_VARIANT="$variant" CR_R01_REVISION="$revision" CR_R01_ROUND="$round" python manage.py shell < "$GITHUB_WORKSPACE/.github/cr018_probe.py") >> "$EVIDENCE/plain.jsonl"
+            done
+          done
+      - name: Mixed and restored states including manual FK without GUID
+        run: |
+          set -euo pipefail
+          for action in mixed manual restore; do
+            for variant in baseline candidate; do
+              if [ "$variant" = baseline ]; then directory="$GITHUB_WORKSPACE/.cr-r01-baseline"; port=55440; revision=95edc2d2f774c8106409df7bb4bb3ea518b925f8; else directory="$GITHUB_WORKSPACE/.cr-r01-candidate"; port=55441; revision="$GITHUB_SHA"; fi
+              (cd "$directory" && DB_PORT="$port" CR_R01_ACTION="$action" CR_R01_VARIANT="$variant" CR_R01_REVISION="$revision" python manage.py shell < "$GITHUB_WORKSPACE/.github/cr018_probe.py") > "$EVIDENCE/$action-$variant.json"
+              (cd "$directory" && DB_PORT="$port" CR_R01_ACTION=verify CR_R01_VARIANT="$variant" CR_R01_REVISION="$revision" python manage.py shell < "$GITHUB_WORKSPACE/.github/cr018_probe.py") > "$EVIDENCE/$action-state-$variant.json"
+            done
+          done
+      - name: Verify equivalent final catalog state
+        run: |
+          set -euo pipefail
+          for variant in baseline candidate; do
+            if [ "$variant" = baseline ]; then directory="$GITHUB_WORKSPACE/.cr-r01-baseline"; port=55440; revision=95edc2d2f774c8106409df7bb4bb3ea518b925f8; else directory="$GITHUB_WORKSPACE/.cr-r01-candidate"; port=55441; revision="$GITHUB_SHA"; fi
+            (cd "$directory" && DB_PORT="$port" CR_R01_ACTION=verify CR_R01_VARIANT="$variant" CR_R01_REVISION="$revision" python manage.py shell < "$GITHUB_WORKSPACE/.github/cr018_probe.py") > "$EVIDENCE/state-$variant.json"
+          done
+      - name: Summarize paired measurements
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee "$EVIDENCE/summary.json"
+          import json, math, os, statistics
+          from pathlib import Path
+          evidence = Path(os.environ["EVIDENCE"])
+
+          def read_json(path):
+              payload = [
+                  line
+                  for line in path.read_text().splitlines()
+                  if line.lstrip().startswith("{")
+              ]
+              assert len(payload) == 1, (path, len(payload))
+              return json.loads(payload[0])
+
+          rows = [
+              json.loads(line)
+              for line in (evidence / "pairs.jsonl").read_text().splitlines()
+              if line.lstrip().startswith("{")
+          ]
+          assert len(rows) == 60, len(rows)
+          revisions = {"baseline":"95edc2d2f774c8106409df7bb4bb3ea518b925f8","candidate":os.environ["GITHUB_SHA"]}
+          for r in rows:
+              assert r["revision"] == revisions[r["variant"]], r
+              assert r["commit_count"] >= 2, r
+          for i in range(1,31):
+              pair = [r for r in rows if r["round"] == i]
+              assert len(pair) == 2 and {r["variant"] for r in pair} == set(revisions)
+              assert pair[0]["report_sha256"] == pair[1]["report_sha256"], i
+          baseline_state = read_json(evidence / "state-baseline.json")
+          candidate_state = read_json(evidence / "state-candidate.json")
+          assert baseline_state["snapshots"] == candidate_state["snapshots"], (baseline_state, candidate_state)
+          for action in ("mixed","manual","restore"):
+              base = read_json(evidence / f"{action}-baseline.json")
+              cand = read_json(evidence / f"{action}-candidate.json")
+              assert base["report_sha256"] == cand["report_sha256"], action
+              assert read_json(evidence / f"{action}-state-baseline.json")["snapshots"] == read_json(evidence / f"{action}-state-candidate.json")["snapshots"], action
+          plain = [json.loads(line) for line in (evidence / "plain.jsonl").read_text().splitlines() if line.startswith("{")]
+          assert len(plain) == 20
+          for i in range(1,11):
+              pair = [r for r in plain if r["round"] == i]
+              assert len(pair) == 2 and {r["variant"] for r in pair} == set(revisions)
+              assert pair[0]["report_sha256"] == pair[1]["report_sha256"]
+              assert all(r["revision"] == revisions[r["variant"]] for r in pair)
+          metrics = ("wall_ms", "cpu_ms", "rss_peak_kib", "sql_count", "sql_bytes")
+          def percentile(values, p):
+              ordered = sorted(values)
+              return ordered[max(0, math.ceil(p * len(ordered)) - 1)]
+          summary = {"baseline_revision":"95edc2d2f774c8106409df7bb4bb3ea518b925f8",
+                     "candidate_revision":os.environ["GITHUB_SHA"],
+                     "runner_repetitions":30, "paired_order":"alternating baseline/candidate",
+                     "results":{}}
+          for metric in metrics:
+              by_variant = {v:[r[metric] for r in rows if r["variant"]==v] for v in ("baseline","candidate")}
+              assert len(by_variant["baseline"]) == len(by_variant["candidate"]) == 30
+              base_med = statistics.median(by_variant["baseline"])
+              cand_med = statistics.median(by_variant["candidate"])
+              summary["results"][metric] = {
+                  "baseline_median":base_med, "candidate_median":cand_med,
+                  "candidate_vs_baseline_pct":round((cand_med/base_med-1)*100,2) if base_med else None,
+                  "baseline_p95":percentile(by_variant["baseline"],0.95),
+                  "candidate_p95":percentile(by_variant["candidate"],0.95),
+                  "baseline_min":min(by_variant["baseline"]), "baseline_max":max(by_variant["baseline"]),
+                  "candidate_min":min(by_variant["candidate"]), "candidate_max":max(by_variant["candidate"])
+              }
+          summary["sql_operations"] = {
+              v:{op:sum(r["sql_operations"][op] for r in rows if r["variant"]==v)//30
+                 for op in ("select","insert","update","delete","other")}
+              for v in ("baseline","candidate")
+          }
+          summary["plain_results"] = {
+              metric: {v: {"median": statistics.median([r[metric] for r in plain if r["variant"] == v]),
+                           "p95": percentile([r[metric] for r in plain if r["variant"] == v], .95)}
+                       for v in revisions}
+              for metric in ("wall_ms", "cpu_ms", "rss_peak_kib")}
+          summary["matched_reports"] = 43
+          summary["matched_snapshots"] = 24
+          print(json.dumps(summary,indent=2,sort_keys=True))
+          PY
+      - name: Evidence checksums
+        if: always()
+        run: |
+          git -C .cr-r01-candidate rev-parse HEAD > "$EVIDENCE/CANDIDATE_REVISION"
+          git -C .cr-r01-baseline rev-parse HEAD > "$EVIDENCE/BASELINE_REVISION"
+          cd "$EVIDENCE"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cr-r018-paired-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/cr-r01-evidence
+          retention-days: 30
+          if-no-files-found: error
