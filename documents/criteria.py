@@ -2,7 +2,6 @@
 
 from django.db import transaction
 
-from catalogs.card_criteria import leaf_code
 from catalogs.card_payload import validate_payload
 from catalogs.card_writes import create_addresses
 
@@ -22,7 +21,7 @@ def replace_criteria(document, payload, *, required=False):
     locked = Document.objects.select_for_update().get(pk=document.pk)
     validate_payload(
         payload,
-        leaf_code(locked.direction, locked.operation_kind),
+        (locked.operation_kind or locked.direction).code,
         document=True,
         required=required,
     )
