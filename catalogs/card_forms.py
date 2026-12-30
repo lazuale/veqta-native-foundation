@@ -142,7 +142,9 @@ def _configure_confirmation_fields(form, old):
     ):
         if old.get(key + "_origin") == Origin.CONTEXT:
             form.fields["card_confirm_" + key] = forms.BooleanField(
-                label=label, required=False
+                label=label,
+                required=False,
+                widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
             )
 
 

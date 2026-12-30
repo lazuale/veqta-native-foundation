@@ -20,6 +20,7 @@ from activity.originals import (
 )
 from activity.queries import work_filters
 from catalogs.card_criteria import ACTIONS, SUBJECT_CODES, validate_criteria
+from catalogs.card_forms import _configure_confirmation_fields
 from catalogs.card_payload import validate_payload
 from catalogs.card_queries import address_match
 from catalogs.card_snapshot import normalize_payload, snapshot
@@ -557,6 +558,47 @@ class P2CriteriaTests(TestCase):
         )
         self.assertFalse(changed.is_valid())
         self.assertIn("доступа", str(changed.errors))
+
+    def test_confirmation_widgets_keep_native_validation_and_bootstrap_class(self):
+        old = {
+            "subjects": [
+                {"code": "ts_hours", "origin": "context"},
+                {"code": "ts_unpaid_leave", "origin": "context"},
+            ],
+            "systems_origin": "context",
+            "discrepancies_origin": "context",
+        }
+        for values in (
+            {},
+            {"card_confirm_subjects": ["ts_hours"], "card_confirm_systems": "on"},
+            {
+                "card_confirm_subjects": ["ts_hours", "ts_unpaid_leave"],
+                "card_confirm_discrepancies": "on",
+            },
+        ):
+            with self.subTest(values=values):
+                form = forms.Form(data=values)
+                _configure_confirmation_fields(form, old)
+                self.assertTrue(form.is_valid(), form.errors)
+                for name in (
+                    "card_confirm_systems",
+                    "card_confirm_discrepancies",
+                ):
+                    self.assertIn(
+                        "form-check-input", form.fields[name].widget.attrs["class"]
+                    )
+                    self.assertIn('class="form-check-input"', str(form[name]))
+                self.assertNotIn("form-check-input", str(form["card_confirm_subjects"]))
+                self.assertEqual(
+                    form.cleaned_data["card_confirm_subjects"],
+                    values.get("card_confirm_subjects", []),
+                )
+                for name in ("card_confirm_systems", "card_confirm_discrepancies"):
+                    self.assertEqual(form.cleaned_data[name], name in values)
+        invalid = forms.Form(data={"card_confirm_subjects": ["not-a-subject"]})
+        _configure_confirmation_fields(invalid, old)
+        self.assertFalse(invalid.is_valid())
+        self.assertIn("card_confirm_subjects", invalid.errors)
 
     def test_document_confirmation_requires_explicit_selected_subject(self):
         user = actor("p2-confirm", *REGULAR, "view_employee")
