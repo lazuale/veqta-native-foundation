@@ -395,21 +395,30 @@ async function main() {
     await page.waitForFunction(() => !document.querySelector("[data-registry-error]") && document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody")?.textContent.includes("CI-000"));
     console.log("PASS F05 registry error recovery, filter disclosure and focus");
 
-    // H04/H06: failures in each registry preserve the last committed URL and rows.
+    // H04/H06: failures and empty responses preserve committed URL, history and rows,
+    // including response-header overrides; a subsequent successful search recovers.
     for (const [url, results] of [["/works/?scope=all", "#work-results"], ["/documents/", "#document-results"]]) {
-      for (const mode of [403, "network"]) {
+      for (const [mode, header] of [[403,"HX-Push-Url"], [409,"HX-Replace-Url"], [503,"HX-Push-Url"], [204,"HX-Replace-Url"], ["network",null]]) {
         await go(url);
         const beforeUrl = page.url();
+        const beforeHistory = await page.evaluate(() => history.length);
         const beforeRows = await page.locator(results + " tbody").innerText();
         const query = "H04-H06-failure";
         const pattern = /[?&]q=H04-H06-failure(?:&|$)/;
         const fail = route => mode === "network" ? route.abort("failed") :
-          route.fulfill({status:mode, body:"Synthetic failure", headers:{"HX-Push-Url":"/unexpected/"}});
+          route.fulfill({status:mode, ...(mode === 204 ? {} : {body:"Synthetic failure"}), headers:{[header]:"/unexpected/"}});
         await page.route(pattern, fail);
         try {
+          await page.evaluate(() => {
+            window.__n06TransportDone = false;
+            document.addEventListener("htmx:finally:request", () => { window.__n06TransportDone = true; }, {once:true});
+          });
           await page.locator("#id_q").fill(query);
-          await page.locator("[data-registry-error]").waitFor();
+          await page.waitForFunction(() => window.__n06TransportDone);
+          if (mode === 204) assert.equal(await page.locator("[data-registry-error]").count(), 0);
+          else await page.locator("[data-registry-error]").waitFor();
           assert.equal(page.url(), beforeUrl);
+          assert.equal(await page.evaluate(() => history.length), beforeHistory);
           assert.equal(await page.locator(results + " tbody").innerText(), beforeRows);
           assert.equal(await page.locator("#id_q").inputValue(), query);
         } finally {
@@ -420,8 +429,6 @@ async function main() {
         console.log("PASS H04/H06 registry failure and recovery:", url, mode);
       }
     }
-
-
 
     // H01/H02/H03: hold the older search response until a newer request wins.
     for (const [url, results, navigation] of [

@@ -274,8 +274,10 @@
     }
   }
   document.addEventListener("htmx:before:swap", event => {
+    const {ctx} = event.detail;
+    if (registry(ctx.target) && (ctx.response?.status >= 400 || [204, 304].includes(ctx.response?.status))) return event.preventDefault();
     for (const task of event.detail.tasks) {
-      if (task.swapSpec.style === "outerHTML") rememberRegistry(event.detail.ctx, task.target);
+      if (task.swapSpec.style === "outerHTML") rememberRegistry(ctx, task.target);
       if (["innerHTML", "outerHTML", "delete"].includes(task.swapSpec.style))
         destroySelects(task.target);
     }
@@ -558,10 +560,6 @@
   }
   function registryFailed(ctx) {
     if (!registry(ctx?.target)) return false;
-    // HTMX 4 can update history even when the response has swap:none.
-    ctx.swap = "none";
-    ctx.push = "false";
-    ctx.replace = "false";
     const location = document.querySelector("#messages");
     if (!location) return false;
     location.querySelector("[data-registry-error]")?.remove();
