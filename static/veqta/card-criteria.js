@@ -27,7 +27,7 @@
     for (const panel of form.querySelectorAll("[data-address-panel]")) {
       const input = form.elements["card_" + panel.dataset.addressPanel];
       const retained = parse(input?.value, []).length > 0;
-      const forbidden = ["admission_suspension", "incidents"].includes(code);
+      const forbidden = parse(input?.dataset.cardForbidden, []).includes(code);
       panel.hidden = (!code || forbidden) && !retained;
       panel.querySelector("[data-address-invalid]").hidden = !forbidden || !retained;
       const employeePrimary = ["timesheet_operations", "personnel_operations", "employee_requests", "mstroi_support"].includes(code);
@@ -299,7 +299,7 @@
       policy(input.form);
     });
     input.form.elements.card_subjects?.addEventListener("change",redraw);
-    for (const name of ["period_start", "period_end"]) input.form.elements[name]?.addEventListener("change", redraw);
+    for (const name of ["period_start", "period_end"]) input.form.elements[name]?.addEventListener("change", updateSummary);
     apply?.addEventListener("click", () => {
       if (panel.dataset.canApply !== "true") return;
       const [start, end] = globalPeriod();
