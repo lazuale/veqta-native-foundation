@@ -349,15 +349,9 @@ class DocumentPickerTests(TestCase):
             .number,
             2,
         )
-        self.assertContains(submit, 'id="id_direction_error"')
-        self.assertNotContains(navigation, 'id="id_direction_error"')
-        # Diagnostic only: a missing target is an audit finding, not an accepted
-        # accessibility contract. Do not make the test require the defect.
-        for label, response in (("submit", submit), ("navigation", navigation)):
-            html = response.content.decode()
-            reference = 'aria-describedby="id_direction_error"' in html
-            target = 'id="id_direction_error"' in html
-            print(f"R02-12 {label}: error_reference={reference}; error_target={target}")
+        for response in (submit, navigation):
+            self.assertContains(response, 'aria-describedby="id_direction_error"')
+            self.assertContains(response, 'id="id_direction_error"', count=1)
         self.assertEqual(Work.objects.count(), 1)
         self.assertFalse(WorkEntry.objects.exists())
         self.assertFalse(WorkDocument.objects.exists())
