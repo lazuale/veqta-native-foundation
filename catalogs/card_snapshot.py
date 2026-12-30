@@ -1,4 +1,4 @@
-"""Canonical serialization of typed card address relations."""
+"""Каноническая сериализация типизированных адресных связей карточки."""
 
 from shared.changes import canonical_value
 
@@ -17,7 +17,7 @@ def scalar_values(row, keys):
 
 
 def address_snapshot(rows, target, *, document=False):
-    """Preserve explicit mappings, never infer them from a card subject set."""
+    """Сохраняет явные связи и не выводит их из набора предметов карточки."""
     object_field = target + "_id"
     address_fields = (*ADDRESS_FIELDS, "origin") if document else ADDRESS_FIELDS
     mapping_fields = (*PERIOD_FIELDS, "origin") if document else PERIOD_FIELDS
@@ -28,8 +28,8 @@ def address_snapshot(rows, target, *, document=False):
         mapping_code,
         *(f"subject_links__{field}" for field in mapping_fields),
     )
-    # A left join keeps addresses without a mapping. Only the canonical snapshot
-    # columns are transferred; no intermediate ORM model graphs are hydrated.
+    # Левое соединение сохраняет адреса без связи. Выбираются только поля
+    # канонического снимка, без создания промежуточных объектов ORM.
     result = {}
     for row in rows.order_by(object_field).values(*fields):
         object_id = row[object_field]
@@ -77,7 +77,7 @@ def snapshot(owner, *, document=False):
 
 
 def normalize_payload(payload):
-    """Canonical comparison without pretending that missing dates are known."""
+    """Каноническое сравнение, при котором отсутствующие даты остаются неизвестными."""
     from copy import deepcopy
 
     result = deepcopy(payload)

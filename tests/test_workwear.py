@@ -467,6 +467,30 @@ class WorkwearTests(TestCase):
             day,
         )
 
+    def test_native_card_selection_prepares_assignment_without_writes(self):
+        people = [self.employee.pk, self.second.pk]
+        self.add(people=people)
+        response = self.client.post(
+            url("preview", self.req.pk),
+            {"select_existing": "1", "selected_employees": people, "all_items": "on"},
+        )
+        self.assertTemplateUsed(response, "workwear/selection_page.html")
+        self.assertCountEqual(
+            [person.pk for person in response.context["selected_objects"]], people
+        )
+        self.assertEqual(self.req.lines.count(), 2)
+
+    def test_native_card_selection_removes_only_checked_employees(self):
+        self.add(people=[self.employee.pk, self.second.pk])
+        response = self.client.post(
+            url("remove", self.req.pk),
+            {"selected_employees": [self.employee.pk], "all_items": "on"},
+        )
+        self.assertRedirects(response, url("detail", self.req.pk))
+        self.assertEqual(
+            list(self.req.lines.values_list("employee_id", flat=True)), [self.second.pk]
+        )
+
     def test_remove_all_and_htmx_fragment(self):
         self.add(
             people=[self.employee.pk, self.second.pk],

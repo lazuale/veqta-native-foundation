@@ -47,8 +47,8 @@ def classification_choices(form, *, filtering=False):
     operation = form.fields["operation_kind"]
     operation.required = False
     direction = form.fields["direction"]
-    # One catalog read supplies both native select choices and parent metadata.
-    # ModelChoiceField keeps its queryset for validating submitted IDs.
+    # Варианты обычного select и сведения о родителях берутся из одной выборки.
+    # ModelChoiceField сохраняет свою выборку для проверки отправленных ID.
     operation_rows = list(operation.queryset)
     direction_rows = list(direction.queryset)
     for field, rows in ((operation, operation_rows), (direction, direction_rows)):

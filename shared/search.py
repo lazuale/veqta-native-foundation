@@ -1,4 +1,4 @@
-"""Common normalization and named-dictionary search on a scoped queryset."""
+"""Общая нормализация и поиск по наименованиям в заданной выборке."""
 
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.db.models.functions import Lower, Replace
@@ -19,7 +19,7 @@ def normalized_field(field):
 
 
 def search_named(qs, query, fields=("name",), *, order="name"):
-    """Word intersection for names, not a generic search across every table."""
+    """Ищет названия по пересечению слов; не предназначено для общего поиска по всем таблицам."""
     tokens = normalize(query).split()
     if not tokens:
         return qs

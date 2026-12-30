@@ -419,7 +419,7 @@ class P2CriteriaTests(TestCase):
             "sort": "new",
         }
         self.assertEqual(archive_queryset(doc_filters).count(), 0)
-        # Confirmation is a narrower explicit content assertion, never a Cartesian product.
+        # Подтверждение относится к явно выбранному подмножеству, а не ко всем комбинациям.
         explicit = snapshot(documents[0], document=True)
         explicit["employees"] = [
             row for row in explicit["employees"] if row["object_id"] == self.a.pk
@@ -584,7 +584,7 @@ class P2CriteriaTests(TestCase):
         self.assertIn("сотрудника", str(denied.errors))
         work = self.work()
         replace_criteria(work, form.card_payload)
-        # No catalog permission: keep the stored context on neutral edits.
+        # Без прав на справочник нейтральные правки сохраняют записанный контекст.
         retained = WorkForm(
             data={**base, "description": "Neutral"}, instance=work, user=self.user
         )

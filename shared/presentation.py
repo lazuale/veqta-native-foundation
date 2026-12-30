@@ -1,4 +1,4 @@
-"""Presentation labels without queries or template-side counting."""
+"""Подписи для интерфейса без запросов к БД и подсчётов в шаблонах."""
 
 
 def work_count_label(count):

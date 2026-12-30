@@ -475,8 +475,8 @@ def write(model, targets, source, batch, fields):
     new, changed, unchanged = [], [], []
     for identifier, obj in targets.items():
         attrs = source[identifier]
-        # Compare physical FK values, not external GUIDs: a manual reference
-        # without a GUID is different from an empty reference.
+        # Сравниваем значения внешних ключей, а не GUID: ручная связь
+        # без GUID не равна отсутствующей связи.
         if obj.pk is not None and not any(
             getattr(obj, name + "_id")
             != (attrs[name].pk if attrs[name] is not None else None)

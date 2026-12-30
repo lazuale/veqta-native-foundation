@@ -12,7 +12,7 @@ from .queries import eligible
 
 
 def search(req, query):
-    """Reuse catalog matching within the request's existing eligibility scope."""
+    """Применяет общий поиск по справочнику в пределах доступных для заявки сотрудников."""
     return search_employees(eligible(req), query)[:40]
 
 

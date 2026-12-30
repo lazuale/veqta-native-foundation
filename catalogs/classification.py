@@ -15,8 +15,8 @@ def validate_category(direction, operation, *, retained=False):
         raise ValidationError("Вид операции не относится к выбранному направлению.")
 
 
-# The generic operational-accounting leaf needs its parent; these pilot leaves
-# already communicate the subject without re-stating their group.
+# Общий вид оперативного учёта требует указания родительской группы;
+# названия этих пилотных видов уже передают предмет без повторения группы.
 SELF_DESCRIBING_LEAVES = {
     "admission_suspension",
     "mstroi_support",

@@ -46,7 +46,7 @@
     </div>
   {% endif %}
   {% if error %}
-    <div class="alert alert-danger" role="alert">
+    <div class="alert alert-danger" role="alert" data-composition-error tabindex="-1">
       {{ error }}
     </div>
   {% endif %}
@@ -54,7 +54,7 @@
 
   <div class="card mb-3">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between">
-      <h2 class="mb-0">
+      <h2 class="mb-0" data-composition-heading tabindex="-1">
         Состав заявки
       </h2>
       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -78,15 +78,13 @@
     </div>
     {% if edit %}
       <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom flex-wrap">
-        <span class="small text-body-secondary" data-selected-count>Выбрано: 0</span>
+        <span class="d-none small text-body-secondary" role="status" data-js-only data-selected-count>Выбрано: 0</span>
         {% if select %}
-          <form method="get" action="{% url 'workwear:preview' req.pk %}" data-selected-people>
-            <input type="hidden" name="employee_ids" value="">
-            <button type="submit" class="btn btn-outline-primary btn-sm" data-add-checked disabled>
-              {% include "components/icon.html" with name="plus" only %}
-              Назначить СИЗ выбранным
-            </button>
-          </form>
+          <button type="submit" class="btn btn-outline-primary btn-sm" form="workwear-remove"
+                  formaction="{% url 'workwear:preview' req.pk %}" name="select_existing" value="1" data-add-checked>
+            {% include "components/icon.html" with name="plus" only %}
+            Назначить СИЗ выбранным
+          </button>
         {% endif %}
         <button type="button"
                 class="d-none btn btn-outline-secondary btn-sm"
@@ -99,15 +97,11 @@
       </div>
       <div data-collapse-fallback class="{% if remove.is_bound %} show{% endif %}" id="workwear-remove-panel">
         <form class="card-body pt-1 pb-2 border-bottom"
-              data-workwear-remove
               id="workwear-remove"
+              data-workwear-remove
               method="post"
-              action="{% url 'workwear:remove' req.pk %}"
-              hx-post="{% url 'workwear:remove' req.pk %}"
-              hx-target="#workwear-card"
-              hx-swap="outerHTML"
-              hx-sync="#workwear-card:drop">
-                {% csrf_token %}{{ remove.employee_ids }}{{ remove.errors }}
+              action="{% url 'workwear:remove' req.pk %}">
+                {% csrf_token %}{{ remove.errors }}
           <div class="row g-2 align-items-end">
             <div class="col-md-6">
               <label class="form-label small" for="{{ remove.items.id_for_label }}">
@@ -130,7 +124,9 @@
               </div>
             </div>
             <div class="col-md-2 d-flex justify-content-end">
-              <button type="submit" class="btn btn-outline-danger">
+              <button type="submit" class="btn btn-outline-danger" data-remove-selected
+                      hx-post="{% url 'workwear:remove' req.pk %}"
+                      hx-target="#workwear-card" hx-swap="outerHTML" hx-sync="#workwear-card:drop">
                 Убрать
               </button>
             </div>
@@ -152,7 +148,7 @@
           <tr>
             {% if edit %}
               <th class="small text-body-secondary text-nowrap bg-table-heading text-center">
-                <input type="checkbox" class="form-check-input" data-select-page aria-label="Выбрать сотрудников на странице">
+                <input type="checkbox" class="d-none form-check-input" data-js-only data-select-page aria-label="Выбрать сотрудников на странице">
               </th>
             {% endif %}
             <th>
@@ -174,7 +170,10 @@
                   <input type="checkbox"
                          class="form-check-input"
                          data-member
+                         form="workwear-remove"
+                         name="selected_employees"
                          value="{{ employee.pk }}"
+                         {% if employee.pk in selected_employees %}checked{% endif %}
                          aria-label="Выбрать {{ employee.full_name }}">
                 </td>
               {% endif %}

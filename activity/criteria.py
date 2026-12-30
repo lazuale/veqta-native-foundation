@@ -1,4 +1,4 @@
-"""Typed writes owned exclusively by activity. Call inside the owner transaction."""
+"""Запись типизированных связей работ; вызывать внутри транзакции работы."""
 
 from django.db import transaction
 
@@ -17,7 +17,7 @@ from .models import (
 
 @transaction.atomic
 def replace_criteria(work, payload, *, required=False):
-    """Replace current typed associations under the owner lock; history belongs to caller."""
+    """Заменяет текущие типизированные связи под блокировкой работы; историю пишет вызывающий код."""
     locked = Work.objects.select_for_update().get(pk=work.pk)
     validate_payload(
         payload,
@@ -30,7 +30,7 @@ def replace_criteria(work, payload, *, required=False):
     work.save(
         update_fields=("action", "systems", "discrepancies", "personnel_effective_on")
     )
-    # Restrict mappings to subjects from precisely this owner.
+    # Связи ограничены предметами именно этой работы.
     work.employee_links.all().delete()
     work.equipment_links.all().delete()
     work.subjects.all().delete()

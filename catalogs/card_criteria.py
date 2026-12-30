@@ -1,4 +1,4 @@
-"""Closed P2 vocabulary. Existing direction/operation codes remain unchanged."""
+"""Закрытый набор значений P2; действующие коды направлений и операций не меняются."""
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -146,7 +146,7 @@ def validate_criteria(
     work=False,
     required=False,
 ):
-    """Validate applicability independently of UI and owner models."""
+    """Проверяет применимость независимо от интерфейса и моделей-владельцев."""
     allowed = {code for code, _ in SUBJECTS.get(leaf, ())}
     subjects = list(subjects)
     if len(subjects) != len(set(subjects)) or set(subjects) - allowed:

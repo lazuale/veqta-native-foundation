@@ -1,4 +1,4 @@
-/* Small, scoped accessibility corrections for Django Admin controls. */
+/* Точечные исправления доступности элементов управления Django Admin. */
 #changelist-filter li a {
   display: flex;
   align-items: center;

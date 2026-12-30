@@ -1,4 +1,4 @@
-"""Batch construction of typed card links inside the caller's owner transaction."""
+"""Пакетное создание типизированных связей карточки внутри транзакции владельца."""
 
 from .card_snapshot import ADDRESS_FIELDS, PERIOD_FIELDS
 

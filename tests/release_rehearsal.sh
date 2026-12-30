@@ -1,29 +1,61 @@
 #!/usr/bin/env bash
-# First-release recovery rehearsal: only the isolated GitHub Actions container.
+# Репетиция первого выпуска только на одноразовом раннере GitHub Actions.
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${VEQTA_NF_ENV:-}" = isolated
-test "${DB_PORT:-}" = 55440
+test "${VEQTA_NF_MODE:-}" = runtime
+test "${DB_PORT:-}" = 55441
 test "${DB_USER:-}" = veqta_dev_runtime
-test -n "${PG_CONTAINER:-}"
 test -d "$RUNNER_TEMP/nf-restore-originals"
-# Restore verification already compared rows and hashes; source remains separate.
-docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
-ALTER DATABASE veqta_dev RENAME TO veqta_dev_source;
-ALTER DATABASE veqta_dev_restore RENAME TO veqta_dev;
-SQL
-export VEQTA_NF_PROFILE=production VEQTA_NF_HOST=nf-ci.test
-export VEQTA_NF_ORIGINALS="$RUNNER_TEMP/nf-restore-originals"
-export VEQTA_NF_HSTS_SECONDS=300
-chmod -R u=rwX,go= "$VEQTA_NF_ORIGINALS"
-python manage.py check --deploy
-# Explicitly admitted rollout warnings only: preload and subdomains require separate approval.
-python manage.py shell -c 'from django.core.checks import run_checks; issues = run_checks(include_deployment_checks=True); assert {i.id for i in issues} <= {"security.W005", "security.W021"}, issues; print("Deployment warnings:", [i.id for i in issues])'
-python manage.py check_originals
-python manage.py collectstatic --noinput --verbosity 0
 
-# Synthetic certificate; verify it as a trust anchor, never disable TLS validation.
-dir=$(mktemp -d "$RUNNER_TEMP/nf-release.XXXXXX")
+stop_servers() {
+    if [ -n "${proxy_pid:-}" ]; then kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; proxy_pid=; fi
+    if [ -n "${app_pid:-}" ]; then kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; app_pid=; fi
+}
+
+# Сохраняем только журналы, без ключа TLS, cookies и форм.
+cleanup() {
+    local status=$?
+    stop_servers
+    if [ -n "${stage:-}" ]; then sudo rm -rf -- "$stage" || status=1; fi
+    if [ -n "${dir:-}" ]; then rm -rf -- "$dir" || status=1; fi
+    if [ "${user_created:-}" = true ]; then sudo userdel "$service_user" || status=1; fi
+    exit "$status"
+}
+trap cleanup EXIT
+
+# Из каталогов выпуска служебной учётной записи на запись доступен только архив.
+service_user=veqta-nf-ci
+sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$service_user"
+user_created=true
+stage=$(mktemp -d /tmp/nf-release.XXXXXX)
+chmod 755 "$stage"
+mkdir -m 755 "$stage/app" "$stage/deps"
+cp -R accounts activity catalogs config documents shared static templates workwear manage.py "$stage/app/"
+cp -R "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/." "$stage/deps/"
+chmod -R a+rX,go-w "$stage/app" "$stage/deps"
+mkdir -m 700 "$stage/originals"
+cp -R "$RUNNER_TEMP/nf-restore-originals/." "$stage/originals/"
+chmod -R u=rwX,go= "$stage/originals"
+sudo chown -R "$service_user:$service_user" "$stage/originals"
+export VEQTA_NF_PROFILE=production VEQTA_NF_HOST=nf-ci.test
+export VEQTA_NF_ORIGINALS="$stage/originals" VEQTA_NF_HSTS_SECONDS=300
+service=(sudo -n -u "$service_user" --preserve-env=VEQTA_NF_ENV,VEQTA_NF_MODE,VEQTA_NF_PROFILE,VEQTA_NF_HOST,VEQTA_NF_ORIGINALS,VEQTA_NF_HSTS_SECONDS,DJANGO_SECRET_KEY,DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASSWORD)
+service_python=("${service[@]}" env "PYTHONPATH=$stage/deps" /usr/bin/python3.14 -B)
+(
+    cd "$stage/app"
+    test "$("${service[@]}" id -u)" != 0
+    "${service[@]}" test ! -w "$stage/app"
+    "${service_python[@]}" manage.py check --deploy
+    # Только согласованные предупреждения: preload и поддомены требуют отдельного допуска.
+    "${service_python[@]}" manage.py shell -c 'from django.core.checks import run_checks; issues = run_checks(include_deployment_checks=True); assert {i.id for i in issues} <= {"security.W005", "security.W021"}, issues; print("Deployment warnings:", [i.id for i in issues])'
+    "${service_python[@]}" manage.py shell < "$GITHUB_WORKSPACE/tests/runtime_acl.py"
+    "${service_python[@]}" manage.py check_originals
+    python manage.py collectstatic --noinput --verbosity 0
+)
+
+# Синтетический сертификат используем как доверенный; проверку TLS не отключаем.
+dir=$(mktemp -d "$RUNNER_TEMP/nf-release-proxy.XXXXXX")
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=nf-ci.test' \
     -addext 'subjectAltName=DNS:nf-ci.test' \
     -keyout "$dir/key.pem" -out "$dir/cert.pem" >/dev/null 2>&1
@@ -51,7 +83,7 @@ http {
         ssl_certificate_key $dir/key.pem;
         ssl_protocols TLSv1.2 TLSv1.3;
         client_max_body_size 210m;
-        location /static/ { alias $(pwd)/staticfiles/; }
+        location /static/ { alias $stage/app/staticfiles/; }
         location / {
             proxy_pass http://127.0.0.1:8767;
             proxy_set_header Host \$http_host;
@@ -60,14 +92,10 @@ http {
     }
 }
 EOF
-# Logs only: never archive the private key, cookies or raw login form.
-cleanup() {
-    if [ -n "${app_pid:-}" ]; then kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; fi
-    if [ -n "${proxy_pid:-}" ]; then kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; fi
-    rm -rf "$dir"
-}
-trap cleanup EXIT
-gunicorn --bind 127.0.0.1:8767 --workers 2 --access-logfile - config.wsgi:application > "$EVIDENCE/release-app.log" 2>&1 &
+(
+    cd "$stage/app"
+    exec "${service_python[@]}" -m gunicorn --bind 127.0.0.1:8767 --workers 2 --access-logfile - config.wsgi:application
+) > "$EVIDENCE/release-app.log" 2>&1 &
 app_pid=$!
 nginx -c "$dir/nginx.conf" -p "$dir/" -g 'daemon off;' > "$EVIDENCE/release-proxy.log" 2>&1 &
 proxy_pid=$!
@@ -91,25 +119,38 @@ grep -i '^set-cookie: veqta_dev_session=' "$dir/login-headers" | grep -qi '; Sec
 grep -i '^set-cookie: veqta_dev_session=' "$dir/login-headers" | grep -qi '; HttpOnly'
 "${https[@]}" --fail -b "$dir/cookies" "$url/documents/1/download/" -o "$dir/download"
 cmp "$dir/download" tests/fixtures/context-original.pdf
-# Private archive is neither static nor a public MEDIA alias.
+# Закрытый архив не входит в статику и не раздаётся через публичный путь MEDIA.
 test "$("${https[@]}" -o /dev/null -w '%{http_code}' "$url/private/originals/synthetic/0.pdf")" = 404
-# Validate the actual cache-busted URLs emitted by the production template.
+# Проверяем фактические URL с ключом версии из шаблона промышленного профиля.
 for asset in veqta.min.css ui.js; do
-    digest=$(sha256sum "staticfiles/veqta/$asset" | cut -c1-16)
+    digest=$(sha256sum "$stage/app/staticfiles/veqta/$asset" | cut -c1-16)
     asset_url="/static/veqta/$asset?v=$digest"
     grep -Fq "$asset_url" "$dir/login.html"
     "${https[@]}" --fail "$url$asset_url" -o "$dir/static-asset"
-    cmp "$dir/static-asset" "staticfiles/veqta/$asset"
+    cmp "$dir/static-asset" "$stage/app/staticfiles/veqta/$asset"
 done
-echo 'PASS: restored NF, reverse proxy, verified TLS, HTTP redirect, security headers, CSRF, Secure/HttpOnly cookies, host rejection, static assets, authenticated byte-identical download'
-# First-release rollback: stop candidate, return the original DB identity,
-# then verify the original source archive under its original isolated profile.
-kill "$app_pid"
-wait "$app_pid" || true
-app_pid=
-docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
-ALTER DATABASE veqta_dev RENAME TO veqta_dev_candidate;
-ALTER DATABASE veqta_dev_source RENAME TO veqta_dev;
-SQL
-VEQTA_NF_PROFILE=isolated python manage.py check_originals
-echo 'PASS: candidate stopped and original DB/archive switched back (first release recovery, not version rollback)'
+
+# После входа Django меняет CSRF-токен. Записываем новый оригинал только в восстановленную копию.
+csrf=$(awk '$6=="veqta_dev_csrf"{print $7}' "$dir/cookies")
+test -n "$csrf"
+read -r direction operation kind < <(python -c 'import json, sys; seed = json.load(open(sys.argv[1])); print(seed["direction"], seed["operation"], seed["kind"])' "$EVIDENCE/browser-fixture.json")
+printf 'NF release rehearsal original\n' > "$dir/upload.txt"
+test "$("${https[@]}" -o /dev/null -w '%{http_code}' -D "$dir/upload-headers" \
+    -b "$dir/cookies" -H "Referer: $url/documents/new/" \
+    -F "csrfmiddlewaretoken=$csrf" -F "direction=$direction" -F "operation_kind=$operation" \
+    -F "document_kind=$kind" -F 'context_note=NF release rehearsal' \
+    -F "file=@$dir/upload.txt;type=text/plain" "$url/documents/new/")" = 302
+location=$(awk 'tolower($1)=="location:"{sub(/\r$/, "", $2); print $2}' "$dir/upload-headers")
+location=${location%%\?*}
+[[ "$location" =~ ^/documents/[0-9]+/$ ]]
+"${https[@]}" --fail -b "$dir/cookies" "$url${location}download/" -o "$dir/upload-download"
+cmp "$dir/upload.txt" "$dir/upload-download"
+(
+    cd "$stage/app"
+    "${service_python[@]}" manage.py check_originals
+)
+echo 'PASS: restored NF, verified TLS and security headers, static assets, original download and authenticated multipart upload/readback under the unprivileged service user and runtime DB role'
+stop_servers
+# Исходная БД не переключалась и не участвовала в пробной записи.
+DB_PORT=55440 VEQTA_NF_PROFILE=isolated python manage.py check_originals
+echo 'PASS: candidate stopped; original DB/archive verified on the source instance'

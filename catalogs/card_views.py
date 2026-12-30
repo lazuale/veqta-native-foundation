@@ -1,4 +1,4 @@
-"""Bounded, permission-checked search for card objects."""
+"""Поиск объектов карточки с ограничением выдачи и проверкой прав."""
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied

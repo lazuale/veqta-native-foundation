@@ -1,4 +1,4 @@
-{# Stable semantic groups; each Django field is rendered once. Bootstrap owns the grid. #}
+{# Устойчивые смысловые группы; каждое поле Django выводится один раз. Сеткой управляет Bootstrap. #}
 {% for key, names in form.card_groups %}
   {% if key != "document" or form.document_kind %}
     <fieldset class="col-12" data-card-group="{{ key }}">

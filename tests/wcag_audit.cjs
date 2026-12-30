@@ -1,5 +1,5 @@
-// WCAG 2.2 AA baseline evaluation on synthetic CI data only.
-// This is an evidence producer, not a certificate. Findings must not be hidden.
+// Базовая проверка WCAG 2.2 AA только на синтетических данных CI.
+// Скрипт собирает проверочные материалы, а не выдаёт сертификат. Находки не скрываем.
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");
@@ -53,7 +53,7 @@ async function layout(page) {
       if (!el.getClientRects().length || el.closest(".table-responsive,.registry-table") || el.matches("svg,svg *")) return false;
       const r=el.getBoundingClientRect();
       if (r.width<=0 || r.height<=0 || getComputedStyle(el).visibility==="hidden") return false;
-      // Do not count off-screen overlays deliberately translated outside the viewport.
+      // Не учитываем панели, намеренно вынесенные за границы видимой области.
       if (el.closest(".offcanvas:not(.show),.modal:not(.show),.visually-hidden") || el.closest(".dropdown-menu:not(.show)")) return false;
       return r.right > available+2 && r.left >= 0;
     }).slice(0,12).map(el=>({tag:el.tagName,id:el.id,classes:String(el.className).slice(0,120)}));
@@ -100,8 +100,8 @@ async function inspectWidgetNames(page) {
     return widgets;
   });
 }
-// Collect raw, reviewable evidence for every axe incomplete node.
-// No classification below converts an incomplete result into a pass.
+// Собираем исходные данные для проверки каждого узла axe со статусом incomplete.
+// Ни одна классификация ниже не превращает incomplete в PASS.
 async function manualReviewEvidence(page, incomplete) {
   return page.evaluate(rules => rules.flatMap(rule => rule.nodes.map(node => {
     const target = node.target;
@@ -178,8 +178,8 @@ async function manualReviewEvidence(page, incomplete) {
   })),incomplete);
 }
 
-// These checks are independent of axe's incomplete classification. They
-// inspect every relevant rendered control and sidebar, even if axe reports PASS.
+// Эти проверки не зависят от классификации incomplete в axe. Проверяем
+// каждый относящийся к сценарию элемент и боковую панель, даже если axe сообщил PASS.
 async function structuralEvidence(page) {
   return page.evaluate(() => {
     const ids = id => id ? [...document.querySelectorAll("[id]")].filter(el=>el.id===id) : [];
@@ -196,8 +196,8 @@ async function structuralEvidence(page) {
           active,activeCount:option.length,activeRole:option[0]?.getAttribute("role")||null,
           activeRendered:Boolean(option[0]?.getClientRects().length),
           activeInPopup:Boolean(popup[0]&&option[0]&&popup[0].contains(option[0]))};
-        // Check the state even for hidden controls; a hidden parent may make
-        // an otherwise valid open popup non-rendered.
+        // Проверяем состояние и скрытых элементов: скрытый родитель может убрать
+        // корректный открытый список из отображения.
         if (item.popupCount!==1||item.popupRole!=="listbox") issues.push({type:"popup-idref",id:el.id});
         if (expanded==="false"&&active!==null) issues.push({type:"closed-active-descendant",id:el.id});
         if (expanded==="true"&&active&&(!item.activeInPopup||item.activeCount!==1||
@@ -243,9 +243,9 @@ async function structuralEvidence(page) {
 
 async function scan(page, name, options={}) {
   await page.setViewportSize(viewport);
-  // Wait until Bootstrap modal/offcanvas transitions have reached their final
-  // visual state. Running axe mid-fade samples blended foreground/background
-  // colours and produces misleading contrast findings.
+  // Ждём завершения переходов Bootstrap для modal и offcanvas. Во время
+  // анимации axe измеряет смешанные цвета текста и фона и может ошибочно
+  // сообщить о недостаточном контрасте.
   await page.waitForFunction(() => {
     const active = [...document.querySelectorAll(".modal.show, .offcanvas.show")];
     return active.every(element => {
@@ -338,16 +338,16 @@ async function focusWalk(page,name,size=viewport) {
   }
   const potentialObscured=steps.filter(s=>!s.visible);
   report.focus.push({name,viewport:size,steps,potentialObscured});
-  // A keyboard route must not move focus onto an element that is completely
-  // outside the visible viewport or covered by another element.
+  // При навигации с клавиатуры фокус не должен переходить на элемент,
+  // полностью скрытый за пределами области просмотра или перекрытый другим.
   assert.equal(potentialObscured.length,0,
     name+" has keyboard focus on an obscured/off-screen element: "+JSON.stringify(potentialObscured));
   await page.setViewportSize(viewport);
   save();
 }
-// Each functional journey has explicit expectations and a durable outcome, even
-// when one assertion fails. Programmatic focus sets the starting point; subsequent
-// editing, selection, activation and traversal use actual keyboard events.
+// У каждого сценария есть явные ожидания и сохраняемый итог, даже при сбое проверки.
+// Начальный фокус задаётся программно; последующие изменения, выбор,
+// активация и переходы выполняются реальными событиями клавиатуры.
 async function functional(name, criteria, task) {
   const item={name,criteria,status:"RUNNING",checks:[]};
   report.functional.push(item);
@@ -516,9 +516,9 @@ async function functionalJourneys(page,w) {
     } finally { await page.unroute(pattern,rejected); }
   });
 }
-// F07.3.2 extends the accepted six keyboard journeys to other roles and
-// representative desktop geometries. Every mutation here is a failed form or
-// a selection preview on disposable CI fixtures, never a successful write.
+// F07.3.2 распространяет шесть принятых клавиатурных сценариев на другие роли
+// и типичные настольные размеры окна. Изменения здесь ограничены отклонёнными
+// формами и предпросмотром на одноразовых данных CI; успешной записи нет.
 async function expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req) {
   await functional("F733C-popup-target-recovery",["2.1.1","2.5.8"],async(check,item)=>{
     await go(page,"/works/new/");
@@ -715,7 +715,7 @@ async function expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req
     const panel=page.locator("#action-panel");
     const field=panel.locator("#id_text");
     await field.focus();
-    // Native required accepts whitespace, Django CharField rejects the stripped value.
+    // Штатный required допускает пробелы, а CharField Django отклоняет значение после обрезки.
     await page.keyboard.insertText("   ");
     const submit=panel.getByRole("button",{name:"Сохранить"});
     await submit.focus();
@@ -776,8 +776,8 @@ async function expandedFunctionalJourneys(browser,page,ww,admin,superadmin,w,req
     }
   });
 }
-// Diagnostic viewport/text stress matrix. It is not native browser tab zoom,
-// not exhaustive keyboard traversal, and does not itself assign WCAG PASS.
+// Диагностический набор размеров окна и текста не заменяет масштаб браузера
+// или полный обход клавиатурой и сам по себе не присваивает WCAG статус PASS.
 async function visualGeometry(page) {
   return page.evaluate(()=>{
     const off=el=>!el.getClientRects().length||getComputedStyle(el).visibility==="hidden"||
@@ -842,8 +842,8 @@ async function visualMatrix(browser,page,ww,superadmin,w,req) {
         let textScale=null;
         if(mode.spacing)await p.addStyleTag({content:"* {line-height:1.5 !important; letter-spacing:.12em !important; word-spacing:.16em !important;} p {margin-bottom:2em !important;}"});
         if(mode.textScale)textScale=await p.evaluate(()=>{
-          // Freeze original computed font-sizes before applying the 2x override.
-          // This is a deliberately artificial text-only stress condition.
+          // Сохраняем вычисленные размеры шрифтов до удвоения.
+          // Это искусственная нагрузочная проверка только размера текста.
           const list=[...document.querySelectorAll("body,body *")].filter(el=>el instanceof HTMLElement)
             .map(el=>[el,parseFloat(getComputedStyle(el).fontSize)]).filter(([,n])=>Number.isFinite(n)&&n>0);
           for(const [el,n] of list)el.style.setProperty("font-size",2*n+"px","important");
@@ -913,8 +913,8 @@ async function main(){
       const cancel=page.getByRole("link",{name:"Отменить работу",exact:true});
       await cancel.waitFor({state:"visible"});
       await cancel.focus();
-      // A visible .modal is not yet a ready dialog: Bootstrap ignores hide()
-      // during its opening transition. Observe the public lifecycle events.
+      // Видимый .modal ещё не готов: Bootstrap игнорирует hide() во время открытия.
+      // Ориентируемся на публичные события жизненного цикла.
       await page.evaluate(() => {
         const modal = document.querySelector("#action-modal");
         window.__veqtaDialogEvents = [];

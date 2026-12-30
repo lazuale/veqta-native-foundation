@@ -1,7 +1,8 @@
-"""Standalone comparative probe. Run via manage.py shell on a fresh local isolated DB.
+"""Отдельная сравнительная проба.
 
-Use the identical script for P1 and P2, serially on the same machine.
-No real files or operational data are used.
+Запускать через manage.py shell на новой изолированной локальной БД.
+Использовать один и тот же скрипт для P1 и P2 последовательно на одной машине.
+Реальные файлы и эксплуатационные данные не используются.
 """
 
 import json
@@ -126,7 +127,7 @@ def main():
             subject_model = apps.get_model("activity", "WorkSubject")
             link_model = apps.get_model("activity", "WorkEmployee")
             mapping_model = apps.get_model("activity", "WorkEmployeeSubject")
-            # 15 allocations per work: one frequent identity, fourteen rotating identities.
+            # По 15 назначений на работу: один частый объект и четырнадцать сменяемых.
             for offset in range(0, len(works), 200):
                 group = works[offset : offset + 200]
                 subjects = subject_model.objects.bulk_create(
@@ -165,7 +166,7 @@ def main():
                     ],
                     batch_size=500,
                 )
-            # Explicit low-hit target never used above, zero-hit via wrong mapped period.
+            # Отдельный редкий объект не использован выше; неверный период даёт ноль совпадений.
         prev = size
         root = root or works[0]
         cases = {
@@ -222,7 +223,7 @@ def main():
                     },
                     users[0],
                 )
-                # HTTP validates actual form dates; direct query only for exact plan evidence.
+                # HTTP проверяет реальные даты формы; прямой запрос нужен только для точного плана.
                 print(
                     "NF_PLAN",
                     case,
@@ -268,7 +269,7 @@ def main():
                     for _ in range(2):
                         list(pool.map(measure, range(concurrency)))
                     for _ in range(3):
-                        # A separate lane per client, 16 samples total each repetition.
+                        # Отдельный поток на клиента; 16 замеров в сумме за повтор.
                         for _ in range(16 // concurrency):
                             samples.extend(pool.map(measure, range(concurrency)))
                 times = sorted(row[0] for row in samples)

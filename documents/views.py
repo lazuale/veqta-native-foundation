@@ -168,7 +168,7 @@ def document_create(request, previous_pk=None):
         require(can_read_document(request.user))
         previous = get_object_or_404(document_queryset(), pk=previous_pk)
         previous_context = snapshot(previous, document=True)
-        # A revision is a new file. Prior statements are suggestions, not proof.
+        # Редакция — новый файл. Утверждения из прежней версии служат подсказкой, а не доказательством.
         for collection, permission in (
             ("employees", "catalogs.view_employee"),
             ("equipment", "catalogs.view_equipment"),

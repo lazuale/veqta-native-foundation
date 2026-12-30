@@ -1,7 +1,8 @@
-"""Build a source-derived WCAG route/role/process inventory for the CI evidence bundle.
+"""Формирует перечень маршрутов, ролей и процессов для проверки WCAG по исходному коду.
 
-This command is discovery evidence only. It never labels a WCAG criterion PASS.
-Run after the synthetic browser fixtures have been created.
+Перечень служит только для сбора проверочных материалов CI.
+Скрипт не присваивает критериям WCAG статус PASS.
+Запускать после создания синтетических данных для браузерных проверок.
 """
 
 from __future__ import annotations

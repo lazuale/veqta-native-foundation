@@ -1,4 +1,4 @@
-/* Keep Django Admin's native widgets; repair names on their visible controls. */
+/* Сохраняем штатные виджеты Django Admin и исправляем доступные имена видимых элементов. */
 (() => {
   function ensureLabelId(select) {
     const label = select.labels?.[0] ||
@@ -40,10 +40,10 @@
   }
 
   function repairAccountHelp() {
-    // Django 6.1.4 emits help text without an id for these two widgets:
-    // ReadOnlyPasswordHashWidget and the usable_password radio fieldset.
-    // Bind the existing, visible description; never create empty help or
-    // remove the description from the accessibility tree.
+    // Django 6.1.4 выводит справочный текст без id для двух виджетов:
+    // ReadOnlyPasswordHashWidget и группы переключателей usable_password.
+    // Связываем существующее видимое описание, не создавая пустых подсказок
+    // и не исключая описание из дерева доступности.
     for (const [selector, helpId] of [
       [".field-password #id_password", "id_password_helptext"],
       [".field-usable_password fieldset[aria-describedby]", "id_usable_password_helptext"],
@@ -63,9 +63,9 @@
   }
 
   function repairSidebarHeaders() {
-    // The pinned Django template always emits three column headers, while
-    // nav_sidebar uses show_changelinks=False and renders two body cells.
-    // Limit this correction to the native sidebar and the exact discrepancy.
+    // Шаблон закреплённой версии Django всегда выводит три заголовка столбцов,
+    // а nav_sidebar с show_changelinks=False выводит по две ячейки в строке.
+    // Исправляем только это расхождение в штатной боковой панели.
     document.querySelectorAll("#nav-sidebar .module > table").forEach(table => {
       const header = table.tHead?.rows[0];
       const rows = [...table.tBodies].flatMap(body => [...body.rows]);
@@ -80,9 +80,9 @@
     enhance();
     repairAccountHelp();
     repairSidebarHeaders();
-    // Django Admin initialises Select2 after its deferred vendor scripts.
-    // Observe the actual widget insertion and reapply the real field label
-    // after Select2 has finished setting its generated container attributes.
+    // Django Admin инициализирует Select2 после отложенных скриптов зависимостей.
+    // Отслеживаем вставку виджета и снова привязываем подпись поля,
+    // когда Select2 закончит задавать атрибуты созданного контейнера.
     const observer = new MutationObserver(records => {
       for (const record of records) {
         for (const node of record.addedNodes) {

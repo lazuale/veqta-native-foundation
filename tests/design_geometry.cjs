@@ -24,8 +24,8 @@ async function designGeometry(page, name, results) {
       styles: [...document.styleSheets].map(sheet => new URL(sheet.href).pathname),
     };
   });
-  // Only the explicitly redesigned P2 forms replace the old 900px width.
-  // All other reference metrics and screens retain their original comparison.
+  // Только явно переработанные формы P2 заменяют прежнюю ширину 900 px.
+  // Для остальных размеров и экранов сохраняется прежний эталон сравнения.
   const expected = {...baseline};
   if (["new-work", "new-document"].includes(name)) {
     assert.ok(actual.cardOwnerWidth > 0, "P2 responsive grid must exist");
@@ -156,8 +156,8 @@ async function designGeometry(page, name, results) {
       assert.ok(Math.abs(components[key] - value) <= 1.1,
         `control ${size.width}: ${key}: ${components[key]} vs ${value}`);
     }
-    // Native controls and catalog values have OS-dependent intrinsic widths.
-    // Match the reference's inset, gutter, control heights and at most two rows.
+    // Собственная ширина штатных элементов и значений справочника зависит от ОС.
+    // Сверяем отступы и высоту элементов с эталоном; допускаем не более двух строк.
     assert.deepEqual(components.filterPadding, ["16px", "16px"]);
     assert.equal(components.filterGap, "8px");
     assert.ok(components.selectHeights.every(value => Math.abs(value - 38) <= 1.1));

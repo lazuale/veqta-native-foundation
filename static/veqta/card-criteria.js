@@ -61,8 +61,8 @@
         if (el.dataset.cardPolicy && option.value) {
           option.hidden = !allowed.includes(option.value) && !option.selected;
           option.disabled = option.hidden;
-          // Keep the full native dictionary for validation and address labels;
-          // Tom Select exposes only compatible options and retained selections.
+          // Сохраняем полный штатный справочник для проверки и подписей адресов;
+          // Tom Select показывает только совместимые и ранее выбранные варианты.
           const control = el.tomselect;
           if (control) {
             if (option.hidden && control.options[option.value]) {
@@ -76,7 +76,7 @@
       el.tomselect?.refreshOptions(false);
     }
   }
-  // A single leaf selector mirrors the canonical pair; the server still validates both.
+  // Поле конечной категории отражает каноническую пару; сервер проверяет оба значения.
   function groupedCategory(form) {
     const direction = form.elements.direction;
     const operation = form.elements.operation_kind;
@@ -113,7 +113,7 @@
     wrapper.append(label, grouped);
     rootField.before(wrapper);
     rootField.classList.add("d-none"); childField.classList.add("d-none");
-    // Only the visible leaf has a widget; the server pair remains native.
+    // Виджет есть только у видимого поля; сервер получает штатную пару полей.
     for (const select of [direction, operation]) {
       select.tomselect?.destroy();
       delete select.dataset.searchableSelect;
@@ -419,15 +419,15 @@
     input.addEventListener("change", () => { if (!input.value) { selected=null; enable.checked=false; redraw(); } });
     panel.addEventListener("toggle", redraw);
     body.append(note,label,rows);panel.append(summary,body);
-    // Hidden fields precede Bootstrap's negative-margin row. Put the visible
-    // address control inside that row so the next row cannot cover its hit area.
+    // Скрытые поля идут перед строкой Bootstrap с отрицательными отступами.
+    // Помещаем видимое поле адреса в эту строку, чтобы следующая не перекрыла его.
     const grid = input.parentElement.querySelector(":scope > .row.g-3, :scope > .row.g-2");
     if (grid) {
       const wrapper = document.createElement("div"); wrapper.className = "col-12 form-field";
       wrapper.append(panel); grid.append(wrapper);
     } else input.after(panel);
     if (selected) panel.open = true;
-    else input.value = ""; // JSONField renders null before a file is selected.
+    else input.value = ""; // Пока файл не выбран, JSONField выводит null.
     redraw();
   }
   function init(root) {

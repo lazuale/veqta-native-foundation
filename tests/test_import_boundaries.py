@@ -109,8 +109,13 @@ class ImportBoundaryTests(TestCase):
             "get_or_create",
             "update_or_create",
         }
-        for module in ("activity", "documents", "workwear"):
-            path = ROOT / module / "queries.py"
+        for module in (
+            "activity/queries.py",
+            "catalogs/card_queries.py",
+            "documents/queries.py",
+            "workwear/queries.py",
+        ):
+            path = ROOT / module
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                     with self.subTest(module=module, line=node.lineno):
