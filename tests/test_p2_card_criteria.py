@@ -26,6 +26,7 @@ from catalogs.card_queries import address_match
 from catalogs.card_snapshot import normalize_payload, snapshot
 from catalogs.models import (
     Department,
+    Direction,
     DocumentKind,
     Employee,
     Equipment,
@@ -84,6 +85,44 @@ class P2CriteriaTests(TestCase):
             ],
             "equipment": [],
         }
+
+    def test_address_policy_is_rendered_from_server_for_both_owners(self):
+        user = actor("p2-address-policy", "view_employee", "view_equipment")
+        for form_type in (WorkForm, DocumentForm):
+            form = form_type(user=user)
+            for field in ("card_employees", "card_equipment"):
+                with self.subTest(owner=form_type.__name__, field=field):
+                    self.assertEqual(
+                        json.loads(
+                            form.fields[field].widget.attrs["data-card-forbidden"]
+                        ),
+                        ["admission_suspension", "incidents"],
+                    )
+
+    def test_forged_address_policy_does_not_bypass_server(self):
+        user = actor("p2-forged-policy", *REGULAR, "view_employee")
+        operation = OperationKind.objects.get(code="admission_suspension")
+        for direction, kind, subjects in (
+            (Direction.objects.get(code="incidents"), "", []),
+            (operation.direction, operation.pk, ["admission_check"]),
+        ):
+            with self.subTest(direction=direction.code, operation=kind):
+                form = WorkForm(
+                    data={
+                        "direction": direction.pk,
+                        "operation_kind": kind,
+                        "priority": "normal",
+                        "card_present": "True",
+                        "card_subjects": subjects,
+                        "card_employees": json.dumps(
+                            [{"object_id": self.a.pk, "subjects": []}]
+                        ),
+                        "data-card-forbidden": "[]",
+                    },
+                    user=user,
+                )
+                self.assertFalse(form.is_valid(), form.errors)
+                self.assertIn("отдельного допуска P3", str(form.errors))
 
     def test_bound_labels_preserve_selection_without_exposing_inactive_objects(self):
         other = Organization.objects.create(name="Other synthetic")
@@ -599,6 +638,34 @@ class P2CriteriaTests(TestCase):
         _configure_confirmation_fields(invalid, old)
         self.assertFalse(invalid.is_valid())
         self.assertIn("card_confirm_subjects", invalid.errors)
+
+    def test_native_confirmation_group_widget_attrs_ab(self):
+        old = {
+            "subjects": [
+                {"code": "ts_hours", "origin": "context"},
+                {"code": "ts_unpaid_leave", "origin": "context"},
+            ],
+        }
+        for selected in ([], ["ts_hours"], ["ts_hours", "ts_unpaid_leave"], ["bad"]):
+            with self.subTest(selected=selected):
+                data = {"card_confirm_subjects": selected}
+                baseline = forms.Form(data)
+                alternative = forms.Form(data)
+                for form in (baseline, alternative):
+                    _configure_confirmation_fields(form, old)
+                name = "card_confirm_subjects"
+                alternative.fields[name].widget.attrs["class"] = "form-check-input"
+                self.assertEqual(baseline.is_valid(), selected != ["bad"])
+                self.assertEqual(baseline.is_valid(), alternative.is_valid())
+                self.assertEqual(baseline.errors, alternative.errors)
+                self.assertEqual(baseline.cleaned_data, alternative.cleaned_data)
+                original = str(baseline[name])
+                modified = str(alternative[name])
+                self.assertNotIn("form-check-input", original)
+                self.assertIn('class="form-check-input"', modified.split(">", 1)[0])
+                self.assertEqual(
+                    modified.replace(' class="form-check-input"', ""), original
+                )
 
     def test_document_confirmation_requires_explicit_selected_subject(self):
         user = actor("p2-confirm", *REGULAR, "view_employee")

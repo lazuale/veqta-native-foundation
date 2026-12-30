@@ -320,6 +320,10 @@ async function main() {
     await page.goBack();
     await page.waitForFunction(first => document.querySelector("#document-results tbody tr")?.textContent === first, firstPageName);
     assert.equal(await page.locator(".app-navbar").count(),1);
+    await page.goForward();
+    await page.waitForFunction(first => new URL(location.href).searchParams.get("page") === "2" && document.querySelector("#document-results tbody tr")?.textContent !== first, firstPageName);
+    assert.equal(await page.locator(".app-navbar").count(), 1);
+    console.log("PASS H05 browser forward");
     console.log("PASS HTMX pagination and browser back");
 
     for (const [url, label, id, results] of [
@@ -390,6 +394,106 @@ async function main() {
     await page.locator("#id_q").fill("CI-000");
     await page.waitForFunction(() => !document.querySelector("[data-registry-error]") && document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody")?.textContent.includes("CI-000"));
     console.log("PASS F05 registry error recovery, filter disclosure and focus");
+
+    // H04/H06: failures and empty responses preserve committed URL, history and rows,
+    // including response-header overrides; a subsequent successful search recovers.
+    for (const [url, results] of [["/works/?scope=all", "#work-results"], ["/documents/", "#document-results"]]) {
+      for (const [mode, header] of [[403,"HX-Push-Url"], [409,"HX-Replace-Url"], [503,"HX-Push-Url"], [204,"HX-Replace-Url"], ["network",null]]) {
+        await go(url);
+        const beforeUrl = page.url();
+        const beforeHistory = await page.evaluate(() => history.length);
+        const beforeRows = await page.locator(results + " tbody").innerText();
+        const query = "H04-H06-failure";
+        const pattern = /[?&]q=H04-H06-failure(?:&|$)/;
+        const fail = route => mode === "network" ? route.abort("failed") :
+          route.fulfill({status:mode, ...(mode === 204 ? {} : {body:"Synthetic failure"}), headers:{[header]:"/unexpected/"}});
+        await page.route(pattern, fail);
+        try {
+          await page.evaluate(() => {
+            window.__n06TransportDone = false;
+            document.addEventListener("htmx:finally:request", () => { window.__n06TransportDone = true; }, {once:true});
+          });
+          await page.locator("#id_q").fill(query);
+          await page.waitForFunction(() => window.__n06TransportDone);
+          if (mode === 204) assert.equal(await page.locator("[data-registry-error]").count(), 0);
+          else await page.locator("[data-registry-error]").waitFor();
+          assert.equal(page.url(), beforeUrl);
+          assert.equal(await page.evaluate(() => history.length), beforeHistory);
+          assert.equal(await page.locator(results + " tbody").innerText(), beforeRows);
+          assert.equal(await page.locator("#id_q").inputValue(), query);
+        } finally {
+          await page.unroute(pattern, fail);
+        }
+        await page.locator("#id_q").fill("H06-recovery-no-results");
+        await page.waitForFunction(() => new URL(location.href).searchParams.get("q") === "H06-recovery-no-results" && !document.querySelector("[data-registry-error]"));
+        console.log("PASS H04/H06 registry failure and recovery:", url, mode);
+      }
+    }
+
+    // H01/H02/H03: hold the older search response until a newer request wins.
+    for (const [url, results, navigation] of [
+      ["/works/?scope=all", "#work-results", "search"],
+      ["/documents/", "#document-results", "search"],
+      ["/documents/", "#document-results", "page"],
+      ["/works/?scope=all", "#work-results", "quick"],
+    ]) {
+      await go(url);
+      const oldQuery = "H01-obsolete-search";
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      let arrived;
+      const intercepted = new Promise(resolve => { arrived = resolve; });
+      const pattern = /[?&]q=H01-obsolete-search(?:&|$)/;
+      const hold = async route => {
+        arrived();
+        await gate;
+        // The browser may have cancelled this request via hx-sync.
+        await route.continue().catch(() => {});
+      };
+      await page.route(pattern, hold);
+      try {
+        await page.locator("#id_q").fill(oldQuery);
+        await Promise.race([intercepted, new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("H01 search not intercepted")), 10000))]);
+        // URL history is updated before the HTMX swap/settle lifecycle completes.
+        // Observe the winning registry node only after its inserted content is settled.
+        await page.evaluate(selector => {
+          window.__n06WinningRegistry = null;
+          document.addEventListener("htmx:after:settle", event => {
+            const node = (event.detail.newContent || []).find(item => item.matches?.(selector));
+            if (node) window.__n06WinningRegistry = node;
+          });
+        }, results);
+        if (navigation === "search") {
+          await page.locator("#id_q").fill("H01-current-search");
+          await page.waitForFunction(() => new URL(location.href).searchParams.get("q") === "H01-current-search");
+        } else if (navigation === "page") {
+          await page.getByRole("link", {name:"Далее", exact:true}).click();
+          await page.waitForFunction(() => new URL(location.href).searchParams.get("page") === "2");
+        } else {
+          await page.getByRole("navigation",{name:"Быстрые фильтры"}).getByRole("link",{name:"Ожидают ответа",exact:true}).click();
+          await page.waitForFunction(() => new URL(location.href).searchParams.get("focus") === "waiting");
+        }
+        await page.waitForFunction(selector => window.__n06WinningRegistry === document.querySelector(selector), results);
+        const winningUrl = page.url();
+        const surface = page.locator(results + " .registry-table");
+        const winningRows = await surface.innerText();
+        const winningQuery = await page.locator("#id_q").inputValue();
+        await page.evaluate(selector => { window.__n06CommittedNode = document.querySelector(selector); }, results);
+        release();
+        await page.unroute(pattern, hold);
+        await page.waitForTimeout(600);
+        assert.equal(page.url(), winningUrl);
+        assert.equal(await surface.innerText(), winningRows);
+        assert.equal(await page.locator("#id_q").inputValue(), winningQuery);
+        assert.equal(await page.locator(results).count(), 1);
+        assert.ok(await page.evaluate(selector => window.__n06CommittedNode === document.querySelector(selector), results));
+        console.log("PASS H01-H03 registry latest request wins:", url, navigation);
+      } finally {
+        release();
+        await page.unroute(pattern, hold);
+      }
+    }
 
     const picker = `/works/${seed.work}/attach/basis/existing/`;
     await go(picker);
@@ -561,8 +665,24 @@ async function main() {
     console.log("PASS 503 and network interruption preserve form without automatic retry");
     await panel.locator("#id_text").fill("UI03 inline note");
     await page.screenshot({path:path.join(evidence,"action-panel-1440.png"),animations:"disabled"});
-    await panel.getByRole("button",{name:"Сохранить"}).click();
+    let h08Posts = 0;
+    let h12Refreshes = 0;
+    const countSave = request => {
+      const pathname = new URL(request.url()).pathname;
+      if (request.method() === "POST" && pathname === "/works/" + seed.work + "/note/") h08Posts++;
+      if (request.method() === "GET" && pathname === "/works/" + seed.work + "/" && request.headers()["hx-request"] === "true") h12Refreshes++;
+    };
+    page.on("request", countSave);
+    await panel.getByRole("button",{name:"Сохранить"}).evaluate(button => {
+      button.click();
+      button.click();
+    });
     await page.getByText("UI03 inline note",{exact:true}).waitFor();
+    assert.equal(h08Posts, 1);
+    assert.equal(h12Refreshes, 1);
+    assert.equal(await page.getByText("UI03 inline note",{exact:true}).count(), 1);
+    page.off("request", countSave);
+    console.log("PASS H08/H12 double activation, one POST and one card refresh");
     assert.equal(page.url(),urlBefore);
     await panel.waitFor({state:"hidden"});
 
@@ -630,19 +750,58 @@ async function main() {
     assert.equal(page.url(),urlBefore);
     assert.ok(await page.getByText("Открыта · Ожидает ответ",{exact:true}).isVisible());
 
+    // R02-08: boosted attachment form only; purpose selection is not a request.
+    await page.getByRole("link",{name:"Из архива",exact:true}).click();
+    await opened();
+    assert.equal(await panel.locator("form").getAttribute("hx-boost"),"true");
+    assert.equal(await panel.locator("form").getAttribute("hx-post"),null);
+    await panel.locator("#id_document").selectOption(String(seed.latest));
+    let purposeRequests = 0;
+    const countPurpose = request => {
+      if (/\/attach\/(basis|material)\/(existing|new)\/$/.test(new URL(request.url()).pathname) &&
+          !new URL(request.url()).searchParams.has("_picker") &&
+          !new URL(request.url()).searchParams.has("_preview")) purposeRequests++;
+    };
+    page.on("request",countPurpose);
+    for (const [label,purpose] of [["Основание","basis"],["Материал","material"]]) {
+      await panel.getByRole("link",{name:label,exact:true}).click();
+      assert.ok(new URL(await panel.locator("form").getAttribute("action"),root).pathname.endsWith("/attach/"+purpose+"/existing/"));
+      assert.equal(await panel.locator("#id_document").inputValue(),String(seed.latest));
+      assert.equal(await panel.getByRole("link",{name:label,exact:true}).getAttribute("aria-current"),"true");
+    }
+    assert.equal(purposeRequests,0);
+    page.off("request",countPurpose);
+    await panel.getByRole("button",{name:"Отмена"}).click();
+    await panel.waitFor({state:"hidden"});
+
     await page.getByRole("link",{name:"Загрузить файл"}).click();
     await opened();
+    assert.equal(await panel.locator("form").getAttribute("hx-boost"),"true");
+    assert.equal(await panel.locator("form").getAttribute("hx-post"),null);
     assert.ok(await panel.locator("#id_file").isVisible());
     await selectCatalog(panel,"#id_document_kind",seed.kind);
     await panel.locator("#id_context_note").fill("CI-UI03-INLINE-FILE");
     await panel.locator("#id_file").setInputFiles({name:"ci-inline-original.txt",mimeType:"text/plain",buffer:original});
-    await panel.getByRole("link",{name:"Основание",exact:true}).click();
-    assert.match(await panel.locator("form").getAttribute("action"),/attach\/basis\/new/);
-    assert.equal(await panel.locator("#id_context_note").inputValue(),"CI-UI03-INLINE-FILE");
-    assert.equal(await panel.locator("#id_file").evaluate(e=>e.files.length),1);
+    purposeRequests = 0;
+    page.on("request",countPurpose);
+    for (const [label,purpose] of [["Основание","basis"],["Материал","material"],["Основание","basis"]]) {
+      await panel.getByRole("link",{name:label,exact:true}).click();
+      assert.ok(new URL(await panel.locator("form").getAttribute("action"),root).pathname.endsWith("/attach/"+purpose+"/new/"));
+      assert.equal(await panel.locator("#id_context_note").inputValue(),"CI-UI03-INLINE-FILE");
+      assert.equal(await panel.locator("#id_file").evaluate(e=>e.files.length),1);
+      assert.equal(await panel.getByRole("link",{name:label,exact:true}).getAttribute("aria-current"),"true");
+    }
+    assert.equal(purposeRequests,0);
     await page.screenshot({path:path.join(evidence,"attachment-upload-1440.png"),animations:"disabled"});
-    await panel.getByRole("button",{name:"Сохранить"}).click();
+    const attachPost = page.waitForRequest(r => r.method() === "POST" && new URL(r.url()).pathname.endsWith("/attach/basis/new/"));
+    await panel.getByRole("button",{name:"Сохранить"}).evaluate(button => { button.click(); button.click(); });
+    const attachmentRequest = await attachPost;
+    assert.equal(attachmentRequest.headers()["hx-request"],"true");
+    assert.match(attachmentRequest.headers()["content-type"],/multipart\/form-data/);
     await page.locator("#work-card").getByRole("link",{name:/ci-inline-original\.txt/}).first().waitFor();
+    assert.equal(purposeRequests,1);
+    page.off("request",countPurpose);
+    console.log("PASS R02-08 native scoped boost, both purpose switches, retained archive/file and exactly one multipart POST");
     await panel.waitFor({state:"hidden"});
     assert.equal(page.url(),urlBefore);
     const attachedRow=page.locator("#work-card").getByRole("link",{name:/ci-inline-original\.txt/}).first().locator("..");

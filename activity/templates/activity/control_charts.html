@@ -34,8 +34,8 @@
       <div class="small text-body-secondary mt-1">События за последние 14 дней</div>
     </header>
     <div class="card-body">
-      <div class="control-chart h-255px min-w-0 position-relative" hidden>
-        <canvas id="control-trend" role="img" aria-label="Регистрации работ и факты завершения за 14 календарных дней"></canvas>
+      <div class="control-chart h-255px w-100 mw-100 min-w-0 position-relative" hidden>
+        <canvas class="d-block mw-100" id="control-trend" role="img" aria-label="Регистрации работ и факты завершения за 14 календарных дней"></canvas>
       </div>
       {{ trend_rows|json_script:"control-trend-data" }}
       <p id="control-trend-placeholder" class="small text-body-secondary mb-0">Данные графика представлены в таблице по дням ниже.</p>

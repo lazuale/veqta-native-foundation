@@ -46,6 +46,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref == 'refs/heads/refactor/cr-n06-integrated-native-first' && '0' || '1' }}
       - name: Воспроизводимая сборка темы Bootstrap
         run: |
           set -euo pipefail
@@ -186,6 +187,9 @@ jobs:
           start
           node tests/wcag_audit.cjs | tee "$EVIDENCE/wcag-audit.log"
           node tests/browser_ci.cjs | tee "$EVIDENCE/browser.log"
+          if [ "$GITHUB_REF" = refs/heads/refactor/cr-n06-integrated-native-first ]; then
+            export VEQTA_VISUAL_BASE=a66f262e69102e5cf075ce1dab3d00ecc9e1d095
+          fi
           node tests/workwear_browser.cjs | tee "$EVIDENCE/workwear-browser.log"
           node tests/p2_card_browser.cjs | tee "$EVIDENCE/p2-card-browser.log"
           stop
