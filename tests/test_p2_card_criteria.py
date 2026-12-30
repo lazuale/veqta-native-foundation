@@ -639,6 +639,31 @@ class P2CriteriaTests(TestCase):
         self.assertFalse(invalid.is_valid())
         self.assertIn("card_confirm_subjects", invalid.errors)
 
+    def test_native_confirmation_group_widget_attrs_ab(self):
+        old = {
+            "subjects": [
+                {"code": "ts_hours", "origin": "context"},
+                {"code": "ts_unpaid_leave", "origin": "context"},
+            ],
+        }
+        for selected in ([], ["ts_hours"], ["ts_hours", "ts_unpaid_leave"], ["bad"]):
+            with self.subTest(selected=selected):
+                data = {"card_confirm_subjects": selected}
+                baseline = forms.Form(data)
+                alternative = forms.Form(data)
+                for form in (baseline, alternative):
+                    _configure_confirmation_fields(form, old)
+                name = "card_confirm_subjects"
+                alternative.fields[name].widget.attrs["class"] = "form-check-input"
+                self.assertEqual(baseline.is_valid(), alternative.is_valid())
+                self.assertEqual(baseline.errors, alternative.errors)
+                self.assertEqual(baseline.cleaned_data, alternative.cleaned_data)
+                original = str(baseline[name])
+                modified = str(alternative[name])
+                self.assertNotIn("form-check-input", original)
+                self.assertIn('class="form-check-input"', modified.split(">", 1)[0])
+                self.assertEqual(modified.replace(' class="form-check-input"', ""), original)
+
     def test_document_confirmation_requires_explicit_selected_subject(self):
         user = actor("p2-confirm", *REGULAR, "view_employee")
         doc = Document.objects.create(
