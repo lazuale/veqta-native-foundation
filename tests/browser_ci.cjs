@@ -455,6 +455,15 @@ async function main() {
         await page.locator("#id_q").fill(oldQuery);
         await Promise.race([intercepted, new Promise((_, reject) =>
           setTimeout(() => reject(new Error("H01 search not intercepted")), 10000))]);
+        // URL history is updated before the HTMX swap/settle lifecycle completes.
+        // Observe the winning registry node only after its inserted content is settled.
+        await page.evaluate(selector => {
+          window.__n06WinningRegistry = null;
+          document.addEventListener("htmx:after:settle", event => {
+            const node = (event.detail.newContent || []).find(item => item.matches?.(selector));
+            if (node) window.__n06WinningRegistry = node;
+          });
+        }, results);
         if (navigation === "search") {
           await page.locator("#id_q").fill("H01-current-search");
           await page.waitForFunction(() => new URL(location.href).searchParams.get("q") === "H01-current-search");
@@ -465,14 +474,20 @@ async function main() {
           await page.getByRole("navigation",{name:"Быстрые фильтры"}).getByRole("link",{name:"Ожидают ответа",exact:true}).click();
           await page.waitForFunction(() => new URL(location.href).searchParams.get("focus") === "waiting");
         }
+        await page.waitForFunction(selector => window.__n06WinningRegistry === document.querySelector(selector), results);
         const winningUrl = page.url();
-        const winningRows = await page.locator(results).innerText();
+        const surface = page.locator(results + " .registry-table");
+        const winningRows = await surface.innerText();
+        const winningQuery = await page.locator("#id_q").inputValue();
+        await page.evaluate(selector => { window.__n06CommittedNode = document.querySelector(selector); }, results);
         release();
         await page.unroute(pattern, hold);
         await page.waitForTimeout(600);
         assert.equal(page.url(), winningUrl);
-        assert.equal(await page.locator(results).innerText(), winningRows);
+        assert.equal(await surface.innerText(), winningRows);
+        assert.equal(await page.locator("#id_q").inputValue(), winningQuery);
         assert.equal(await page.locator(results).count(), 1);
+        assert.ok(await page.evaluate(selector => window.__n06CommittedNode === document.querySelector(selector), results));
         console.log("PASS H01-H03 registry latest request wins:", url, navigation);
       } finally {
         release();
