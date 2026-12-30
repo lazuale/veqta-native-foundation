@@ -1,4 +1,5 @@
 @use "sass:map";
+@use "sass:color";
 
 @use "sass:meta";
 // Штатная последовательность импортов Bootstrap 5.3.9.
@@ -23,17 +24,24 @@
 @import "bootstrap/scss/forms";
 @import "bootstrap/scss/buttons";
 
-// Варианты из референса генерирует штатный миксин Bootstrap.
+// Только отличия от уже сгенерированных Bootstrap вариантов.
 .btn-primary {
-  @include button-variant($primary, $primary, $white,
-    $veqta-primary-hover, $veqta-primary-hover, $white,
-    $link-hover-color, $link-hover-color, $white);
+  --#{$prefix}btn-hover-bg: #{$veqta-primary-hover};
+  --#{$prefix}btn-hover-border-color: #{$veqta-primary-hover};
+  --#{$prefix}btn-active-bg: #{$link-hover-color};
+  --#{$prefix}btn-active-border-color: #{$link-hover-color};
 }
 .btn-outline-secondary {
-  @include button-variant(transparent, $veqta-outline-border, $body-color,
-    $body-secondary-bg, $veqta-outline-hover-border, $body-color,
-    $body-secondary-bg, $veqta-outline-hover-border, $body-color,
-    transparent, $secondary, $secondary);
+  --#{$prefix}btn-color: #{$body-color};
+  --#{$prefix}btn-bg: transparent;
+  --#{$prefix}btn-border-color: #{$veqta-outline-border};
+  --#{$prefix}btn-hover-color: #{$body-color};
+  --#{$prefix}btn-hover-bg: #{$body-secondary-bg};
+  --#{$prefix}btn-hover-border-color: #{$veqta-outline-hover-border};
+  --#{$prefix}btn-focus-shadow-rgb: #{to-rgb(color.mix($body-color, $veqta-outline-border, 15%))};
+  --#{$prefix}btn-active-color: #{$body-color};
+  --#{$prefix}btn-active-bg: #{$body-secondary-bg};
+  --#{$prefix}btn-active-border-color: #{$veqta-outline-hover-border};
 }
 @import "bootstrap/scss/transitions";
 @import "bootstrap/scss/dropdown";
