@@ -344,9 +344,10 @@ class DocumentPickerTests(TestCase):
                 self.docs[-1].pk, dict(form.fields["result_documents"].widget.choices)
             )
         self.assertEqual(
-            navigation.context["form"].fields["result_documents"].document_picker[
-                "page"
-            ].number,
+            navigation.context["form"]
+            .fields["result_documents"]
+            .document_picker["page"]
+            .number,
             2,
         )
         self.assertContains(submit, 'id="id_priority_error"')

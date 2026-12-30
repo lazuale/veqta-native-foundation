@@ -655,6 +655,7 @@ class P2CriteriaTests(TestCase):
                     _configure_confirmation_fields(form, old)
                 name = "card_confirm_subjects"
                 alternative.fields[name].widget.attrs["class"] = "form-check-input"
+                self.assertEqual(baseline.is_valid(), selected != ["bad"])
                 self.assertEqual(baseline.is_valid(), alternative.is_valid())
                 self.assertEqual(baseline.errors, alternative.errors)
                 self.assertEqual(baseline.cleaned_data, alternative.cleaned_data)
@@ -662,7 +663,9 @@ class P2CriteriaTests(TestCase):
                 modified = str(alternative[name])
                 self.assertNotIn("form-check-input", original)
                 self.assertIn('class="form-check-input"', modified.split(">", 1)[0])
-                self.assertEqual(modified.replace(' class="form-check-input"', ""), original)
+                self.assertEqual(
+                    modified.replace(' class="form-check-input"', ""), original
+                )
 
     def test_document_confirmation_requires_explicit_selected_subject(self):
         user = actor("p2-confirm", *REGULAR, "view_employee")
