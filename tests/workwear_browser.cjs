@@ -49,34 +49,58 @@ async function visualPair(page, name) {
   const {createHash} = require("node:crypto");
   const files = ["veqta.min.css", "accessibility.css"];
   const css = files.map(file => execFileSync("git", ["show", base + ":static/veqta/" + file], {encoding:"utf8", maxBuffer:1024*1024}));
-  const take = suffix => page.screenshot({path:path.join(evidence, "cr-n06-5-" + name + "-" + suffix + ".png")});
+  const take = suffix => page.screenshot({
+    path:path.join(evidence, "cr-n06-5-" + name + "-" + suffix + ".png"),
+    animations:"disabled", caret:"hide",
+  });
   const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  const links = await page.evaluate(files => files.map(file => {
+    const link = [...document.querySelectorAll('link[rel="stylesheet"]')].find(el => new URL(el.href).pathname.endsWith("/veqta/" + file));
+    if (!link || link.disabled || !link.sheet) throw new Error("Missing stylesheet " + file);
+    const replay = new URL(link.href);
+    replay.searchParams.set("cr-n06-5", "main");
+    return {href:link.href,replay:replay.href};
+  }), files);
+  const settle = () => page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await page.mouse.move(0,0);
+  await settle();
   const candidate = await take("candidate");
-  await page.evaluate(({files,css}) => {
-    files.forEach((file,i) => {
-      const link = [...document.querySelectorAll('link[rel="stylesheet"]')].find(el => new URL(el.href).pathname.endsWith("/veqta/" + file));
-      if (!link || link.disabled) throw new Error("Missing stylesheet " + file);
-      const style = document.createElement("style");
-      style.dataset.visualBaseline = file;
-      style.textContent = css[i];
-      link.after(style);
-      if (!style.sheet || style.sheet.cssRules.length === 0) throw new Error("Baseline stylesheet did not apply " + file);
-      link.disabled = true;
-    });
-  }, {files,css});
+  const handlers = links.map((_,i) => route => route.fulfill({status:200,contentType:"text/css",body:css[i]}));
   let baseline;
   try {
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (let i=0;i<links.length;i++) await page.route(links[i].replay, handlers[i]);
+    await page.evaluate(async links => {
+      for (const {href,replay} of links) {
+        const original = [...document.querySelectorAll('link[rel="stylesheet"]')].find(el => el.href === href);
+        const copy = document.createElement("link");
+        copy.rel = "stylesheet";
+        copy.href = replay;
+        copy.dataset.visualBaseline = href;
+        const loaded = new Promise((resolve,reject) => {
+          copy.addEventListener("load",resolve,{once:true});
+          copy.addEventListener("error",reject,{once:true});
+        });
+        original.after(copy);
+        await loaded;
+        if (!copy.sheet || copy.disabled || !copy.sheet.cssRules.length) throw new Error("Baseline stylesheet did not load " + replay);
+        original.disabled = true;
+      }
+    }, links);
+    await settle();
     baseline = await take("baseline");
   } finally {
     await page.evaluate(() => {
-      for (const style of document.querySelectorAll("style[data-visual-baseline]")) {
-        style.previousElementSibling.disabled = false;
-        style.remove();
+      for (const copy of document.querySelectorAll("link[data-visual-baseline]")) {
+        copy.previousElementSibling.disabled = false;
+        copy.remove();
       }
     });
+    for (let i=0;i<links.length;i++) await page.unroute(links[i].replay,handlers[i]);
   }
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await settle();
   const restored = await take("restored");
   const record = {name,base,css:files.map((file,i)=>({file,sha256:digest(css[i])})),
     baseline:digest(baseline),candidate:digest(candidate),restored:digest(restored)};
