@@ -391,6 +391,57 @@ async function main() {
     await page.waitForFunction(() => !document.querySelector("[data-registry-error]") && document.querySelectorAll("#document-results tbody tr").length === 1 && document.querySelector("#document-results tbody")?.textContent.includes("CI-000"));
     console.log("PASS F05 registry error recovery, filter disclosure and focus");
 
+
+    // H01/H02/H03: hold the older search response until a newer request wins.
+    for (const [url, results, navigation] of [
+      ["/works/?scope=all", "#work-results", "search"],
+      ["/documents/", "#document-results", "search"],
+      ["/documents/", "#document-results", "page"],
+      ["/works/?scope=all", "#work-results", "quick"],
+    ]) {
+      await go(url);
+      const oldQuery = "H01-obsolete-search";
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      let arrived;
+      const intercepted = new Promise(resolve => { arrived = resolve; });
+      const pattern = /[?&]q=H01-obsolete-search(?:&|$)/;
+      const hold = async route => {
+        arrived();
+        await gate;
+        // The browser may have cancelled this request via hx-sync.
+        await route.continue().catch(() => {});
+      };
+      await page.route(pattern, hold);
+      try {
+        await page.locator("#id_q").fill(oldQuery);
+        await Promise.race([intercepted, new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("H01 search not intercepted")), 10000))]);
+        if (navigation === "search") {
+          await page.locator("#id_q").fill("H01-current-search");
+          await page.waitForFunction(() => new URL(location.href).searchParams.get("q") === "H01-current-search");
+        } else if (navigation === "page") {
+          await page.getByRole("link", {name:"Далее", exact:true}).click();
+          await page.waitForFunction(() => new URL(location.href).searchParams.get("page") === "2");
+        } else {
+          await page.getByRole("navigation",{name:"Быстрые фильтры"}).getByRole("link",{name:"Ожидают ответа",exact:true}).click();
+          await page.waitForFunction(() => new URL(location.href).searchParams.get("focus") === "waiting");
+        }
+        const winningUrl = page.url();
+        const winningRows = await page.locator(results).innerText();
+        release();
+        await page.unroute(pattern, hold);
+        await page.waitForTimeout(600);
+        assert.equal(page.url(), winningUrl);
+        assert.equal(await page.locator(results).innerText(), winningRows);
+        assert.equal(await page.locator(results).count(), 1);
+        console.log("PASS H01-H03 registry latest request wins:", url, navigation);
+      } finally {
+        release();
+        await page.unroute(pattern, hold);
+      }
+    }
+
     const picker = `/works/${seed.work}/attach/basis/existing/`;
     await go(picker);
     assert.ok(await page.locator("#id_document option").count() <= 26);
@@ -561,8 +612,24 @@ async function main() {
     console.log("PASS 503 and network interruption preserve form without automatic retry");
     await panel.locator("#id_text").fill("UI03 inline note");
     await page.screenshot({path:path.join(evidence,"action-panel-1440.png"),animations:"disabled"});
-    await panel.getByRole("button",{name:"Сохранить"}).click();
+    let h08Posts = 0;
+    let h12Refreshes = 0;
+    const countSave = request => {
+      const pathname = new URL(request.url()).pathname;
+      if (request.method() === "POST" && pathname === "/works/" + seed.work + "/note/") h08Posts++;
+      if (request.method() === "GET" && pathname === "/works/" + seed.work + "/" && request.headers()["hx-request"] === "true") h12Refreshes++;
+    };
+    page.on("request", countSave);
+    await panel.getByRole("button",{name:"Сохранить"}).evaluate(button => {
+      button.click();
+      button.click();
+    });
     await page.getByText("UI03 inline note",{exact:true}).waitFor();
+    assert.equal(h08Posts, 1);
+    assert.equal(h12Refreshes, 1);
+    assert.equal(await page.getByText("UI03 inline note",{exact:true}).count(), 1);
+    page.off("request", countSave);
+    console.log("PASS H08/H12 double activation, one POST and one card refresh");
     assert.equal(page.url(),urlBefore);
     await panel.waitFor({state:"hidden"});
 
