@@ -39,7 +39,10 @@ test-results/
 *.tgz
 *.gz
 
-# Редакторы и ОС.
+# Редакторы, локальная история Aider и ОС.
+/.aider.chat.history.md
+/.aider.input.history
+/.aider.tags.cache.v*/
 .idea/
 .vscode/
 .DS_Store

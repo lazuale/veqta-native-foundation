@@ -1,10 +1,79 @@
-"""Запись состояния и истории работы в транзакции вызывающей операции."""
+"""Создание работ и запись переходов состояния вместе с историей."""
 
+from django.db import transaction
+
+from catalogs.card_snapshot import snapshot
 from shared.changes import changed_values, current_values
 
+from .criteria import replace_criteria
 from .history import record
-from .models import Purpose, RequestStatus, WorkKind, WorkStatus
-from .originals import link_originals
+from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
+from .originals import (
+    link_originals,
+    prepared_context_originals,
+    register_context_originals,
+)
+
+
+def create_work(form, actor, *, completed=False):
+    """Сохраняет проверенную форму; при отказе публикации возвращает None с ошибками формы."""
+    with prepared_context_originals(form, actor) as prepared:
+        if prepared is None:
+            return None
+        with transaction.atomic():
+            resolved = register_context_originals(form, prepared)
+            if resolved is None:
+                return None
+            work = form.save(commit=False)
+            work.creator = actor
+            if completed:
+                work.assignee = actor
+                work.status = WorkStatus.COMPLETED
+            work.save()
+            form.save_m2m()
+            replace_criteria(work, form.card_payload)
+            classification = {
+                name: {"before": None, "after": value}
+                for name, value in current_values(
+                    work, ("direction", "operation_kind")
+                ).items()
+            }
+            classification["card_context_v2"] = {
+                "before": None,
+                "after": snapshot(work),
+            }
+
+            basis = resolved["basis"]
+            if basis:
+                WorkDocument.objects.get_or_create(
+                    work=work, document=basis, purpose=Purpose.BASIS
+                )
+                record(
+                    work,
+                    actor,
+                    WorkKind.ATTACHED,
+                    documents=[basis],
+                    changes={"purpose": {"before": None, "after": Purpose.BASIS}},
+                )
+
+            if completed:
+                originals = resolved["result_documents"]
+                for doc in originals:
+                    WorkDocument.objects.get_or_create(
+                        work=work, document=doc, purpose=Purpose.RESULT
+                    )
+                record(
+                    work,
+                    actor,
+                    WorkKind.COMPLETED,
+                    text=form.cleaned_data["result"],
+                    data=form.cleaned_data,
+                    documents=originals,
+                    changes=classification,
+                )
+            else:
+                record(work, actor, WorkKind.CREATED, changes=classification)
+    return work
 
 
 def assign_work(work, actor, assignee, *, text):

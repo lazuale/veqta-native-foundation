@@ -27,7 +27,7 @@ from .forms import (
     configure_inline_uploads,
 )
 from .history import lifecycle_anchor, record
-from .models import Purpose, RequestStatus, WorkDocument, WorkKind, WorkStatus
+from .models import Purpose, RequestStatus, WorkKind
 from .originals import (
     bind_context_token,
     checked_document_context,
@@ -39,6 +39,7 @@ from .services import (
     assign_work,
     cancel_work,
     complete_work,
+    create_work,
     reopen_work,
     set_work_attention,
 )
@@ -67,69 +68,9 @@ def work_create(request, completed=False):
         form, request.user, ("basis", "result_documents") if completed else ("basis",)
     )
     if form_submitted(request, form):
-        with prepared_context_originals(form, request.user) as prepared:
-            if prepared is not None:
-                with transaction.atomic():
-                    resolved = register_context_originals(form, prepared)
-                    if resolved is None:
-                        return form_page(
-                            request,
-                            "Уже выполнено" if completed else "Новая работа",
-                            form,
-                            back=reverse("home"),
-                        )
-                    work = form.save(commit=False)
-                    work.creator = request.user
-                    if completed:
-                        work.assignee = request.user
-                        work.status = WorkStatus.COMPLETED
-                    work.save()
-                    form.save_m2m()
-                    replace_criteria(work, form.card_payload)
-                    classification = {
-                        name: {"before": None, "after": value}
-                        for name, value in current_values(
-                            work, ("direction", "operation_kind")
-                        ).items()
-                    }
-                    classification["card_context_v2"] = {
-                        "before": None,
-                        "after": snapshot(work),
-                    }
-                    basis = resolved["basis"]
-                    if basis:
-                        WorkDocument.objects.get_or_create(
-                            work=work, document=basis, purpose=Purpose.BASIS
-                        )
-                        record(
-                            work,
-                            request.user,
-                            WorkKind.ATTACHED,
-                            documents=[basis],
-                            changes={
-                                "purpose": {"before": None, "after": Purpose.BASIS}
-                            },
-                        )
-                    if completed:
-                        originals = resolved["result_documents"]
-                        for doc in originals:
-                            WorkDocument.objects.get_or_create(
-                                work=work, document=doc, purpose=Purpose.RESULT
-                            )
-                        record(
-                            work,
-                            request.user,
-                            WorkKind.COMPLETED,
-                            text=form.cleaned_data["result"],
-                            data=form.cleaned_data,
-                            documents=originals,
-                            changes=classification,
-                        )
-                    else:
-                        record(
-                            work, request.user, WorkKind.CREATED, changes=classification
-                        )
-                return work_saved(request, work)
+        work = create_work(form, request.user, completed=completed)
+        if work is not None:
+            return work_saved(request, work)
     return form_page(
         request,
         "Уже выполнено" if completed else "Новая работа",
