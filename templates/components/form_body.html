@@ -3,7 +3,7 @@
       enctype="multipart/form-data"
       {% if not shell %} class="card"{% endif %}
       action="{{ request.get_full_path }}"
-      {% if shell %} hx-action="" hx-target="#{{ shell }}-content" hx-swap="innerHTML" hx-encoding="multipart/form-data" hx-sync="this:drop" hx-disable="find [data-save]" hx-status:409="swap:innerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %}>
+      {% if shell %} hx-post="{{ request.get_full_path }}" hx-target="#{{ shell }}-content" hx-swap="innerHTML" hx-encoding="multipart/form-data" hx-sync="this:drop" hx-disable="find [data-save]" hx-status:409="swap:innerHTML" hx-status:4xx="swap:none" hx-status:5xx="swap:none"{% endif %}>
         {% csrf_token %}
   {% if not shell %}
     <div class="card-body">
