@@ -1,4 +1,4 @@
-"""Read-only, permission-scoped presentation of recorded work and document history."""
+"""Отображение истории работ и документов с учётом прав доступа, без записи."""
 
 from datetime import datetime
 
@@ -181,7 +181,7 @@ def _context_text(snap, permitted, names):
 
 
 def change_lines(entries, *, show_docs=True, user=None):
-    """Resolve labels in batches, then format each visible recorded change."""
+    """Загружает подписи пакетами и форматирует каждое доступное изменение."""
     entries = list(entries)
     references = _reference_fields()
     names = _reference_names(entries, references)

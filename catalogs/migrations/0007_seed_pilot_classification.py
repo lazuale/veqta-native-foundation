@@ -1,6 +1,6 @@
 from django.db import migrations
 
-# Immutable migration-local snapshot of the owner-approved P0 contract.
+# Неизменяемый снимок согласованного владельцем контракта P0 для этой миграции.
 DIRECTIONS = (
     ("pl_fuel", "ПЛ и ГСМ", (("operational_accounting", "Оперативный учёт"), ("routes_norms", "Маршруты и нормы"))),
     ("timesheet", "Табельный учёт", (("timesheet_operations", "Оперативный табельный учёт"), ("admission_suspension", "Допуски и отстранения"), ("mstroi_support", "Сопровождение МСтрой"))),

@@ -1,4 +1,4 @@
-"""Form input policy for the two card owners; no database writes."""
+"""Правила ввода для форм работ и документов, без записи в БД."""
 
 import json
 
@@ -109,7 +109,7 @@ def configure_card(form, user, *, document=False, previous_context=None):
     )
     form.initial["card_discrepancies"] = old.get("discrepancies", [])
     _configure_address_fields(form, user, old, document=document)
-    # Browser receives labels for existing choices only if permitted.
+    # Браузер получает подписи существующих вариантов только при наличии прав.
     form.fields["card_present"] = forms.BooleanField(
         required=False, widget=forms.HiddenInput
     )
@@ -207,7 +207,7 @@ def _configure_address_fields(form, user, old, *, document):
 
 
 def submitted_address_ids(form, field, name):
-    """Labels only, never a substitute for validating the bound payload."""
+    """Возвращает только подписи; не заменяет проверку отправленных данных."""
     if not form.is_bound:
         return set()
     try:
@@ -231,7 +231,7 @@ def _clean_address_rows(form, collection, old, data):
         if form.add_prefix(key) in form.data:
             raise ValidationError("Нет доступа к объектам учёта.")
         return old.get(collection, [])
-    # Old P1-style form submissions must preserve existing data, never silently clear it.
+    # Отправка формы P1 должна сохранять существующие данные, а не очищать их молча.
     if form.add_prefix(key) not in form.data:
         return old.get(collection, [])
     rows = data.get(key) or []
@@ -361,7 +361,7 @@ def clean_card(form, data, *, completed=False):
     try:
         for collection in ("employees", "equipment"):
             payload[collection] = _clean_address_rows(form, collection, old, data)
-        # P3 is not an address register for sensitive admission/incident data.
+        # P3 не предназначен для адресного учёта чувствительных данных о допусках и происшествиях.
         if leaf in ("admission_suspension", "incidents") and (
             payload["employees"] or payload["equipment"]
         ):
@@ -509,7 +509,7 @@ def configure_card_filters(form, user, *, document=False):
         elif form.is_bound and form.data.get(key):
             form.fields[key] = forms.IntegerField(required=False, disabled=True)
             form.initial[key] = None
-            # Mark as invalid during clean, never silently widen results.
+            # Отклоняем значение при проверке формы, не расширяя выборку молча.
             form.card_forbidden_filter = True
     configure_affiliation_filters(form)
 
@@ -546,8 +546,8 @@ def configure_affiliation_filters(form):
                 }
             ),
         )
-        # Render both filters from one catalog read. ModelChoiceField still
-        # validates against its original queryset (historical scope differs).
+        # Оба фильтра строятся по одной выборке справочника. ModelChoiceField
+        # проверяет значения по исходной выборке с отдельной областью исторических данных.
         base_name = name.removeprefix("address_")
         choices = list(model.objects.order_by("name", "pk").values_list("pk", "name"))
         form.fields[name].choices = [("", "Все"), *choices]

@@ -72,7 +72,7 @@ def documents_for_choice():
 
 
 def document_choice_labels(qs):
-    """Display projection only; the form's original queryset keeps validation scope."""
+    """Данные только для отображения; форма проверяет значения по исходной выборке."""
     return (
         qs.select_related(None)
         .select_related("document_kind")

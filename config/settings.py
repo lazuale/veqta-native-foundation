@@ -168,7 +168,7 @@ if PROFILE == "production":
     CSRF_COOKIE_SECURE = True
     FILE_UPLOAD_PERMISSIONS = 0o600
     FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o700
-    # Every release is immutable; changed assets get a different browser cache key.
+    # Сборка релиза неизменяема; обновлённые ресурсы получают новый ключ кеша браузера.
     STORAGES = {
         "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
         "staticfiles": {"BACKEND": "shared.staticfiles.VersionedStaticFilesStorage"},

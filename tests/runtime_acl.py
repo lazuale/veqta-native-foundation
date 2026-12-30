@@ -1,4 +1,4 @@
-"""Read-only verification of effective privileges under the CI runtime identity."""
+"""Проверка фактических прав роли приложения в CI, без записи."""
 
 from django.db import connection
 
@@ -19,7 +19,7 @@ no_delete = (
     "catalogs_equipment",
 )
 read_only = ("django_migrations", "django_content_type", "auth_permission")
-# These are current relations, not immutable journal entries; correction may remove links.
+# Это текущие связи, а не неизменяемые записи журнала; при исправлении их можно удалить.
 card_relations = (
     "activity_worksubject",
     "activity_workemployee",

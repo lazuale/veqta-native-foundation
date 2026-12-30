@@ -72,7 +72,7 @@ def record_card_resources(scenario, size, action, validate, repetitions=3):
             returned_rows[-1] += cursor.rowcount
         return result
 
-    # Separate runs keep allocation tracing out of latency samples.
+    # Трассировка выделений памяти выполняется отдельно от замеров задержки.
     for _ in range(repetitions):
         returned_rows.append(0)
         start()

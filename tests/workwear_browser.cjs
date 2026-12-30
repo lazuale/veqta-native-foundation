@@ -83,9 +83,27 @@ async function main() {
       document.querySelector("#workwear-results input[name=q]")?.value === String(id),
       seed.request_id
     );
-    await page.locator("#workwear-results input[name=q]").fill("Заявка № "+seed.request_id);
+    const registryRows = page.locator("#workwear-results tbody");
+    const registrySearch = page.locator("#workwear-results input[name=q]");
+    const previousRows = await registryRows.innerText();
+    const previousUrl = page.url();
+    const failedSearch = "A09-unavailable";
+    await page.route(/\/workwear\/\?[^#]*q=A09-unavailable/, route => route.fulfill({
+      status: 503,
+      contentType: "text/html",
+      body: "Сервис временно недоступен",
+    }), {times: 1});
+    await registrySearch.fill(failedSearch);
+    await page.locator("[data-registry-error]").waitFor();
+    await page.waitForFunction(() => !document.querySelector("#workwear-results-loading")?.classList.contains("htmx-request"));
+    assert.equal(await registryRows.innerText(), previousRows);
+    assert.equal(await registrySearch.inputValue(), failedSearch);
+    assert.equal(page.url(), previousUrl);
+
+    await registrySearch.fill("Заявка № "+seed.request_id);
     await page.waitForFunction(id =>
       new URL(location.href).searchParams.get("q") === "Заявка № "+id &&
+      !document.querySelector("[data-registry-error]") &&
       document.querySelectorAll("#workwear-results tbody tr").length === 1, seed.request_id);
     console.log("PASS A09 explicit PPE request number");
     await page.screenshot({path: path.join(evidence, "workwear-registry-1366.png")});
@@ -179,7 +197,7 @@ async function main() {
       const response = await route.fetch();
       firstArrived();
       await held;
-      await route.fulfill({response}).catch(() => {}); // hx-sync may abort superseded request.
+      await route.fulfill({response}).catch(() => {}); // hx-sync может отменить запрос, вытесненный более новым.
     }, {times:1});
     await page.evaluate(() => {
       window.a08rSwappedCounts = [];
@@ -271,6 +289,20 @@ async function main() {
     await page.setViewportSize({width:1366,height:768});
     await page.goto(requestUrl);
     // Повторное назначение существующих позиций не должно менять состав.
+    const native = await browser.newContext({javaScriptEnabled:false, storageState:await page.context().storageState()});
+    try {
+      const nativePage = await native.newPage();
+      await nativePage.goto(requestUrl);
+      assert.equal(await nativePage.locator("[data-select-page]").isVisible(), false);
+      const row = nativePage.locator("[data-member]").first();
+      const selectedId = await row.inputValue();
+      await row.press("Space");
+      await nativePage.getByRole("button", {name: "Назначить СИЗ выбранным"}).press("Enter");
+      await nativePage.locator("#workwear-preview").waitFor();
+      assert.equal(await nativePage.locator("#pick_employee_ids").inputValue(), selectedId);
+    } finally {
+      await native.close();
+    }
     await page.locator("[data-member]").first().check();
     await page.getByRole("button", {name: "Назначить СИЗ выбранным"}).click();
     await page.locator("#workwear-preview").waitFor();
@@ -293,11 +325,12 @@ async function main() {
     await page.locator("form[data-workwear-remove] input[name=all_items]").check();
     const [removed] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/remove/") && response.request().method() === "POST"),
-      page.getByRole("button",{name:"Убрать",exact:true}).click(),
+      page.getByRole("button",{name:"Убрать",exact:true}).press("Enter"),
     ]);
     assert.equal(removed.status(), 200);
     assert.ok((await removed.text()).includes("Удалено строк: 2."), "Сервер не подтвердил удаление двух строк");
     await page.getByText("Удалено строк: 2.", {exact:true}).waitFor();
+    await page.waitForFunction(() => document.activeElement?.matches("[data-composition-heading]"));
     await page.getByText("2 сотрудников · 4 позиций", {exact:false}).waitFor();
     await page.screenshot({path:path.join(evidence,"workwear-removed-1366.png")});
     await page.getByRole("link",{name:"Зарегистрировать заявку",exact:true}).click();

@@ -1,4 +1,4 @@
-"""Owner-lock and typed-card regressions for work and document edits."""
+"""Проверки блокировки владельца и записи типизированных карточек при правках работ и документов."""
 
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -181,7 +181,7 @@ class TypedCardWrites(TransactionTestCase):
                     owner.entries.get().changes["card_context_v2"],
                     {"before": before, "after": payloads[winner]},
                 )
-                # Another stale submission must not alter typed rows or history.
+                # Повторная отправка устаревшей формы не меняет типизированные строки и историю.
                 ids = self.typed_ids(owner)
                 history = list(owner.entries.values().order_by("pk"))
                 self.assertEqual(
@@ -217,7 +217,7 @@ class TypedCardWrites(TransactionTestCase):
                     valid.update(systems_origin=None)
                 else:
                     valid.update(action=None)
-                # A stale Python instance must not authorize its original category.
+                # Устаревший экземпляр модели не должен разрешать исходную категорию.
                 self.assertEqual(owner.operation_kind, self.operation)
                 self.assertEqual(owner.direction, self.direction)
                 started = Queue()

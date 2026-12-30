@@ -1,4 +1,4 @@
-"""Read-only address predicate. The reverse relation is chosen by the owner."""
+"""Предикат адресного поиска без записи; обратную связь задаёт модель-владелец."""
 
 from django.db.models import Exists, OuterRef, Q
 
@@ -26,7 +26,7 @@ def address_match(
     if department:
         links = links.filter(department_at_id=department)
     if subject:
-        # A single mapping proves both subject and identity; date is not inferred.
+        # Одна связь подтверждает и предмет, и объект; дата из неё не выводится.
         terms = Q(
             subject_links__subject__code=subject,
             **{"subject_links__subject__" + owner_field + "_id": OuterRef("pk")},
@@ -61,7 +61,7 @@ def historical_address(
     organization=None,
     department=None,
 ):
-    """One snapshot, one object and one mapping; variables are bound JSON, not SQL."""
+    """Один снимок, один объект и одна связь; переменные передаются как параметры JSON, а не SQL."""
     from django.db.models import BooleanField, F, Func, JSONField, Value
 
     collection = "employees" if target == "employee" else "equipment"
@@ -115,7 +115,7 @@ def related_address(
     department=None,
     confirmed=False,
 ):
-    """Related candidates without a contradictory explicit mapping."""
+    """Возвращает связанные карточки без противоречащей явной связи."""
     links = link_model.objects.filter(
         **{owner_field + "_id": OuterRef("pk"), target + "_id": object_id}
     )
@@ -125,9 +125,9 @@ def related_address(
         links = links.filter(department_at_id=department)
     terms = Q()
     if subject:
-        # A different explicit mapping is not a match even if the card has the subject.
+        # Другая явная связь исключает совпадение, даже если предмет есть в карточке.
         terms &= Q(subject_links__isnull=True) | Q(subject_links__subject__code=subject)
-    # Known dates must intersect; unknown dates remain contextual only.
+    # Известные даты должны пересекаться; неизвестные остаются только контекстом.
     prefix = "subject_links__" if subject else ""
     if start:
         terms &= Q(**{prefix + "period_end__gte": start}) | Q(
@@ -157,7 +157,7 @@ def related_address(
 def filter_card_context(
     qs, data, *, owner, subject_model, entry_model, targets, confirmed
 ):
-    """One predicate policy for work and document cards; owner supplies its models."""
+    """Общие правила отбора карточек работ и документов; модели задаёт вызывающая сторона."""
     subject = data.get("subject_code")
     addressed = False
     for target, model in targets:

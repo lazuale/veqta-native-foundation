@@ -98,7 +98,7 @@ def _prepare_document_field(form, name, field, data, page_number, picker_field):
 
 
 def prepare_document_choices(form, data, *, picker_field=None):
-    """Limit displayed choices without narrowing Django's validation queryset."""
+    """Ограничивает отображаемые варианты, не сужая выборку для проверки Django."""
     target, _, requested_page = data.get("_document_picker", "").partition(":")
     for name, field in form.fields.items():
         if picker_field and name != picker_field:

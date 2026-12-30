@@ -1,4 +1,4 @@
-"""Validation of card inputs against the shared catalog; no writing here."""
+"""Проверка данных карточки по общему справочнику, без записи."""
 
 from datetime import date
 
@@ -27,7 +27,7 @@ def _validate_document_origins(payload, origins):
 
 
 def _affiliation_ids(payload):
-    """Load historical catalog references once for the entire card."""
+    """Однократно загружает исторические ссылки на справочник для всей карточки."""
     rows = [
         row for collection in ("employees", "equipment") for row in payload[collection]
     ]
@@ -89,7 +89,7 @@ def _validate_addresses(rows, model, affiliations, today, subject_origins, *, do
 
 
 def validate_payload(payload, leaf, *, document=False, required=False):
-    """Validate allowlists and explicit address mappings before owner writes."""
+    """Проверяет допустимые значения и явные адресные связи перед записью карточки."""
     subject_rows = payload["subjects"]
     codes = [row["code"] for row in subject_rows]
     validate_criteria(

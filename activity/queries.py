@@ -302,7 +302,7 @@ def control_data(filters, now, selected):
 
 
 def completion_responsibility(base, filters):
-    """Unique work per historical responsible; unknown P1 is not the actor."""
+    """Уникальные работы для каждого исторического ответственного; автор действия не заменяет неизвестного ответственного P1."""
     from django.contrib.auth import get_user_model
     from django.db.models import Case, CharField, When
     from django.db.models.fields.json import KeyTextTransform

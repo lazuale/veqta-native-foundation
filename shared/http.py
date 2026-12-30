@@ -11,7 +11,7 @@ from .access import can_view_or_change
 
 
 def atomic_post(view):
-    """Keep the complete POST action atomic; GET only reads and renders."""
+    """Весь обработчик POST атомарен; GET только читает данные и формирует ответ."""
 
     @wraps(view)
     def wrapped(request, *args, **kwargs):

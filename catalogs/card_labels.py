@@ -1,4 +1,4 @@
-"""One unambiguous label for authorized card objects."""
+"""Однозначные подписи объектов карточки, доступных по правам."""
 
 from .models import Employee
 

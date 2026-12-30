@@ -1,5 +1,5 @@
-// Component details from the approved VEQTA HTML reference.
-// Standard Bootstrap components remain the owners of behaviour and layout.
+// Детали компонентов из утверждённого HTML-эталона VEQTA.
+// Штатные компоненты Bootstrap по-прежнему отвечают за поведение и компоновку.
 html { scrollbar-gutter: stable; }
 h1, h2, h3, h4 { letter-spacing: -.025em; }
 .brand { font-size: 1rem; font-weight: 650; letter-spacing: .04em; }
@@ -17,7 +17,7 @@ h1, h2, h3, h4 { letter-spacing: -.025em; }
 }
 .form-control, .form-select { min-height: 38px; }
 .input-group-text { font-size: 1rem; }
-// Fit the selected sort label; extra supported sort choices must not widen the default toolbar.
+// Учитываем ширину выбранной подписи; дополнительные варианты не расширяют панель по умолчанию.
 .filter-panel #id_sort { field-sizing: content; }
 .nav-link:hover { background: #f3f3f1; }
 .tabs-line { border-bottom: 1px solid var(--bs-border-color); }

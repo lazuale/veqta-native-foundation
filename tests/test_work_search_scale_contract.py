@@ -70,7 +70,7 @@ class WorkSearchScaleContractTests(TestCase):
                         work=row, document=by_number, purpose=purpose
                     )
             if source in (3, 5, 6):
-                # Multiple history entries must not duplicate the registry row.
+                # Несколько записей истории не должны дублировать строку реестра.
                 for _ in range(2):
                     entry = WorkEntry.objects.create(
                         work=row,

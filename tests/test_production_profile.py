@@ -1,4 +1,4 @@
-"""Configuration contract without external services or real credentials."""
+"""Проверка конфигурации без внешних сервисов и реальных учётных данных."""
 
 import os
 import runpy

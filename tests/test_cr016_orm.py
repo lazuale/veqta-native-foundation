@@ -1,4 +1,4 @@
-"""Regression contracts for the isolated ORM simplifications."""
+"""Регрессионные проверки упрощений ORM в изолированном контуре."""
 
 from django import forms
 from django.test import TestCase

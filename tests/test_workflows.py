@@ -1,5 +1,7 @@
 """Штатные тесты Django для рабочих сценариев на одноразовом CI."""
 
+from io import BytesIO
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -638,6 +640,33 @@ class Workflows(TestCase):
         self.assertEqual(work.status, WorkStatus.OPEN)
         self.assertFalse(work.entries.exists())
 
+    def test_archive_discards_file_if_verification_fails_before_sql(self):
+        storage = Document._meta.get_field("file").storage
+        for failure in (OSError("synthetic read failure"), None):
+            with (
+                self.subTest(failure=failure),
+                patch.object(
+                    storage,
+                    "open",
+                    side_effect=failure,
+                    return_value=BytesIO(b"modified!"),
+                ),
+            ):
+                response = self.client.post(
+                    route("document_create"),
+                    {
+                        "direction": self.direction.pk,
+                        "operation_kind": self.kind.pk,
+                        "document_kind": self.doc_kind.pk,
+                        "file": SimpleUploadedFile("unverified.pdf", b"synthetic"),
+                    },
+                )
+                self.assertContains(response, "Регистрация не подтверждена")
+                self.assertFalse(Document.objects.exists())
+                self.assertFalse(
+                    any(path.is_file() for path in Path(self.files.name).rglob("*"))
+                )
+
     def test_archive_db_failure_is_not_reported_as_success(self):
         with patch(
             "documents.history.DocumentEntry.objects.create",
@@ -654,3 +683,11 @@ class Workflows(TestCase):
             )
         self.assertContains(response, "Регистрация не подтверждена")
         self.assertFalse(Document.objects.exists())
+        self.assertEqual(
+            [
+                path.read_bytes()
+                for path in Path(self.files.name).rglob("*")
+                if path.is_file()
+            ],
+            [b"synthetic"],
+        )

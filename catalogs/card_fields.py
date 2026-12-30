@@ -1,4 +1,4 @@
-"""Abstract fields shared by the two actual owners; no persistent catalog model."""
+"""Абстрактные поля двух моделей-владельцев; отдельной таблицы справочника нет."""
 
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
@@ -20,7 +20,7 @@ def discrepancy_field():
 
 
 def discrepancy_constraint(name):
-    # For a closed set the array cardinality must equal the number of distinct members.
+    # В закрытом наборе длина массива должна совпадать с числом уникальных значений.
     from django.db.models import Case, IntegerField, Value, When
     from django.db.models.lookups import Exact
 

@@ -341,7 +341,7 @@ class ArchiveQueryTests(TestCase):
         self.first.save(update_fields=["operation_kind"])
         for term in ("Архив", "СЗ", "Метка%_", "Искомый", "Пакет", "нет совпадений"):
             with self.subTest(term=term):
-                # Independent reference includes both many-to-many collections.
+                # Независимый эталон учитывает обе связи «многие ко многим».
                 expected = set(
                     Document.objects.filter(
                         Q(number__icontains=term)

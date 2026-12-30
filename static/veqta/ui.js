@@ -83,7 +83,7 @@
             callback();
             return;
           }
-          // The current response defines both membership and ordering; retain selected IDs only.
+          // Текущий ответ задаёт состав и порядок; сохраняем только выбранные ID.
           this.clearOptions((option, key) => this.items.includes(key) || key === "");
           this.loadedSearches[query] = true;
           activeQuery = query;
@@ -122,7 +122,7 @@
         .map(node => node.textContent)
         .join("")
         .trim());
-    // Real buttons remain operable by Enter/Space in both selection modes.
+    // Штатные кнопки активируются Enter и пробелом в обоих режимах выбора.
     const clearButton = {
       html: () => '<button type="button" class="clear-button btn btn-sm p-0 border-0 lh-1" aria-label="Очистить выбор" title="Очистить выбор">×</button>',
     };
@@ -152,8 +152,8 @@
       },
     });
     const widget = select.tomselect;
-    // Keep Tom Select's internal active option (needed on reopening), but expose
-    // aria-activedescendant only while its controlled listbox is open.
+    // Сохраняем внутренний активный вариант Tom Select для повторного открытия,
+    // но выставляем aria-activedescendant только пока связанный список открыт.
     const syncActiveDescendant = () => {
       const active = widget.activeOption;
       if (widget.isOpen && active?.id && widget.dropdown_content.contains(active)) {
@@ -166,10 +166,10 @@
     widget.hook("after", "close", syncActiveDescendant);
     widget.on("dropdown_open", syncActiveDescendant);
     syncActiveDescendant();
-    // Remote lists start without options. Tom Select's default ArrowDown
-    // handler only opens a closed list when it already has selectable options.
-    // Open the existing dropdown/search via its public API instead; do not
-    // intercept navigation or selection once the list is open.
+    // При поиске на сервере список изначально пуст. Штатный обработчик ArrowDown
+    // в Tom Select открывает закрытый список только при наличии вариантов.
+    // Открываем список поиска через публичный API, не перехватывая
+    // навигацию и выбор после открытия.
     if (endpoint) widget.focus_node.addEventListener("keydown", event => {
       if (event.key !== "ArrowDown" || event.target !== widget.focus_node ||
           widget.focus_node.getAttribute("aria-expanded") !== "false" ||
@@ -180,8 +180,8 @@
       widget.open();
     }, {capture:true});
     if (labelId) {
-      // The hidden native select submits the value; the visible Tom Select control
-      // is the keyboard and assistive-technology interaction point.
+      // Скрытый штатный select отправляет значение, а видимый Tom Select
+      // служит для работы с клавиатурой и вспомогательными технологиями.
       select.setAttribute("aria-labelledby", labelId);
       widget.focus_node.setAttribute("aria-labelledby", labelId);
       widget.dropdown_content.setAttribute("aria-labelledby", labelId);
@@ -195,16 +195,16 @@
       "aria-label",
       labelText ? "Поиск: " + labelText : "Поиск по списку"
     );
-    // Tom Select replaces the native select with an accessible combobox.
-    // Keep the native form control out of the accessibility tree to avoid
-    // exposing a second, visually hidden and non-operable select.
+    // Tom Select заменяет штатный select доступным комбинированным полем.
+    // Исключаем исходное поле из дерева доступности, чтобы не показывать
+    // второй, визуально скрытый и недоступный для работы select.
     if (!select.hasAttribute("aria-hidden")) {
       select.dataset.veqtaA11yHidden = "1";
       select.setAttribute("aria-hidden", "true");
     }
     if (select.hasAttribute("aria-label")) select.tomselect.dropdown_content.setAttribute("aria-label", select.getAttribute("aria-label"));
     select.tomselect.control.querySelector("button.clear-button")?.addEventListener("keydown", event => {
-      // The widget must not consume the native button's activation keys.
+      // Виджет не должен перехватывать клавиши активации штатной кнопки.
       if (event.key === " " || event.key === "Enter") event.stopPropagation();
     });
   }
@@ -224,7 +224,7 @@
     root.querySelectorAll("select").forEach(destroy);
   }
   const registryStates = new WeakMap();
-  const registry = target => target?.matches("#work-results,#document-results");
+  const registry = target => target?.matches("#work-results,#document-results,#workwear-results");
   function rememberRegistry(ctx, target) {
     if (!registry(target)) return;
     const active = document.activeElement;
@@ -358,7 +358,7 @@
     sections(root, ".context-original").forEach(updateUpload);
   }
   initialize(document);
-  // HTMX 4 exposes the actual inserted nodes, including outerHTML replacements.
+  // HTMX 4 передаёт реально вставленные узлы, в том числе после замены outerHTML.
   document.addEventListener("htmx:after:settle", event => {
     for (const root of event.detail.newContent || []) {
       if (root instanceof Element && root.isConnected) initialize(root);
@@ -434,10 +434,10 @@
     if (target?.id === "action-modal-content") return [target.closest(".modal"), bootstrap.Modal];
     return null;
   };
-  // Bootstrap's focusin trap handles moves to other document elements, but
-  // Chromium can move focus to browser chrome after the last tab stop
-  // (document.activeElement becomes BODY). Wrap only the two overlay edges;
-  // Bootstrap remains responsible for the dialog lifecycle and focus trap.
+  // Bootstrap перехватывает focusin при переходе на другие элементы документа,
+  // но Chromium может перевести фокус на элементы интерфейса браузера
+  // после последнего элемента диалога, не вызвав focusin в документе.
+  // Bootstrap по-прежнему управляет жизненным циклом диалога и удержанием фокуса.
   document.addEventListener("keydown", event => {
     if (event.key !== "Tab" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const dialog = event.target.closest?.("#action-panel.show,#action-modal.show");
@@ -450,7 +450,7 @@
       element.getClientRects().length && getComputedStyle(element).visibility === "visible" &&
       (typeof element.checkVisibility !== "function" || element.checkVisibility())
     );
-    // Positive tabindex (if present) precedes natural DOM-order tab stops.
+    // Положительный tabindex предшествует элементам в естественном порядке DOM.
     candidates.sort((a,b) => (a.tabIndex || Infinity) - (b.tabIndex || Infinity));
     const first = candidates[0];
     const last = candidates.at(-1);
@@ -515,7 +515,7 @@
     document.addEventListener(eventName, event => {
       if (!event.target.matches("#action-panel,#action-modal")) return;
       if (!refreshing && opener?.isConnected) {
-        // Dropdown items are hidden after activation; return to the visible trigger.
+        // После активации пункты скрываются; возвращаем фокус на видимый переключатель.
         const target = opener.getClientRects().length ? opener : opener.closest(".dropdown")?.querySelector('[data-bs-toggle="dropdown"]');
         target?.focus({preventScroll:true});
       }
@@ -558,7 +558,7 @@
   }
   function registryFailed(ctx) {
     if (!registry(ctx?.target)) return false;
-    // HTMX 4 can update history even when the response has swap:none.
+    // HTMX 4 может обновить историю даже при ответе со swap:none.
     ctx.swap = "none";
     ctx.push = "false";
     ctx.replace = "false";

@@ -19,7 +19,7 @@ def record(
     data = data or {}
     changes = dict(changes or {})
     if kind == WorkKind.COMPLETED:
-        # Actor and responsibility are separate; do not infer the latter for P1 facts.
+        # Автор действия и ответственный — разные роли; в фактах P1 ответственного не выводим.
         changes["assignee_at"] = {"before": None, "after": work.assignee_id}
     item = WorkEntry.objects.create(
         work=work,

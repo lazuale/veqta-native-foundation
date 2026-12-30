@@ -98,9 +98,26 @@
     }
   }
   mount(document);
+  document.querySelectorAll("#workwear-card").forEach(syncRows);
+  const focusedCardRequests = new WeakSet();
+  document.addEventListener("htmx:before:request", event => {
+    const ctx = event.detail.ctx;
+    if (ctx?.target?.id === "workwear-card" && ctx.target.contains(document.activeElement)) {
+      focusedCardRequests.add(ctx);
+    }
+  });
   document.addEventListener("htmx:after:swap", event => {
     mount(document);
     const ctx = event.detail.ctx;
+    if (ctx?.target?.id === "workwear-card") {
+      const card = document.getElementById("workwear-card");
+      if (card) {
+        syncRows(card);
+        if (focusedCardRequests.has(ctx) && document.activeElement === document.body) {
+          (card.querySelector("[data-composition-error]") || card.querySelector("[data-composition-heading]"))?.focus();
+        }
+      }
+    }
     if (ctx?.target?.id !== "workwear-preview" || !current(ctx)) return;
     const target = preview();
     for (const section of target.querySelectorAll("details[data-preview-section]")) {
@@ -114,12 +131,7 @@
   function syncRows(card) {
     const boxes = [...card.querySelectorAll("[data-member]")];
     const checked = boxes.filter(box => box.checked);
-    const ids = checked.map(input => input.value).join(",");
     const count = checked.length;
-    for (const selector of ["form[data-workwear-remove]", "form[data-selected-people]"]) {
-      const field = card.querySelector(selector + " input[name=employee_ids]");
-      if (field) field.value = ids;
-    }
     const all = card.querySelector("[data-select-page]");
     const summary = card.querySelector("[data-selected-count]");
     if (summary) summary.textContent = "Выбрано: " + count;

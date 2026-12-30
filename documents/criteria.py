@@ -1,4 +1,4 @@
-"""Typed writes owned exclusively by documents. Call inside the owner transaction."""
+"""Запись типизированных связей документов; вызывать внутри транзакции документа."""
 
 from django.db import transaction
 
@@ -17,7 +17,7 @@ from .models import (
 
 @transaction.atomic
 def replace_criteria(document, payload, *, required=False):
-    """Replace current typed associations under the owner lock; history belongs to caller."""
+    """Заменяет текущие типизированные связи под блокировкой документа; историю пишет вызывающий код."""
     locked = Document.objects.select_for_update().get(pk=document.pk)
     validate_payload(
         payload,
@@ -35,7 +35,7 @@ def replace_criteria(document, payload, *, required=False):
             "discrepancies_origin",
         )
     )
-    # Restrict mappings to subjects from precisely this owner.
+    # Связи ограничены предметами именно этого документа.
     document.employee_links.all().delete()
     document.equipment_links.all().delete()
     document.subjects.all().delete()

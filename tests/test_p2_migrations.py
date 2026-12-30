@@ -1,4 +1,4 @@
-"""P1 -> P2 -> P1 rehearsal on Django's disposable test database only."""
+"""Репетиция P1 → P2 → P1 только на одноразовой тестовой БД Django."""
 
 from importlib import import_module
 from types import SimpleNamespace
@@ -28,7 +28,7 @@ class P2MigrationRehearsal(TransactionTestCase):
     def test_preservation_and_empty_rollback(self):
         old = self.migrate(self.p1)
         try:
-            # TransactionTestCase may follow a flush; restore the original P1 seed.
+            # TransactionTestCase может идти после очистки БД; восстанавливаем начальные данные P1.
             import_module("catalogs.migrations.0007_seed_pilot_classification").seed(
                 old, SimpleNamespace(connection=connection)
             )

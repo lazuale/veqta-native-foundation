@@ -1,4 +1,4 @@
-"""Versioned URLs for immutable, separately collected release assets."""
+"""Версионированные URL неизменяемых ресурсов, собранных отдельно для релиза."""
 
 from functools import lru_cache
 from hashlib import file_digest

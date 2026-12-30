@@ -29,6 +29,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 15
+      postgres_restore:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: nf-ci-ephemeral-admin
+          POSTGRES_DB: postgres
+        ports:
+          - 127.0.0.1:55441:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
     env:
       VEQTA_NF_ENV: isolated
       VEQTA_NF_MODE: migration
@@ -72,13 +85,18 @@ jobs:
       - name: Изолированные роли PostgreSQL
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
+          PG_RESTORE_CONTAINER: ${{ job.services.postgres_restore.id }}
         run: |
+          set -euo pipefail
           mkdir -p "$EVIDENCE"
-          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+          test "$PG_CONTAINER" != "$PG_RESTORE_CONTAINER"
+          for container in "$PG_CONTAINER" "$PG_RESTORE_CONTAINER"; do
+            docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
           CREATE ROLE veqta_dev_migrator LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-migrator';
           CREATE ROLE veqta_dev_runtime LOGIN NOCREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'nf-ci-ephemeral-runtime';
-          ALTER DATABASE veqta_dev OWNER TO veqta_dev_migrator;
           SQL
+          done
+          docker exec "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c 'ALTER DATABASE veqta_dev OWNER TO veqta_dev_migrator'
           docker exec "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d veqta_dev -c "SELECT version(), current_database();" | tee "$EVIDENCE/postgresql.txt"
           test "$(docker exec "$PG_CONTAINER" psql -XAt -U postgres -d veqta_dev -c 'SHOW server_version_num')" = 190000
           python - <<'PY'
@@ -205,13 +223,14 @@ jobs:
         if: ${{ always() && steps.synthetic_fixtures.outcome == 'success' }}
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
+          PG_RESTORE_CONTAINER: ${{ job.services.postgres_restore.id }}
+          DB_RESTORE_PORT: "55441"
         run: |
           set -euo pipefail
-          # Без рабочих данных и новых механизмов продукта: штатные pg_dump/pg_restore и tar.
+          # Логины подготовлены отдельно; владельцы объектов и ACL берутся из дампа.
           docker exec "$PG_CONTAINER" pg_dump -U postgres -d veqta_dev -Fc > "$RUNNER_TEMP/nf-restore.dump"
           tar -C private/originals -cf "$RUNNER_TEMP/nf-originals.tar" .
-          docker exec "$PG_CONTAINER" createdb -U postgres veqta_dev_restore
-          docker exec -i "$PG_CONTAINER" pg_restore -U postgres --exit-on-error -d veqta_dev_restore < "$RUNNER_TEMP/nf-restore.dump"
+          docker exec -i "$PG_RESTORE_CONTAINER" pg_restore -U postgres --exit-on-error --create -d postgres < "$RUNNER_TEMP/nf-restore.dump"
           mkdir -p "$RUNNER_TEMP/nf-restore-originals"
           tar -C "$RUNNER_TEMP/nf-restore-originals" -xf "$RUNNER_TEMP/nf-originals.tar"
           python - <<'PY' | tee "$EVIDENCE/restore.log"
@@ -221,9 +240,10 @@ jobs:
           import psycopg
           from psycopg import sql
 
-          def snapshot(db, root):
-              with psycopg.connect(host="127.0.0.1", port=os.environ["DB_PORT"], dbname=db,
+          def snapshot(port, root):
+              with psycopg.connect(host="127.0.0.1", port=port, dbname=os.environ["DB_NAME"],
                                    user="postgres", password="nf-ci-ephemeral-admin") as conn:
+                  cluster = conn.execute("SELECT system_identifier FROM pg_control_system()").fetchone()[0]
                   tables = conn.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").fetchall()
                   rows = {}
                   for (table,) in tables:
@@ -234,13 +254,15 @@ jobs:
                       content = (root / file).read_bytes()
                       assert len(content) == size and sha256(content).hexdigest() == digest, file
                       files[file] = (size, digest)
-                  actual = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+                  actual = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
                   assert actual == set(files), (actual - set(files), set(files) - actual)
-                  return rows, files
-          source = snapshot("veqta_dev", Path("private/originals"))
-          restored = snapshot("veqta_dev_restore", Path(os.environ["RUNNER_TEMP"], "nf-restore-originals"))
-          assert source == restored, (source, restored)
-          print(f"PASS: equal row contents across {len(source[0])} public tables; {len(source[1])} originals restored, all sizes and SHA-256 verified; zero missing or orphan files")
+                  return cluster, rows, files
+          source_id, source_rows, source_files = snapshot(os.environ["DB_PORT"], Path("private/originals"))
+          restore_id, restore_rows, restore_files = snapshot(os.environ["DB_RESTORE_PORT"], Path(os.environ["RUNNER_TEMP"], "nf-restore-originals"))
+          assert source_id != restore_id, "Source and restore must be separate PostgreSQL clusters"
+          assert source_rows == restore_rows, "Restored rows differ from source"
+          assert source_files == restore_files, "Restored files differ from source"
+          print(f"PASS: distinct PostgreSQL clusters; equal row contents across {len(source_rows)} public tables; {len(source_files)} originals restored, all sizes and SHA-256 verified; zero missing or orphan files")
           PY
       - name: Сверка оригиналов под runtime-ролью
         if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
@@ -252,8 +274,10 @@ jobs:
           set -o pipefail
           python manage.py check_originals 2>&1 | tee "$EVIDENCE/originals-check.log"
       - name: Репетиция промышленного HTTPS и запуска восстановленной копии
+        id: release_rehearsal
+        if: ${{ success() && steps.synthetic_restore.outcome == 'success' }}
         env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
+          DB_PORT: "55441"
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_dev_runtime
           DB_PASSWORD: nf-ci-ephemeral-runtime
@@ -264,7 +288,7 @@ jobs:
           fi
           bash tests/release_rehearsal.sh | tee "$EVIDENCE/release-rehearsal.log"
       - name: Нагрузочная проба после восстановления (только синтетические данные)
-        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.release_rehearsal.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_dev_runtime
@@ -273,7 +297,7 @@ jobs:
           set -o pipefail
           python manage.py shell < tests/load_probe.py | tee "$EVIDENCE/load-probe.jsonl"
       - name: Нагрузочная проба кадрового справочника и заявок СИЗ
-        if: ${{ !cancelled() && steps.synthetic_restore.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.release_rehearsal.outcome == 'success' }}
         env:
           VEQTA_NF_MODE: runtime
           DB_USER: veqta_dev_runtime

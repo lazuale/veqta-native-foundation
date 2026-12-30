@@ -69,7 +69,7 @@ class CardPageTests(TestCase):
                 for i in range(45)
             ]
         )
-        # Two large facts on the same history page, independently paged.
+        # Две большие записи на одной странице истории, каждая со своей пагинацией.
         cls.first = cls.fact(cls.work, WorkKind.NOTE, cls.docs)
         cls.second = cls.fact(cls.work, WorkKind.NOTE, cls.docs)
         cls.related = Work.objects.bulk_create(

@@ -1,4 +1,4 @@
-// P2: explicit card category, criteria and address mappings at desktop viewports.
+// P2: явная категория карточки, критерии и адресные связи при настольных размерах окна.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -10,9 +10,9 @@ const seed = JSON.parse(fs.readFileSync(path.join(evidence, "browser-fixture.jso
 
 async function choose(page, select, value, query) {
   const wrapper = page.locator(select + " + .ts-wrapper");
-  // A populated multi-select can have a chip in the centre; the native
-  // Tom Select dropdown arrow is the stable target for opening it again.
-  // Revealing an optional object field focuses Tom Select and may already open it.
+  // У заполненного поля множественного выбора в центре может быть метка;
+  // стрелка списка Tom Select служит надёжной целью для повторного открытия.
+  // Показ необязательного поля переводит фокус в Tom Select и может сразу открыть список.
   const control = wrapper.locator(".ts-control");
   if (!await wrapper.locator(".ts-dropdown").isVisible()) {
     const bounds = await control.boundingBox();
@@ -21,7 +21,7 @@ async function choose(page, select, value, query) {
   }
   if (query) await wrapper.locator(".dropdown-input").fill(query);
   await wrapper.locator('.ts-dropdown [data-selectable][data-value="' + value + '"]').click();
-  // Multi-select deliberately remains open; leave it before the next field.
+  // Список множественного выбора намеренно остаётся открытым; выходим перед следующим полем.
   await page.keyboard.press("Escape");
 }
 
@@ -59,7 +59,7 @@ async function main() {
       const history = addressDetails.locator("[data-address-history]");
       await history.locator(":scope > summary").click();
       assert.equal(await history.evaluate(el => el.open), true);
-      // Each enhanced history picker retains its own explicit label.
+      // Каждое расширенное поле подбора в истории сохраняет явную подпись.
       for (const select of await history.locator("select").all()) {
         const name = await select.evaluate(el => {
           const focus = el.tomselect?.focus_node;
@@ -68,7 +68,7 @@ async function main() {
         assert.match(name, /на дату/);
       }
       assert.equal(await history.locator("select").count(), 2);
-      // The global period event redraws address fields without changing the saved value.
+      // Общее событие смены периода обновляет поля адресов, не меняя сохранённое значение.
       await page.locator("#id_period_end").dispatchEvent("change");
       assert.equal(await history.evaluate(el => el.open), true);
       await addressDetails.locator(":scope > summary").click();
@@ -104,7 +104,7 @@ async function main() {
     assert.deepEqual(subset.employees[0].subjects, ["ts_hours"]);
     await page.screenshot({path:path.join(evidence, "p2-inline-address.png"),fullPage:true});
     await page.goto(workUrl);
-    // Completed work and standalone document must use the same components.
+    // Завершённая работа и самостоятельный документ используют одни компоненты.
     for (const route of ["/works/done/", "/documents/new/"]) {
       await page.goto(root + route);
       await choose(page, "#id_direction_leaf", seed.p2_direction + ":" + seed.p2_operation);
@@ -128,7 +128,7 @@ async function main() {
     await page.keyboard.press("Escape");
     assert.equal(await page.locator('[data-address-panel="employees"]').isVisible(), false);
     assert.equal(await page.locator('[data-address-panel="equipment"]').isVisible(), false);
-    // Registry filtering goes through the canonical integer field and HTMX.
+    // Реестр фильтруется по каноническому целочисленному полю через HTMX.
     for (const [route, filters] of [["/works/", "#work-filters"], ["/documents/", "#document-filters"]]) {
       await page.goto(root + route);
       await page.locator('button[data-bs-target="' + filters + '"]').click();

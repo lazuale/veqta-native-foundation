@@ -1,4 +1,4 @@
-"""P1: exhaustive category pairs, seed, archive inheritance and no duplicate counts."""
+"""P1: все пары категорий, начальные данные, наследование в архиве и отсутствие двойного подсчёта."""
 
 import json
 from importlib import import_module
@@ -181,7 +181,7 @@ class PilotClassificationTests(TestCase):
             doc.entries.get().changes["context_origin"]["after"],
             ContextOrigin.INHERITED,
         )
-        # A forged independent category must not override the actual work context.
+        # Подставленная самостоятельная категория не должна переопределять контекст работы.
         response = self.client.post(
             route("attachment_upload", work.pk, "material"),
             {
@@ -202,7 +202,7 @@ class PilotClassificationTests(TestCase):
             ),
             (root.pk, None, ContextOrigin.INHERITED),
         )
-        # An independently registered document keeps its own context after linking.
+        # Самостоятельно зарегистрированный документ сохраняет свой контекст после привязки.
         response = self.client.post(
             route("document_create"),
             {

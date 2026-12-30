@@ -345,7 +345,7 @@ async function main() {
     assert.equal(await page.locator(".app-navbar").count(),1);
     console.log("PASS native HTMX registry filtering");
 
-    // F01: Work and Document share the registry controls, without duplicating fields.
+    // F01: работы и документы используют общие элементы реестра без дублирования полей.
     for (const [url, panelId, primaryName] of [
       ["/works/?scope=all", "work-filters", "status"],
       ["/documents/", "document-filters", "document_kind"],
@@ -373,7 +373,7 @@ async function main() {
     }
     console.log("PASS F01 shared filters, empty state and reset in both registries");
 
-    // F05: failed registry GET leaves the previous list and typed query intact.
+    // F05: ошибка GET реестра сохраняет предыдущий список и введённый запрос.
     await go("/documents/");
     const previousRows = await page.locator("#document-results tbody").innerText();
     const previousUrl = page.url();
@@ -416,7 +416,7 @@ async function main() {
     assert.ok(await page.getByText("Browser note: preserve input",{exact:true}).isVisible());
     console.log("PASS multi-document selection and unsaved form data survive search");
 
-    // Two independent pickers on the same form: fragment search must not reset its peer.
+    // Два независимых поля подбора в одной форме: поиск фрагмента не сбрасывает соседнее поле.
     await go("/works/done/");
     await page.locator("button[data-bs-target='#id_basis_archive']").click();
     await page.locator("#id_basis").selectOption(String(seed.latest));
@@ -732,7 +732,7 @@ async function main() {
     // Контракт — корректные байты inline PDF и защищённая вкладка.
     await pdfPage.waitForLoadState("load");
     await pdfPage.setViewportSize({width:1440,height:900});
-    await pdfPage.waitForTimeout(1200); // settle the browser-owned renderer for visual inspection
+    await pdfPage.waitForTimeout(1200); // Даём встроенному просмотру PDF завершить отрисовку перед визуальной проверкой.
     await pdfPage.screenshot({path:path.join(evidence,"native-pdf-1440.png"),animations:"disabled"});
     fs.writeFileSync(path.join(evidence,"pdf-viewer-diagnostic.json"), JSON.stringify({
       url: pdfPage.url(), frames: pdfPage.frames().map(frame=>frame.url()),

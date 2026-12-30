@@ -114,6 +114,9 @@ def card_context(request, req, *, remove=None, notice="", error=""):
         "employee_count": len({e for e, _, _ in all_pairs}),
         "edit": edit,
         "select": select,
+        "selected_employees": (
+            remove.cleaned_data.get("employee_ids", ()) if remove is not None else ()
+        ),
         "remove": (
             remove if remove is not None else RemoveForm(req=req, auto_id="remove_%s")
         )
@@ -211,14 +214,17 @@ def preview(request, pk):
         return selection_response(
             request, req, SelectionForm(req=req, auto_id="pick_%s"), error=error
         )
-    if request.method == "GET":
+    if request.method == "GET" or request.POST.get("select_existing") == "1":
+        raw_ids = (
+            request.GET.get("employee_ids", "")
+            if request.method == "GET"
+            else ",".join(request.POST.getlist("selected_employees"))
+        )
         return selection_response(
             request,
             req,
             SelectionForm(
-                req=req,
-                auto_id="pick_%s",
-                initial={"employee_ids": request.GET.get("employee_ids", "")},
+                req=req, auto_id="pick_%s", initial={"employee_ids": raw_ids}
             ),
         )
     form = SelectionForm(request.POST, req=req, auto_id="pick_%s")
@@ -309,7 +315,10 @@ def add(request, pk):
 def remove(request, pk):
     require(request.user.has_perm("workwear.change_workwearrequest"))
     req = request_object(pk)
-    form = RemoveForm(request.POST, req=req, auto_id="remove_%s")
+    data = request.POST.copy()
+    if "selected_employees" in data:
+        data["employee_ids"] = ",".join(data.getlist("selected_employees"))
+    form = RemoveForm(data, req=req, auto_id="remove_%s")
     if not form.is_valid():
         return render_card(
             request, req, remove=form, error="Проверьте выбранные позиции."
@@ -324,7 +333,9 @@ def remove(request, pk):
             all_items=data["all_items"],
         )
     except ValidationError as exc:
-        return render_card(request, request_object(pk), error=" ".join(exc.messages))
+        return render_card(
+            request, request_object(pk), remove=form, error=" ".join(exc.messages)
+        )
     if fragment(request):
         return render_card(
             request, request_object(pk), notice=f"Удалено строк: {count}."

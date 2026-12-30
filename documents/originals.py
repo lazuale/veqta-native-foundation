@@ -47,12 +47,16 @@ def prepare_original(form, user, previous=None):
     doc.file.save(upload.name, upload, save=False)
     copied = sha256()
     copied_size = 0
-    with doc.file.open("rb") as stored:
-        for chunk in iter(lambda: stored.read(1024 * 1024), b""):
-            copied.update(chunk)
-            copied_size += len(chunk)
-    if copied_size != size or copied.hexdigest() != doc.sha256:
-        raise OSError("Stored original differs from upload")
+    try:
+        with doc.file.open("rb") as stored:
+            for chunk in iter(lambda: stored.read(1024 * 1024), b""):
+                copied.update(chunk)
+                copied_size += len(chunk)
+        if copied_size != size or copied.hexdigest() != doc.sha256:
+            raise OSError("Stored original differs from upload")
+    except OSError:
+        discard_unpublished_original(doc)
+        raise
     return doc
 
 

@@ -29,7 +29,7 @@ def document_context(work):
 
 
 def context_token(work, *, payload=None):
-    """HMAC of exactly the inherited context, not identifiers in the browser token."""
+    """HMAC охватывает только наследуемый контекст; токен не содержит идентификаторов."""
     values = {
         key: canonical_value(getattr(work, key))
         for key in (
@@ -68,7 +68,7 @@ def bind_context_token(form, work, user, *, payload=None):
 
 
 def subset_attributes(user, payload):
-    """One permission-scoped projection for every child of the same action."""
+    """Формирует единый доступный по правам контекст для всех вложений действия."""
     choices = {}
     for collection, model in (("employees", Employee), ("equipment", Equipment)):
         if not user.has_perm("catalogs.view_" + model._meta.model_name):
@@ -90,7 +90,7 @@ def subset_attributes(user, payload):
 
 
 def subset_context(payload, subset, user):
-    """Explicitly select only addresses/mappings already in the signed context."""
+    """Выбирает только адреса и связи, уже входящие в подписанный контекст."""
     require_context_access(user, payload)
     if subset is None:
         return payload
@@ -136,13 +136,13 @@ def subset_context(payload, subset, user):
 
 
 def checked_document_context(form, work):
-    """Read once under the owner's lock; return exactly the verified payload."""
+    """Однократно читает данные под блокировкой работы и возвращает проверенный контекст."""
     payload = document_context(work)
     provided = form.data.get("context_token", "")
     if provided:
         valid = constant_time_compare(provided, context_token(work, payload=payload))
     else:
-        # Compatibility for P1-style POST only when no P2 criteria is inherited.
+        # Допускаем POST формы P1 только при отсутствии наследуемых критериев P2.
         valid = not any(payload.values())
     return payload if valid else None
 

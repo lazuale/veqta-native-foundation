@@ -1,4 +1,4 @@
-"""Shared, subject-aware lookup on an already authorized queryset."""
+"""Общий предметный поиск по выборке, уже ограниченной правами доступа."""
 
 import re
 from itertools import permutations
@@ -9,19 +9,19 @@ from shared.search import normalize, normalized_field
 
 
 def name_pattern(tokens):
-    # Escape the user input; only our word boundaries and prefix rules are regex.
+    # Экранируем ввод; регулярными выражениями остаются только правила границ слов и префиксов.
     return r"(^|\s)" + r"\S*(\s+\S+)*\s+".join(map(re.escape, tokens))
 
 
 def search_employees(qs, query):
-    """One-token name search is surname-only; multi-token search refines FIO."""
+    """Одно слово ищет по фамилии; несколько слов уточняют поиск по ФИО."""
     term = normalize(query)
     if not term:
         return qs
     tokens = term.split()
     number = query.strip()
-    # A single token containing a digit is a personnel identifier, not a surname.
-    # Keep the number lookup independent of FIO regex evaluation and ranking.
+    # Одно слово с цифрой — табельный идентификатор, а не фамилия.
+    # Поиск номера не запускает регулярные выражения и ранжирование по ФИО.
     if len(tokens) == 1 and any(char.isdigit() for char in number):
         return (
             qs.filter(personnel_number__icontains=number)
@@ -42,10 +42,10 @@ def search_employees(qs, query):
         surname_exact = Q(lookup_name__regex=surname + r"(\s|$)")
         ranks = [When(surname_exact, then=Value(2))]
     else:
-        # Preserve multi-token lookup in any order (up to standard three-part FIO).
+        # Для ФИО из трёх частей или меньше сохраняем поиск в любом порядке.
         orders = permutations(tokens) if len(tokens) <= 3 else [tokens]
         patterns = [name_pattern(order) for order in orders]
-        # Keep the existing separate regexes for unbounded Admin inputs.
+        # Для ввода без ограничения длины в Admin сохраняем отдельные выражения.
         if len(term) <= 200:
             patterns = ["|".join(patterns)]
         match = Q()

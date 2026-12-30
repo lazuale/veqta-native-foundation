@@ -1,15 +1,15 @@
-/* WCAG 2.2 AA: contrast correction for grouped catalog options. */
+/* WCAG 2.2 AA: повышаем контраст заголовков групп в списке справочника. */
 .ts-dropdown .optgroup-header {
   color: #626b73;
 }
 
-/* WCAG 1.4.3: keep action-dialog headings at a readable contrast ratio. */
+/* WCAG 1.4.3: сохраняем достаточный контраст заголовков диалогов действий. */
 #action-modal .modal-header h2 {
   color: #212529;
 }
 
-/* WCAG 1.4.10: allow the shared header to reflow at narrow CSS viewports.
-   Desktop layouts remain unchanged above this breakpoint. */
+/* WCAG 1.4.10: разрешаем перенос элементов общей шапки при узкой области просмотра.
+   Выше этой границы компоновка остаётся прежней. */
 @media (max-width: 700px) {
   .app-navbar > .container-fluid {
     flex-wrap: wrap !important;
@@ -33,7 +33,7 @@
   }
 }
 
-/* WCAG 1.4.10: keep the responsive chart canvas within its grid column. */
+/* WCAG 1.4.10: адаптивный холст графика не выходит за пределы своего столбца. */
 #control-dynamics .control-chart {
   width: 100%;
   max-width: 100%;

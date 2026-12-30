@@ -1,4 +1,4 @@
-"""Regression: stale forms cannot overwrite accepted changes or append history."""
+"""Проверка: устаревшая форма не перезаписывает принятые правки и не дополняет историю."""
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -28,7 +28,7 @@ from .test_workflows import REGULAR, actor, route
 def token(client, url, **headers):
     response = client.get(url, **headers)
     assert response.status_code == 200
-    # Characterization test also runs on the old revision, which has no token.
+    # Проверка исходного поведения работает и на старой ревизии без токена.
     form = response.context["form"]
     return form["edit_token"].value() if "edit_token" in form.fields else ""
 
