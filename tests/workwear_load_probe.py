@@ -108,33 +108,32 @@ def record_import_contention(package, today, position, n, validate, repetitions=
         assert Position.objects.get(pk=position.pk).name == name
         return started, round((acquired - started) * 1000, 2)
 
+    def run_preview(lock_acquired):
+        def observe_lock(execute, sql, params, many, context):
+            result = execute(sql, params, many, context)
+            if sql.startswith("SELECT pg_advisory_xact_lock("):
+                lock_acquired.set()
+            return result
+
+        try:
+            connection.ensure_connection()
+            started = perf_counter()
+            with connection.execute_wrapper(observe_lock):
+                result = imports.accept(package, today)
+            finished = perf_counter()
+            validate(result)
+            return finished, round((finished - started) * 1000, 2)
+        finally:
+            connection.close()
+            lock_acquired.set()
+
     baseline, concurrent, preview, overlap = [], [], [], []
     with ThreadPoolExecutor(max_workers=1) as executor:
         for sample in range(repetitions):
             lock_acquired = Event()
-
-            def observe_lock(execute, sql, params, many, context):
-                result = execute(sql, params, many, context)
-                if sql.startswith("SELECT pg_advisory_xact_lock("):
-                    lock_acquired.set()
-                return result
-
-            def run_preview():
-                try:
-                    connection.ensure_connection()
-                    started = perf_counter()
-                    with connection.execute_wrapper(observe_lock):
-                        result = imports.accept(package, today)
-                    finished = perf_counter()
-                    validate(result)
-                    return finished, round((finished - started) * 1000, 2)
-                finally:
-                    connection.close()
-                    lock_acquired.set()
-
             _, wait = manual_write(f"Ручная должность {sample} — без импорта")
             baseline.append(wait)
-            future = executor.submit(run_preview)
+            future = executor.submit(run_preview, lock_acquired)
             if not lock_acquired.wait(timeout=15):
                 raise TimeoutError("Предпросмотр не дошёл до общей блокировки.")
             if future.done():
