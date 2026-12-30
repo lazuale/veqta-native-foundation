@@ -15,7 +15,7 @@
              hx-get="{{ query }}"
              hx-target="#work-results"
              hx-swap="outerHTML"
-             hx-push-url="true">{{ label }}</a>
+             hx-push-url="true" hx-sync="#main:replace">{{ label }}</a>
         {% endfor %}
       </nav>
       <span class="small text-body-secondary ms-auto" role="status">{{ work_count }}</span>
@@ -29,7 +29,7 @@
           hx-push-url="true"
           hx-indicator="#work-results-loading"
           hx-trigger="submit, input changed delay:400ms from:#id_q, change from:select[name], change from:#id_department_exact, change from:[data-card-filter]"
-          hx-sync="#work-results:replace"
+          hx-sync="#main:replace"
           hx-status:4xx="swap:none"
           hx-status:5xx="swap:none">
       <input type="hidden" name="scope" value="{{ form.scope.value|default:'mine' }}">
@@ -57,7 +57,7 @@
            hx-get="{{ query }}"
            hx-target="#work-results"
            hx-swap="outerHTML"
-           hx-push-url="true">
+           hx-push-url="true" hx-sync="#main:replace">
           {% if value %}
             {{ label }}
           {% else %}
