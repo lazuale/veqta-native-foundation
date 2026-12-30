@@ -321,9 +321,8 @@ class DocumentPickerTests(TestCase):
 
     def test_invalid_no_js_picker_navigation_error_contract_ab(self):
         data = {
-            "direction": self.direction.pk,
-            "operation_kind": self.kind.pk,
-            "priority": "invalid-priority",
+            "direction": "",
+            "operation_kind": "",
             "basis": self.docs[0].pk,
             "basis_q": "picker-001",
             "result_documents": [self.docs[-1].pk],
@@ -337,7 +336,7 @@ class DocumentPickerTests(TestCase):
         for response in (submit, navigation):
             self.assertEqual(response.status_code, 200)
             form = response.context["form"]
-            self.assertIn("priority", form.errors)
+            self.assertIn("direction", form.errors)
             self.assertEqual(form["result"].value(), data["result"])
             self.assertIn(self.docs[0].pk, dict(form.fields["basis"].widget.choices))
             self.assertIn(
@@ -350,14 +349,14 @@ class DocumentPickerTests(TestCase):
             .number,
             2,
         )
-        self.assertContains(submit, 'id="id_priority_error"')
-        self.assertNotContains(navigation, 'id="id_priority_error"')
+        self.assertContains(submit, 'id="id_direction_error"')
+        self.assertNotContains(navigation, 'id="id_direction_error"')
         # Diagnostic only: a missing target is an audit finding, not an accepted
         # accessibility contract. Do not make the test require the defect.
         for label, response in (("submit", submit), ("navigation", navigation)):
             html = response.content.decode()
-            reference = 'aria-describedby="id_priority_error"' in html
-            target = 'id="id_priority_error"' in html
+            reference = 'aria-describedby="id_direction_error"' in html
+            target = 'id="id_direction_error"' in html
             print(f"R02-12 {label}: error_reference={reference}; error_target={target}")
         self.assertEqual(Work.objects.count(), 1)
         self.assertFalse(WorkEntry.objects.exists())
