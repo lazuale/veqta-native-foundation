@@ -319,6 +319,43 @@ class DocumentPickerTests(TestCase):
         self.assertFalse(WorkEntry.objects.exists())
         self.assertFalse(WorkDocument.objects.exists())
 
+    def test_invalid_no_js_picker_navigation_error_contract_ab(self):
+        data = {
+            "direction": "",
+            "operation_kind": "",
+            "basis": self.docs[0].pk,
+            "basis_q": "picker-001",
+            "result_documents": [self.docs[-1].pk],
+            "result_documents_q": "picker",
+            "result": "Черновик",
+        }
+        submit = self.client.post(route("work_done"), data)
+        navigation = self.client.post(
+            route("work_done"), {**data, "_document_picker": "result_documents:2"}
+        )
+        for response in (submit, navigation):
+            self.assertEqual(response.status_code, 200)
+            form = response.context["form"]
+            self.assertIn("direction", form.errors)
+            self.assertEqual(form["result"].value(), data["result"])
+            self.assertIn(self.docs[0].pk, dict(form.fields["basis"].widget.choices))
+            self.assertIn(
+                self.docs[-1].pk, dict(form.fields["result_documents"].widget.choices)
+            )
+        self.assertEqual(
+            navigation.context["form"]
+            .fields["result_documents"]
+            .document_picker["page"]
+            .number,
+            2,
+        )
+        for response in (submit, navigation):
+            self.assertContains(response, 'aria-describedby="id_direction_error"')
+            self.assertContains(response, 'id="id_direction_error"', count=1)
+        self.assertEqual(Work.objects.count(), 1)
+        self.assertFalse(WorkEntry.objects.exists())
+        self.assertFalse(WorkDocument.objects.exists())
+
     def test_picker_does_not_widen_its_allowed_queryset(self):
         data = QueryDict(mutable=True)
         allowed, forbidden = self.docs[0].pk, self.docs[-1].pk

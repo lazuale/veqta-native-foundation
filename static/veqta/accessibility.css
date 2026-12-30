@@ -32,15 +32,3 @@
     margin-inline-start: auto !important;
   }
 }
-
-/* WCAG 1.4.10: адаптивный холст графика не выходит за пределы своего столбца. */
-#control-dynamics .control-chart {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-}
-
-#control-dynamics .control-chart canvas {
-  display: block;
-  max-width: 100%;
-}

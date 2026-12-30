@@ -24,7 +24,7 @@
       {{ field.help_text }}
     </div>
   {% endif %}
-  {% if not picker_navigation and field.errors %}
+  {% if field.errors %}
     <div class="text-danger small" role="alert">
       {{ field.errors }}
     </div>

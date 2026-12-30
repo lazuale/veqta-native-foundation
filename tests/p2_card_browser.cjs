@@ -28,6 +28,7 @@ async function choose(page, select, value, query) {
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true });
   try {
+    await require("./native_component_ab.cjs")(browser, evidence);
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, locale: "ru-RU" });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -68,9 +69,13 @@ async function main() {
         assert.match(name, /на дату/);
       }
       assert.equal(await history.locator("select").count(), 2);
-      // Общее событие смены периода обновляет поля адресов, не меняя сохранённое значение.
+      // Смена общего периода обновляет сводку, не пересоздавая виджеты адресных полей.
+      const historySelect = await history.locator("select").first().elementHandle();
+      const addressPayload = await page.locator("#id_card_employees").inputValue();
       await page.locator("#id_period_end").dispatchEvent("change");
       assert.equal(await history.evaluate(el => el.open), true);
+      assert.equal(await historySelect.evaluate(el => el.isConnected && !!el.tomselect), true);
+      assert.equal(await page.locator("#id_card_employees").inputValue(), addressPayload);
       await addressDetails.locator(":scope > summary").click();
       await addressDetails.locator('select[aria-label="Предметы объекта"]').waitFor({state:"detached"});
       assert.equal(await page.locator("#id_card_equipment_search + .ts-wrapper").isVisible(), false);

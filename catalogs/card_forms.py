@@ -21,6 +21,8 @@ from .card_payload import validate_payload
 from .card_snapshot import normalize_payload, snapshot
 from .models import Department, Employee, Equipment, Organization
 
+ADDRESS_FORBIDDEN_LEAVES = ("admission_suspension", "incidents")
+
 CARD_GROUPS = (
     ("document", ("file", "document_kind", "document_date")),
     (
@@ -189,6 +191,7 @@ def _configure_address_fields(form, user, old, *, document):
             widget=forms.HiddenInput(
                 attrs={
                     "data-card-address": collection,
+                    "data-card-forbidden": json.dumps(ADDRESS_FORBIDDEN_LEAVES),
                     "data-card-document": "1" if document else "0",
                 }
             ),
@@ -362,7 +365,7 @@ def clean_card(form, data, *, completed=False):
         for collection in ("employees", "equipment"):
             payload[collection] = _clean_address_rows(form, collection, old, data)
         # P3 не предназначен для адресного учёта чувствительных данных о допусках и происшествиях.
-        if leaf in ("admission_suspension", "incidents") and (
+        if leaf in ADDRESS_FORBIDDEN_LEAVES and (
             payload["employees"] or payload["equipment"]
         ):
             raise ValidationError(
