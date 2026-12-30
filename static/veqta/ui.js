@@ -420,10 +420,6 @@
     if (!form) return;
     event.preventDefault();
     form.action = link.href;
-    if (form.hasAttribute("hx-post")) {
-      form.setAttribute("hx-post", link.getAttribute("href"));
-      window.htmx.process(form);
-    }
     form.querySelectorAll("[data-purpose-choice]").forEach(choice => {
       choice.classList.toggle("active", choice === link);
       if (choice === link) choice.setAttribute("aria-current", "true");

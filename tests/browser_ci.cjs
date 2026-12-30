@@ -735,19 +735,58 @@ async function main() {
     assert.equal(page.url(),urlBefore);
     assert.ok(await page.getByText("Открыта · Ожидает ответ",{exact:true}).isVisible());
 
+    // R02-08: boosted attachment form only; purpose selection is not a request.
+    await page.getByRole("link",{name:"Из архива",exact:true}).click();
+    await opened();
+    assert.equal(await panel.locator("form").getAttribute("hx-boost"),"true");
+    assert.equal(await panel.locator("form").getAttribute("hx-post"),null);
+    await panel.locator("#id_document").selectOption(String(seed.latest));
+    let purposeRequests = 0;
+    const countPurpose = request => {
+      if (/\/attach\/(basis|material)\/(existing|new)\/$/.test(new URL(request.url()).pathname) &&
+          !new URL(request.url()).searchParams.has("_picker") &&
+          !new URL(request.url()).searchParams.has("_preview")) purposeRequests++;
+    };
+    page.on("request",countPurpose);
+    for (const [label,purpose] of [["Основание","basis"],["Материал","material"]]) {
+      await panel.getByRole("link",{name:label,exact:true}).click();
+      assert.ok(new URL(await panel.locator("form").getAttribute("action"),root).pathname.endsWith("/attach/"+purpose+"/existing/"));
+      assert.equal(await panel.locator("#id_document").inputValue(),String(seed.latest));
+      assert.equal(await panel.getByRole("link",{name:label,exact:true}).getAttribute("aria-current"),"true");
+    }
+    assert.equal(purposeRequests,0);
+    page.off("request",countPurpose);
+    await panel.getByRole("button",{name:"Отмена"}).click();
+    await panel.waitFor({state:"hidden"});
+
     await page.getByRole("link",{name:"Загрузить файл"}).click();
     await opened();
+    assert.equal(await panel.locator("form").getAttribute("hx-boost"),"true");
+    assert.equal(await panel.locator("form").getAttribute("hx-post"),null);
     assert.ok(await panel.locator("#id_file").isVisible());
     await selectCatalog(panel,"#id_document_kind",seed.kind);
     await panel.locator("#id_context_note").fill("CI-UI03-INLINE-FILE");
     await panel.locator("#id_file").setInputFiles({name:"ci-inline-original.txt",mimeType:"text/plain",buffer:original});
-    await panel.getByRole("link",{name:"Основание",exact:true}).click();
-    assert.match(await panel.locator("form").getAttribute("action"),/attach\/basis\/new/);
-    assert.equal(await panel.locator("#id_context_note").inputValue(),"CI-UI03-INLINE-FILE");
-    assert.equal(await panel.locator("#id_file").evaluate(e=>e.files.length),1);
+    purposeRequests = 0;
+    page.on("request",countPurpose);
+    for (const [label,purpose] of [["Основание","basis"],["Материал","material"],["Основание","basis"]]) {
+      await panel.getByRole("link",{name:label,exact:true}).click();
+      assert.ok(new URL(await panel.locator("form").getAttribute("action"),root).pathname.endsWith("/attach/"+purpose+"/new/"));
+      assert.equal(await panel.locator("#id_context_note").inputValue(),"CI-UI03-INLINE-FILE");
+      assert.equal(await panel.locator("#id_file").evaluate(e=>e.files.length),1);
+      assert.equal(await panel.getByRole("link",{name:label,exact:true}).getAttribute("aria-current"),"true");
+    }
+    assert.equal(purposeRequests,0);
     await page.screenshot({path:path.join(evidence,"attachment-upload-1440.png"),animations:"disabled"});
-    await panel.getByRole("button",{name:"Сохранить"}).click();
+    const attachPost = page.waitForRequest(r => r.method() === "POST" && new URL(r.url()).pathname.endsWith("/attach/basis/new/"));
+    await panel.getByRole("button",{name:"Сохранить"}).evaluate(button => { button.click(); button.click(); });
+    const attachmentRequest = await attachPost;
+    assert.equal(attachmentRequest.headers()["hx-request"],"true");
+    assert.match(attachmentRequest.headers()["content-type"],/multipart\/form-data/);
     await page.locator("#work-card").getByRole("link",{name:/ci-inline-original\.txt/}).first().waitFor();
+    assert.equal(purposeRequests,1);
+    page.off("request",countPurpose);
+    console.log("PASS R02-08 native scoped boost, both purpose switches, retained archive/file and exactly one multipart POST");
     await panel.waitFor({state:"hidden"});
     assert.equal(page.url(),urlBefore);
     const attachedRow=page.locator("#work-card").getByRole("link",{name:/ci-inline-original\.txt/}).first().locator("..");
