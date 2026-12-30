@@ -562,11 +562,6 @@
     ctx.swap = "none";
     ctx.push = "false";
     ctx.replace = "false";
-    // Response history headers take precedence over request attributes in HTMX 4.
-    if (ctx.hx) {
-      ctx.hx.pushurl = "false";
-      ctx.hx.replaceurl = "false";
-    }
     const location = document.querySelector("#messages");
     if (!location) return false;
     location.querySelector("[data-registry-error]")?.remove();
