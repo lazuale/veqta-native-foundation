@@ -588,9 +588,7 @@ class P2CriteriaTests(TestCase):
                         "form-check-input", form.fields[name].widget.attrs["class"]
                     )
                     self.assertIn('class="form-check-input"', str(form[name]))
-                self.assertNotIn(
-                    "form-check-input", str(form["card_confirm_subjects"])
-                )
+                self.assertNotIn("form-check-input", str(form["card_confirm_subjects"]))
                 self.assertEqual(
                     form.cleaned_data["card_confirm_subjects"],
                     values.get("card_confirm_subjects", []),
