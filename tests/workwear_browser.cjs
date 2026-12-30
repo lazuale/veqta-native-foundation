@@ -41,6 +41,51 @@ async function waitPreview(page, count, newCount) {
   }, {count,newCount});
 }
 
+// Acceptance-only paired stylesheet replay on the same settled product DOM.
+async function visualPair(page, name) {
+  const base = process.env.VEQTA_VISUAL_BASE;
+  if (!base) return;
+  const {execFileSync} = require("node:child_process");
+  const {createHash} = require("node:crypto");
+  const files = ["veqta.min.css", "accessibility.css"];
+  const css = files.map(file => execFileSync("git", ["show", base + ":static/veqta/" + file], {encoding:"utf8", maxBuffer:1024*1024}));
+  const take = suffix => page.screenshot({path:path.join(evidence, "cr-n06-5-" + name + "-" + suffix + ".png")});
+  const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  const candidate = await take("candidate");
+  await page.evaluate(({files,css}) => {
+    files.forEach((file,i) => {
+      const link = [...document.querySelectorAll('link[rel="stylesheet"]')].find(el => new URL(el.href).pathname.endsWith("/veqta/" + file));
+      if (!link || link.disabled) throw new Error("Missing stylesheet " + file);
+      const style = document.createElement("style");
+      style.dataset.visualBaseline = file;
+      style.textContent = css[i];
+      link.after(style);
+      if (!style.sheet || style.sheet.cssRules.length === 0) throw new Error("Baseline stylesheet did not apply " + file);
+      link.disabled = true;
+    });
+  }, {files,css});
+  let baseline;
+  try {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    baseline = await take("baseline");
+  } finally {
+    await page.evaluate(() => {
+      for (const style of document.querySelectorAll("style[data-visual-baseline]")) {
+        style.previousElementSibling.disabled = false;
+        style.remove();
+      }
+    });
+  }
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const restored = await take("restored");
+  const record = {name,base,css:files.map((file,i)=>({file,sha256:digest(css[i])})),
+    baseline:digest(baseline),candidate:digest(candidate),restored:digest(restored)};
+  fs.writeFileSync(path.join(evidence,"cr-n06-5-" + name + ".json"),JSON.stringify(record,null,2));
+  assert.equal(record.candidate,record.restored, name + ": restored screenshot");
+  assert.equal(record.baseline,record.candidate, name + ": Main CSS vs candidate");
+  console.log("PASS CR-N06.5 stable Workwear stylesheet A/B " + name);
+}
+
 async function main() {
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN, headless: true});
   try {
@@ -60,11 +105,13 @@ async function main() {
     await page.screenshot({path: path.join(evidence, "workwear-create-1366.png")});
     await page.getByRole("button", {name: "Отмена", exact: true}).click();
     await page.locator("#action-modal").waitFor({state: "hidden"});
+    await page.locator(".modal-backdrop").waitFor({state: "detached"});
     await page.locator("#workwear-results").waitFor();
     for (const [width, height] of [[1024,768],[1366,768],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       await designGeometry(page, "workwear", designResults);
       await page.screenshot({path: path.join(evidence,"workwear-registry-"+width+".png")});
+      if (width === 1024) await visualPair(page,"registry-1024");
     }
     await page.setViewportSize({width:1366,height:768});
     const [registryResponse] = await Promise.all([
@@ -302,7 +349,17 @@ async function main() {
     await page.screenshot({path:path.join(evidence,"workwear-removed-1366.png")});
     await page.getByRole("link",{name:"Зарегистрировать заявку",exact:true}).click();
     await page.locator("#action-modal.show").waitFor();
+    await page.waitForFunction(() => {
+      const modal = document.querySelector("#action-modal.show");
+      const dialog = modal?.querySelector(".modal-dialog");
+      const backdrop = document.querySelector(".modal-backdrop.show");
+      return modal && dialog && backdrop &&
+        getComputedStyle(modal).opacity === "1" &&
+        getComputedStyle(dialog).transform === "none" &&
+        getComputedStyle(backdrop).opacity === "0.5";
+    });
     await page.screenshot({path:path.join(evidence,"workwear-register-1366.png")});
+    await visualPair(page,"register-1366");
     await page.getByRole("button",{name:"Зарегистрировать",exact:true}).click();
     await page.locator("#action-modal").waitFor({state:"hidden"});
     await page.locator(".modal-backdrop").waitFor({state:"detached"});
