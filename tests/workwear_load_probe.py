@@ -4,20 +4,22 @@ from django.db.models import Q
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from statistics import median
+from threading import Event
 from time import perf_counter
 from tracemalloc import get_traced_memory, start, stop
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from catalogs import imports
-from catalogs.models import Employee, Organization, WorkwearItem
+from catalogs.models import Employee, Organization, Position, WorkwearItem
 from workwear.models import WorkwearRequest
 
 
@@ -95,6 +97,69 @@ def record_card_resources(scenario, size, action, validate, repetitions=3):
     )
 
 
+def record_import_contention(package, today, position, n, validate, repetitions=5):
+    def manual_write(name):
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SET LOCAL lock_timeout = '15s'")
+            started = perf_counter()
+            imports.lock_catalogs()
+            acquired = perf_counter()
+            assert Position.objects.filter(pk=position.pk).update(name=name) == 1
+        assert Position.objects.get(pk=position.pk).name == name
+        return started, round((acquired - started) * 1000, 2)
+
+    baseline, concurrent, preview, overlap = [], [], [], []
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        for sample in range(repetitions):
+            lock_acquired = Event()
+
+            def observe_lock(execute, sql, params, many, context):
+                result = execute(sql, params, many, context)
+                if sql.startswith("SELECT pg_advisory_xact_lock("):
+                    lock_acquired.set()
+                return result
+
+            def run_preview():
+                try:
+                    connection.ensure_connection()
+                    started = perf_counter()
+                    with connection.execute_wrapper(observe_lock):
+                        result = imports.accept(package, today)
+                    finished = perf_counter()
+                    validate(result)
+                    return finished, round((finished - started) * 1000, 2)
+                finally:
+                    connection.close()
+                    lock_acquired.set()
+
+            _, wait = manual_write(f"Ручная должность {sample} — без импорта")
+            baseline.append(wait)
+            future = executor.submit(run_preview)
+            if not lock_acquired.wait(timeout=15):
+                raise TimeoutError("Предпросмотр не дошёл до общей блокировки.")
+            if future.done():
+                future.result()
+            started, wait = manual_write(f"Ручная должность {sample} — с импортом")
+            finished, duration = future.result(timeout=15)
+            concurrent.append(wait)
+            preview.append(duration)
+            overlap.append(started < finished)
+
+    print(
+        json.dumps(
+            {
+                "scenario": "import_preview_contention",
+                "size": n,
+                "baseline_lock_ms": baseline,
+                "concurrent_lock_ms": concurrent,
+                "preview_ms": preview,
+                "writer_started_before_preview_return": overlap,
+            }
+        ),
+        flush=True,
+    )
+
+
 def main():
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
@@ -145,13 +210,16 @@ def main():
         f"{uuid4()};LOAD{i:05};Синтетический сотрудник {i:05};Вахта;{pos};{unit};{org.external_id};{org.name}"
         for i in range(10000)
     ]
+    manual_position = Position.objects.create(name="Ручная должность нагрузочной пробы")
     for n in (100, 1000, 10000):
-        probe_directory(n, directory, shared, today, org, user, client, items)
+        probe_directory(
+            n, directory, shared, today, org, user, client, items, manual_position
+        )
     for employee_count, item_count in ((100, 1), (800, 4), (1000, 12)):
         probe_batch(employee_count, item_count, org, user, items, client, today)
 
 
-def probe_directory(n, directory, shared, today, org, user, client, items):
+def probe_directory(n, directory, shared, today, org, user, client, items, position):
     rows = {**shared, "Employees.csv": directory[:n]}
     files = {
         name: (";".join(imports.FILES[name]) + "\n" + "\n".join(lines) + "\n").encode()
@@ -162,6 +230,7 @@ def probe_directory(n, directory, shared, today, org, user, client, items):
         assert result["employees"]["new"] + result["employees"]["existing"] == n, result
 
     package = imports.parse_files(files)
+    record_import_contention(package, today, position, n, check_import)
     preview = imports.accept(package, today)
     digest = imports.confirmation_digest(package, today, preview)
     record(
