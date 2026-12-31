@@ -1477,7 +1477,7 @@ class DepartmentContracts(TestCase):
         emit("same-request-control", initial_count=count, changes=facts)
         self.assertEqual(len(facts), count)
 
-    def test_work_and_request_state_matrix(self):
+    def test_request_state_matrix(self):
         # Для каждой достижимой пары состояний проверяем 6 действий через POST.
         # 3 × 3 без ожидающего запроса в двух закрытых состояниях = 7 пар; проверки разделены savepoint.
         matrix = []
@@ -1581,6 +1581,8 @@ class DepartmentContracts(TestCase):
                         matrix.append([ws, rs, action, expected])
                         transaction.set_rollback(True)
         emit("request-state-matrix", count=len(matrix), cases=matrix)
+
+    def test_work_state_matrix(self):
         rows = []
         for ws in WorkStatus.values:
             for action in (
