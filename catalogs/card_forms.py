@@ -5,6 +5,7 @@ import json
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.urls import reverse
 
 from .card_criteria import (
     ACTIONS,
@@ -191,6 +192,9 @@ def _configure_address_fields(form, user, old, *, document):
             widget=forms.HiddenInput(
                 attrs={
                     "data-card-address": collection,
+                    "data-card-search-url": reverse(
+                        "card_address_options", args=[collection]
+                    ),
                     "data-card-forbidden": json.dumps(ADDRESS_FORBIDDEN_LEAVES),
                     "data-card-document": "1" if document else "0",
                 }
@@ -476,9 +480,9 @@ def configure_card_filters(form, user, *, document=False):
             attrs={"class": "form-select", "data-searchable-select": "always"}
         ),
     )
-    for key, model, label in (
-        ("employee_id", Employee, "Сотрудник"),
-        ("equipment_id", Equipment, "Техника"),
+    for key, model, label, collection in (
+        ("employee_id", Employee, "Сотрудник", "employees"),
+        ("equipment_id", Equipment, "Техника", "equipment"),
     ):
         if user and user.has_perm("catalogs.view_" + model._meta.model_name):
             form.fields[key] = forms.IntegerField(
@@ -489,9 +493,10 @@ def configure_card_filters(form, user, *, document=False):
                 widget=forms.NumberInput(
                     attrs={
                         "class": "form-control",
-                        "data-card-filter": "employees"
-                        if key == "employee_id"
-                        else "equipment",
+                        "data-card-filter": collection,
+                        "data-card-search-url": reverse(
+                            "card_address_options", args=[collection]
+                        ),
                     }
                 ),
             )

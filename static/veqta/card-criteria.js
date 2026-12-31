@@ -8,12 +8,13 @@
     select.dataset.searchableSelect = "always";
     document.dispatchEvent(new CustomEvent("veqta:enhance-select", {detail: select}));
   }
-  function catalogPicker(id, collection, multiple) {
+  function catalogPicker(id, collection, endpoint, multiple) {
     const select = document.createElement("select");
     select.id = id;
     select.className = "form-select";
     select.multiple = multiple;
     select.dataset.remoteCatalog = collection;
+    select.dataset.cardSearchUrl = endpoint;
     if (!multiple) select.add(new Option("Все", ""));
     return select;
   }
@@ -130,7 +131,7 @@
       policy(form);
     });
   }
-  function initialize(input) {
+  function initializeAddressPanel(input) {
     if (input.dataset.initialized) return;
     input.dataset.initialized = "1";
     const collection = input.dataset.cardAddress;
@@ -146,16 +147,16 @@
     warning.textContent = "Адресность не разрешена для этой категории. Снимите выбор.";
     warning.hidden = true;
     const heading = document.createElement("label");
-    heading.className="form-label";
-    heading.textContent=collection==="employees"?"Сотрудники":"Техника";
-    const search = catalogPicker(input.id + "_search", collection, true);
+    heading.className = "form-label";
+    heading.textContent = collection === "employees" ? "Сотрудники" : "Техника";
+    const search = catalogPicker(input.id + "_search", collection, input.dataset.cardSearchUrl, true);
     heading.htmlFor = search.id;
     for (const row of rows) search.add(new Option(labels[row.object_id] || ("№ " + row.object_id), String(row.object_id), true, true));
     const details = document.createElement("details");
     details.className = "mt-2";
     const summary = document.createElement("summary");
     summary.className = "text-primary small";
-    const selected=document.createElement("div");
+    const selected = document.createElement("div");
     selected.className = "mt-2";
     details.append(summary, selected);
     const apply = input.form.querySelector("[data-apply-common]");
@@ -169,13 +170,20 @@
       }
       return item;
     };
-    const save=()=>{input.value=JSON.stringify(rows);input.dataset.cardLabels=JSON.stringify(labels);};
+    // Скрытое поле отправляет данные; подписи нужны только для отображения.
+    function save() {
+      input.value = JSON.stringify(rows);
+      input.dataset.cardLabels = JSON.stringify(labels);
+    }
+    const canApplyToRow = row => !row.subjects.length && !!row.period_start === !!row.period_end;
     function updateSummary() {
       const count = rows.reduce((total, row) => total + row.subjects.length, 0);
       details.hidden = !rows.length;
       summary.textContent = count ? "Уточнить по объектам · связей: " + count : "Уточнить по объектам";
       const [start, end] = globalPeriod();
-      panel.dataset.canApply = String(Boolean(globalSubjects().length && rows.some(row => !row.subjects.length && !!row.period_start === !!row.period_end) && !!start === !!end));
+      panel.dataset.canApply = String(Boolean(
+        globalSubjects().length && rows.some(canApplyToRow) && !!start === !!end
+      ));
       if (apply) apply.hidden = !input.form.querySelector('[data-can-apply="true"]');
     }
     const openHistory = new Set();
@@ -192,27 +200,40 @@
       updateSummary();
       if (!details.open) return;
       for (const row of rows) {
-        const block=document.createElement("div"); block.className="border-bottom py-2";
-        const title=document.createElement("span"); title.textContent=labels[row.object_id] || ("№ "+row.object_id);
+        const block = document.createElement("div");
+        block.className = "border-bottom py-2";
+        const title = document.createElement("span");
+        title.textContent = labels[row.object_id] || ("№ " + row.object_id);
         title.id = input.id + "_" + row.object_id + "_label";
         block.setAttribute("role", "group");
         block.setAttribute("aria-labelledby", title.id);
         block.append(title);
         if (documentCard && row.origin) {
-          const label = document.createElement("label"); label.className = "d-block small mt-1";
-          const check = document.createElement("input"); check.type = "checkbox"; check.className = "form-check-input me-2"; check.checked = row.origin === "confirmed";
+          const label = document.createElement("label");
+          label.className = "d-block small mt-1";
+          const check = document.createElement("input");
+          check.type = "checkbox";
+          check.className = "form-check-input me-2";
+          check.checked = row.origin === "confirmed";
           check.onchange = () => {
             row.origin = check.checked ? "confirmed" : "context";
             if (!check.checked) for (const item of row.subjects) item.origin = "context";
-            save(); drawMappings();
+            save();
+            drawMappings();
           };
-          label.append(check, "Подтверждаю, что документ относится к объекту"); block.append(label);
+          label.append(check, "Подтверждаю, что документ относится к объекту");
+          block.append(label);
         }
 
-        const choices=document.createElement("select");choices.multiple=true;choices.className="form-select mt-2";choices.setAttribute("aria-label","Предметы объекта");
+        const choices = document.createElement("select");
+        choices.multiple = true;
+        choices.className = "form-select mt-2";
+        choices.setAttribute("aria-label", "Предметы объекта");
         for (const option of input.form.elements.card_subjects?.options || []) {
           if (!option.selected && !row.subjects.some(item => item.code === option.value)) continue;
-          const node=new Option(option.textContent,option.value);node.selected=row.subjects.some(s=>s.code===option.value);choices.add(node);
+          const node = new Option(option.textContent, option.value);
+          node.selected = row.subjects.some(subject => subject.code === option.value);
+          choices.add(node);
         }
         choices.onchange = () => {
           row.subjects = Array.from(choices.selectedOptions).map(opt => row.subjects.find(item => item.code === opt.value) || mapping(opt.value, row));
@@ -224,21 +245,39 @@
         const dates = document.createElement("div");
         dates.className = "row g-2 mt-1";
         for (const [key,caption] of [["period_start","Период объекта с"],["period_end","Период объекта по"]]) {
-          const cell = document.createElement("div"); cell.className = "col-6";
-          const label = document.createElement("label"); label.className = "small d-block"; label.textContent = caption;
-          const date=document.createElement("input");date.type="date";date.className="form-control";date.value=row[key]||"";date.onchange=()=>{row[key]=date.value||null;save();updateSummary();};
-          label.append(date); cell.append(label); dates.append(cell);
+          const cell = document.createElement("div");
+          cell.className = "col-6";
+          const label = document.createElement("label");
+          label.className = "small d-block";
+          label.textContent = caption;
+          const date = document.createElement("input");
+          date.type = "date";
+          date.className = "form-control";
+          date.value = row[key] || "";
+          date.onchange = () => {
+            row[key] = date.value || null;
+            save();
+            updateSummary();
+          };
+          label.append(date);
+          cell.append(label);
+          dates.append(cell);
         }
         block.append(dates);
         const history = document.createElement("details");
         history.dataset.addressHistory = String(row.object_id);
         history.open = openHistory.has(history.dataset.addressHistory);
-        const summary = document.createElement("summary"); summary.className = "small mt-2"; summary.textContent = "Историческая принадлежность";
+        const summary = document.createElement("summary");
+        summary.className = "small mt-2";
+        summary.textContent = "Историческая принадлежность";
         history.append(summary);
         if (row.affiliation_on) summary.textContent += " · " + row.affiliation_on;
         for (const [key, source, caption] of [["organization_at_id", "organizations", "Организация на дату"], ["department_at_id", "departments", "Подразделение на дату"]]) {
-          const label = document.createElement("label"); label.className = "d-block small mt-1"; label.textContent = caption;
-          const select = document.createElement("select"); select.className = "form-select";
+          const label = document.createElement("label");
+          label.className = "d-block small mt-1";
+          label.textContent = caption;
+          const select = document.createElement("select");
+          select.className = "form-select";
           select.id = input.id + "_" + row.object_id + "_" + key;
           label.htmlFor = select.id;
           select.add(new Option("— не подтверждено —", ""));
@@ -249,34 +288,56 @@
             select.add(new Option("Сохранённое значение № " + row[key], String(row[key])));
           select.value = row[key] || "";
           select.onchange = () => {row[key] = select.value ? Number(select.value) : null; save();};
-          label.append(select); history.append(label);
+          label.append(select);
+          history.append(label);
         }
-        const affiliation = document.createElement("label"); affiliation.className = "d-block small mt-1"; affiliation.textContent = "Дата принадлежности";
-        const historicalDate = document.createElement("input"); historicalDate.type = "date"; historicalDate.className = "form-control"; historicalDate.value = row.affiliation_on || "";
+        const affiliation = document.createElement("label");
+        affiliation.className = "d-block small mt-1";
+        affiliation.textContent = "Дата принадлежности";
+        const historicalDate = document.createElement("input");
+        historicalDate.type = "date";
+        historicalDate.className = "form-control";
+        historicalDate.value = row.affiliation_on || "";
         historicalDate.onchange = () => {row.affiliation_on = historicalDate.value || null; save();};
-        affiliation.append(historicalDate); history.append(affiliation); block.append(history);
+        affiliation.append(historicalDate);
+        history.append(affiliation);
+        block.append(history);
         const mappings = document.createElement("div");
         function drawMappings() {
           mappings.replaceChildren();
           for (const item of row.subjects) {
             const mapping = document.createElement("div");
             mapping.className = "row g-2 align-items-end mt-1";
-            const text = document.createElement("div"); text.className = "col-4 small";
+            const text = document.createElement("div");
+            text.className = "col-4 small";
             text.textContent = Array.from(input.form.elements.card_subjects?.options || []).find(opt => opt.value === item.code)?.textContent || item.code;
             mapping.append(text);
             for (const [key, caption] of [["period_start", "Предмет с"], ["period_end", "Предмет по"]]) {
-              const cell = document.createElement("div"); cell.className = "col-4";
-              const label = document.createElement("label"); label.className = "small"; label.textContent = caption;
-              const date = document.createElement("input"); date.type = "date"; date.className = "form-control"; date.value = item[key] || "";
+              const cell = document.createElement("div");
+              cell.className = "col-4";
+              const label = document.createElement("label");
+              label.className = "small";
+              label.textContent = caption;
+              const date = document.createElement("input");
+              date.type = "date";
+              date.className = "form-control";
+              date.value = item[key] || "";
               date.onchange = () => {item[key] = date.value || null; save();};
-              label.append(date); cell.append(label); mapping.append(cell);
+              label.append(date);
+              cell.append(label);
+              mapping.append(cell);
             }
             if (documentCard && item.origin) {
-              const confirmation = document.createElement("label"); confirmation.className = "col-12 small";
-              const check = document.createElement("input"); check.type = "checkbox"; check.className = "form-check-input me-2";
-              check.checked = item.origin === "confirmed"; check.disabled = row.origin === "context";
+              const confirmation = document.createElement("label");
+              confirmation.className = "col-12 small";
+              const check = document.createElement("input");
+              check.type = "checkbox";
+              check.className = "form-check-input me-2";
+              check.checked = item.origin === "confirmed";
+              check.disabled = row.origin === "context";
               check.onchange = () => {item.origin = check.checked ? "confirmed" : "context"; save();};
-              confirmation.append(check, "Подтверждаю предмет для этого объекта"); mapping.append(confirmation);
+              confirmation.append(check, "Подтверждаю предмет для этого объекта");
+              mapping.append(confirmation);
             }
             mappings.append(mapping);
           }
@@ -298,13 +359,16 @@
       redraw();
       policy(input.form);
     });
-    input.form.elements.card_subjects?.addEventListener("change",redraw);
-    for (const name of ["period_start", "period_end"]) input.form.elements[name]?.addEventListener("change", updateSummary);
+    input.form.elements.card_subjects?.addEventListener("change", redraw);
+    // Смена периода обновляет доступность действия без пересоздания виджетов.
+    for (const name of ["period_start", "period_end"]) {
+      input.form.elements[name]?.addEventListener("change", updateSummary);
+    }
     apply?.addEventListener("click", () => {
       if (panel.dataset.canApply !== "true") return;
       const [start, end] = globalPeriod();
       if (!!start !== !!end) return;
-      for (const row of rows.filter(item => !item.subjects.length && !!item.period_start === !!item.period_end)) {
+      for (const row of rows.filter(canApplyToRow)) {
         row.subjects = globalSubjects().map(option => ({
           ...mapping(option.value, row),
           period_start: row.period_start || start, period_end: row.period_end || end,
@@ -314,7 +378,8 @@
           row.period_end = end;
         }
       }
-      save(); redraw();
+      save();
+      redraw();
       if (apply.hidden) summary.focus({preventScroll:true});
     });
     const expand = document.createElement("button");
@@ -342,7 +407,7 @@
   function registryPicker(input) {
     if (input.dataset.cardFilterInitialized) return;
     input.dataset.cardFilterInitialized = "1";
-    const search = catalogPicker(input.id + "_name", input.dataset.cardFilter, false);
+    const search = catalogPicker(input.id + "_name", input.dataset.cardFilter, input.dataset.cardSearchUrl, false);
     search.dataset.remoteHistory = "1";
     const label = input.form.querySelector('label[for="' + input.id + '"]');
     if (label) label.htmlFor = search.id;
@@ -434,7 +499,7 @@
     const addresses = elements(root, "[data-card-address]");
     const filters = elements(root, "[data-card-filter]");
     const subsets = elements(root, "[data-inline-subset]");
-    addresses.forEach(initialize);
+    addresses.forEach(initializeAddressPanel);
     filters.forEach(registryPicker);
     subsets.forEach(inlineSubset);
     const forms = new Set(elements(root, "form"));

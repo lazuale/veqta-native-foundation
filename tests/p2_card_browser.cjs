@@ -28,7 +28,7 @@ async function choose(page, select, value, query) {
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true });
   try {
-    await require("./native_component_ab.cjs")(browser, evidence);
+    await require("./native_component_regression.cjs")(browser, evidence);
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, locale: "ru-RU" });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));

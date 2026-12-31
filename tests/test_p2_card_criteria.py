@@ -8,6 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from activity.criteria import replace_criteria
 from activity.forms import WorkFilter, WorkForm
@@ -93,10 +94,30 @@ class P2CriteriaTests(TestCase):
             for field in ("card_employees", "card_equipment"):
                 with self.subTest(owner=form_type.__name__, field=field):
                     self.assertEqual(
+                        form.fields[field].widget.attrs["data-card-search-url"],
+                        reverse(
+                            "card_address_options", args=[field.removeprefix("card_")]
+                        ),
+                    )
+                    self.assertEqual(
                         json.loads(
                             form.fields[field].widget.attrs["data-card-forbidden"]
                         ),
                         ["admission_suspension", "incidents"],
+                    )
+
+    def test_registry_address_search_urls(self):
+        user = actor("p2-search-url", "view_employee", "view_equipment")
+        for form_type in (WorkFilter, DocumentFilter):
+            form = form_type({}, user=user)
+            for field, collection in (
+                ("employee_id", "employees"),
+                ("equipment_id", "equipment"),
+            ):
+                with self.subTest(owner=form_type.__name__, field=field):
+                    self.assertEqual(
+                        form.fields[field].widget.attrs["data-card-search-url"],
+                        reverse("card_address_options", args=[collection]),
                     )
 
     def test_forged_address_policy_does_not_bypass_server(self):

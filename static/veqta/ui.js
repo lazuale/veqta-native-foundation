@@ -43,8 +43,7 @@
     if (!window.TomSelect || select.tomselect || select.disabled ||
         (select.dataset.searchableSelect !== "always" && !select.multiple && select.options.length < 9)) return;
     const collection = select.dataset.remoteCatalog;
-    const endpoint = select.dataset.employeeSearch ||
-      (collection ? "/catalogs/card-options/" + collection + "/" : null);
+    const endpoint = select.dataset.employeeSearch || select.dataset.cardSearchUrl;
     const error = select.parentElement.querySelector("[data-search-error]");
     let lookupError = false;
     let activeQuery = null;
